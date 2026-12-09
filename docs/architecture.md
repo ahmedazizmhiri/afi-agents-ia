@@ -42,8 +42,11 @@ côté du site Laravel 8 existant. Le site appelle `POST /carte/chatbot` et peut
 6. **Outils déterministes** (`dalila/tools.py`) : recherche avec raisons et assouplissement annoncé,
    compatibilité et voisinage, incitations, procédures, orientation.
 7. **Rendu** (`dalila/i18n.py`) : gabarits par variante linguistique (`fr`, `en`, `ar`, `tn_latn`, `tn_arab`,
-   `dz_*`, `ly_*`, `de`, `tr`) avec une chaîne de repli. Les nombres ont un format unique, si bien que les mêmes
-   chiffres apparaissent dans toutes les langues.
+   `dz_*`, `ly_*`, `de`, `tr`). Chaque variante définit toutes les clés ; la chaîne de repli ne sert qu'aux
+   gabarits sans mot à traduire. Les secteurs, les gouvernorats et les organismes sont rendus dans la langue de
+   la variante, avec les noms de gouvernorats et la ponctuation (« ، » et « ؛ ») arabes pour les variantes en
+   écriture arabe. Les nombres ont un format unique, si bien que les mêmes chiffres apparaissent dans toutes les
+   langues.
 8. **Reformulation optionnelle** par le LLM, acceptée seulement si le garde-fou constate qu'aucun nombre, nom de
    zone ou balise n'a été ajouté ou modifié.
 9. **Voix** : pour un dialecte, la réponse est rendue une seconde fois en arabe standard pour la lecture vocale,

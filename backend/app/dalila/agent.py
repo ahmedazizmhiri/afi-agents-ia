@@ -20,7 +20,7 @@ from ..core import pii
 from ..core.config import get_settings
 from ..core.llm import LLMProvider, get_provider, guard_reformulation
 from ..core.textnorm import fmt_num, normalize
-from . import learning, ontology, sources, study, tools
+from . import i18n, learning, ontology, sources, study, tools
 from .i18n import t
 from .lang import LangResult, detect
 from .models import ChatbotLog, ChatbotSession, Zone
@@ -84,7 +84,7 @@ def _criteria_text(v: str, c: dict) -> str:
     from .lexicon import PROXIMITE_KM
     parts: list[str] = []
     if c.get("gouvernorats"):
-        parts.append(", ".join(_gov_label(g) for g in c["gouvernorats"]))
+        parts.append(i18n.comma(v).join(i18n.gouvernorat(v, g) for g in c["gouvernorats"]))
     smin, smax = c.get("surface_min"), c.get("surface_max")
     if smin is not None and smax is not None:
         parts.append(t(v, "crit_surface", min=fmt_num(smin), max=fmt_num(smax)))
@@ -100,20 +100,22 @@ def _criteria_text(v: str, c: dict) -> str:
         if code in PROXIMITE_KM:
             parts.append(t(v, "crit_prox", commodite=_com(v, code), km=fmt_num(PROXIMITE_KM[code])))
     for s in c.get("secteurs", []):
-        parts.append(t(v, "crit_secteur", v=tools.secteur_label(s)))
+        parts.append(t(v, "crit_secteur", v=i18n.secteur(v, s)))
     if c.get("statut") == "enchere":
         parts.append(t(v, "crit_enchere"))
-    return f" ({'; '.join(parts)})" if parts else ""
+    return f" ({i18n.sep(v).join(parts)})" if parts else ""
 
 
-def _gov_label(code: str) -> str:
-    from .lexicon import GOUVERNORATS
-    return next((g[1] for g in GOUVERNORATS if g[0] == code), code)
+def _zone_gov(v: str, fact: Any) -> str:
+    """Gouvernorat d'un lot, d'une zone ou d'une incitation, dans l'écriture de la variante."""
+    return i18n.gouvernorat(v, fact.gouvernorat_code, fact.gouvernorat)
 
 
 def _reason(v: str, code: str, p: dict) -> str:
     params = dict(p)
-    if code == "surface":
+    if code == "lieu":
+        params = {"gouvernorat": i18n.gouvernorat(v, p.get("code"), p["gouvernorat"])}
+    elif code == "surface":
         params["surface"] = fmt_num(p["surface"])
     elif code == "budget":
         params = {"total": fmt_num(p["total"]), "budget": fmt_num(p["budget"])}
@@ -122,7 +124,7 @@ def _reason(v: str, code: str, p: dict) -> str:
     elif code == "proximite":
         params = {"commodite": _com(v, p["commodite"]), "km": fmt_num(p["km"], v, 1)}
     elif code == "autorise":
-        params = {"secteur": tools.secteur_label(p["secteur"])}
+        params = {"secteur": i18n.secteur(v, p["secteur"])}
     elif code == "enchere":
         params = {"mise_a_prix": fmt_num(p["mise_a_prix"]), "date": _date(p["date"])}
     return t(v, f"reason_{code}", **params)
@@ -131,15 +133,16 @@ def _reason(v: str, code: str, p: dict) -> str:
 def _lot_line(v: str, f: tools.LotFact, with_reasons: bool = True) -> list[str]:
     lot_tag = f"[[LOT:{f.id}:{f.reference}]]"
     zone_tag = f"[[ZONE:{f.zone_id}:{f.zone_nom}]]"
+    gov = _zone_gov(v, f)
     if f.prix_m2 is not None and f.prix_total is not None:
-        line = t(v, "lot_line", lot=lot_tag, zone=zone_tag, gov=f.gouvernorat, surface=fmt_num(f.surface),
+        line = t(v, "lot_line", lot=lot_tag, zone=zone_tag, gov=gov, surface=fmt_num(f.surface),
                  prix_m2=fmt_num(f.prix_m2, v, 1), total=fmt_num(f.prix_total), statut=_status(v, f.statut))
     else:
-        line = t(v, "lot_line_noprice", lot=lot_tag, zone=zone_tag, gov=f.gouvernorat, surface=fmt_num(f.surface),
+        line = t(v, "lot_line_noprice", lot=lot_tag, zone=zone_tag, gov=gov, surface=fmt_num(f.surface),
                  statut=_status(v, f.statut))
     out = [line]
     if with_reasons and f.raisons:
-        out.append(t(v, "why", reasons="; ".join(_reason(v, c, p) for c, p in f.raisons)))
+        out.append(t(v, "why", reasons=i18n.sep(v).join(_reason(v, c, p) for c, p in f.raisons)))
     return out
 
 
@@ -149,7 +152,7 @@ def _dist_text(v: str, distances: dict) -> str:
         km = distances.get(code)
         items.append(t(v, "dist_item", commodite=_com(v, code), km=fmt_num(km, v, 1)) if km is not None
                      else t(v, "dist_absent", commodite=_com(v, code)))
-    return ", ".join(items)
+    return i18n.comma(v).join(items)
 
 
 def render_block(v: str, b: Block) -> list[str]:
@@ -162,7 +165,7 @@ def render_block(v: str, b: Block) -> list[str]:
             return [t(v, "none_found")]
         lines = []
         if res.relaxe:
-            what = ", ".join(t(v, f"relax_{r}") for r in res.relaxe)
+            what = i18n.comma(v).join(t(v, f"relax_{r}") for r in res.relaxe)
             lines.append(t(v, "relaxed", what=what))
         else:
             lines.append(t(v, "results_intro", n=res.total, crit=_criteria_text(v, res.criteres)))
@@ -176,13 +179,13 @@ def render_block(v: str, b: Block) -> list[str]:
         return lines
     if b.kind == "zone_sheet":
         z: tools.ZoneFact = d
-        return [t(v, "zone_sheet", zone=f"[[ZONE:{z.id}:{z.nom}]]", gov=z.gouvernorat, dispo=z.lots_disponibles,
+        return [t(v, "zone_sheet", zone=f"[[ZONE:{z.id}:{z.nom}]]", gov=_zone_gov(v, z), dispo=z.lots_disponibles,
                   ench=z.lots_enchere, pmin=fmt_num(z.prix_m2_min, v, 1), pmoy=fmt_num(z.prix_m2_moyen, v, 1),
                   dist=_dist_text(v, z.distances))]
     if b.kind == "compare_zones":
         lines = [t(v, "compare_intro")]
         for z in d:
-            lines.append(t(v, "compare_zone_line", zone=f"[[ZONE:{z.id}:{z.nom}]]", gov=z.gouvernorat,
+            lines.append(t(v, "compare_zone_line", zone=f"[[ZONE:{z.id}:{z.nom}]]", gov=_zone_gov(v, z),
                            dispo=z.lots_disponibles, pmin=fmt_num(z.prix_m2_min, v, 1),
                            pmoy=fmt_num(z.prix_m2_moyen, v, 1), dist=_dist_text(v, z.distances)))
         return lines
@@ -198,7 +201,7 @@ def render_block(v: str, b: Block) -> list[str]:
         for r in res.resultats:
             zone = f"[[ZONE:{r.zone_id}:{r.zone_nom}]]"
             key = "compat_ok" if r.statut == "autorisee" else "compat_ko"
-            lines.append(t(v, key, secteur=tools.secteur_label(r.secteur), zone=zone))
+            lines.append(t(v, key, secteur=i18n.secteur(v, r.secteur), zone=zone))
             if r.statut == "autorisee" and r.voisins_nuisants:
                 lines.append(t(v, "compat_neighbors", zone=zone, voisins=", ".join(r.voisins_nuisants)))
             if r.statut == "autorisee" and r.voisins_sensibles:
@@ -206,7 +209,7 @@ def render_block(v: str, b: Block) -> list[str]:
         if res.alternatives:
             lines.append(t(v, "compat_alternatives"))
             for z in res.alternatives:
-                lines.append(t(v, "compare_zone_line", zone=f"[[ZONE:{z.id}:{z.nom}]]", gov=z.gouvernorat,
+                lines.append(t(v, "compare_zone_line", zone=f"[[ZONE:{z.id}:{z.nom}]]", gov=_zone_gov(v, z),
                                dispo=z.lots_disponibles, pmin=fmt_num(z.prix_m2_min, v, 1),
                                pmoy=fmt_num(z.prix_m2_moyen, v, 1), dist=_dist_text(v, z.distances)))
         return lines
@@ -214,27 +217,27 @@ def render_block(v: str, b: Block) -> list[str]:
         lines = []
         for inc in d:
             if inc.groupe_zdr:
-                lines.append(t(v, "incent_line", gov=inc.gouvernorat, groupe=inc.groupe_zdr))
+                lines.append(t(v, "incent_line", gov=_zone_gov(v, inc), groupe=inc.groupe_zdr))
                 if inc.exemple_lot and inc.cout_net is not None:
                     f = inc.exemple_lot
                     lines.append(t(v, "incent_estimate", lot=f"[[LOT:{f.id}:{f.reference}]]", total=fmt_num(f.prix_total),
                                    taux=fmt_num(inc.taux * 100), net=fmt_num(inc.cout_net)))
             else:
-                lines.append(t(v, "incent_none", gov=inc.gouvernorat))
+                lines.append(t(v, "incent_none", gov=_zone_gov(v, inc)))
         if d:
             lines.append(t(v, "incent_disclaimer", source=d[0].source))
         return lines
     if b.kind == "orientation":
         lines = [t(v, "orient_intro")]
         for o in d:
-            lines.append(t(v, "orient_line", code=o.code, nom=o.nom, mission=o.mission, url=o.url or ""))
+            nom, mission = i18n.organisme(v, o.code, o.nom, o.mission)
+            lines.append(t(v, "orient_line", code=o.code, nom=nom, mission=mission, url=o.url or ""))
         return lines
     if b.kind == "procedure":
         p: tools.ProcedureFact = d
-        lang_key = v.split("_")[0] if v.endswith("_arab") is False else "ar"
-        titre = p.titres.get(lang_key) or p.titres.get("ar" if v.endswith("_arab") else "fr") or p.titres["fr"]
+        titre = i18n.pick(v, p.titres) or p.titres["fr"]
         unknown = t(v, "unknown_value")
-        pieces = "; ".join(p.pieces) if p.pieces else unknown
+        pieces = "; ".join(p.pieces) if p.pieces else unknown  # texte AFI en français : ponctuation latine
         lines = [t(v, "proc_intro", titre=titre)]
         note = t(v, "proc_lang_note")
         if note:
@@ -251,8 +254,7 @@ def render_block(v: str, b: Block) -> list[str]:
     if b.kind == "procedure_menu":
         lines = [t(v, "proc_choose")]
         for p in d:
-            key = "ar" if v.endswith("_arab") else v.split("_")[0]
-            lines.append(f"[[CHOIX:{p.titres.get(key) or p.titres['fr']}]]")
+            lines.append(f"[[CHOIX:{i18n.pick(v, p.titres) or p.titres['fr']}]]")
         return lines
     if b.kind == "knowledge":
         lines = [d["reponse"]]

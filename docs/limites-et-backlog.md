@@ -18,7 +18,8 @@
    - manuel de procédure simplifiée et CCAG ;
    - paramètres indicatifs du tableau de bord DG.
 4. **Relecture des dialectes** (tunisien, algérien, libyen) par des locuteurs natifs : les lexiques et les
-   gabarits sont une première base.
+   gabarits sont complets mais n'ont pas été relus. À faire relire aussi : les noms des secteurs et des
+   organismes traduits en anglais, en arabe, en allemand et en turc (`dalila/i18n.py`).
 5. **SSO** : enregistrement de l'application chez le fournisseur d'identité de l'AFI, groupes de l'annuaire à
    faire correspondre aux rôles, aux directions et aux niveaux de confidentialité, mode de preuve de la MFA
    (`amr`, `acr` ou accès conditionnel). Voir [exploitation.md](exploitation.md).
@@ -43,12 +44,18 @@
   - aucune voix turque n'a de licence ouverte, et la licence de chaque voix reste à valider ;
   - chaque worker uvicorn charge ses propres modèles, soit environ 0,9 Go de mémoire.
   Voir [exploitation.md](exploitation.md).
-- **Dialectes à l'écrit** : algérien et libyen ont des gabarits partiels (repli sur le français ou le tunisien
-  selon l'écriture). L'allemand et le turc ont des gabarits partiels, avec repli sur l'anglais.
+- **Dialectes à l'écrit** : les 11 variantes (dont l'algérien et le libyen, en écriture arabe et latine, et
+  l'allemand et le turc) ont des gabarits complets, mais les formulations dialectales n'ont pas été relues par
+  des locuteurs natifs. En écriture latine, l'algérien garde les termes techniques en français et le libyen
+  les rend en anglais.
+- **Libellés de données** : les secteurs, les gouvernorats (en écriture arabe pour les variantes arabes) et les
+  organismes sont rendus dans la langue de la réponse. Une mission d'organisme modifiée en base s'affiche en
+  français jusqu'à ce que sa traduction soit refaite. Restent en français, car ils viennent des données de
+  l'AFI : les activités des voisins d'une zone, la source des incitations et le détail des procédures.
 - **Fiches de connaissance et procédures** : rédigées en français. Une note le signale quand le visiteur écrit
   dans une autre langue.
-- **Rapport PDF** : produit en français, en anglais ou en arabe. Les libellés de la base, comme les secteurs,
-  restent en français.
+- **Rapport PDF** : produit en français, en anglais ou en arabe. Les secteurs sont traduits ; les activités
+  voisines restent en français.
 - **Positions des lots** : indicatives, la démo n'a pas de géométrie.
 - **Authentification** : le SSO OpenID Connect avec MFA est prêt, mais il n'a été éprouvé qu'avec un
   fournisseur de test. Il reste à le raccorder à l'IdP de l'AFI. Un agent garde un seul rôle (le premier trouvé
@@ -67,6 +74,6 @@
 |---|---|
 | P0 | Import d'afi.sql et des fiches officielles, `AFI_DEMO_MODE=false`, validation juridique des règles |
 | P0 | Raccordement au fournisseur d'identité de l'AFI, mise en service HTTPS et des sauvegardes (voir [exploitation.md](exploitation.md)) |
-| P1 | Évaluation de la voix hébergée avec de vrais enregistrements (dialectes compris) et choix du modèle ; relecture native des dialectes ; gabarits complets dz, ly, de, tr |
+| P1 | Évaluation de la voix hébergée avec de vrais enregistrements (dialectes compris) et choix du modèle ; relecture native des gabarits dialectaux et des libellés traduits |
 | P2 | Connecteur TUNEPS, OCR, alertes par e-mail pour les échéances des marchés |
 | P2 | Géométries des lots et des zones (polygones), filtres sur la carte |

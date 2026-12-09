@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from ..core.config import VAR_DIR, get_settings
 from ..core.textnorm import fmt_num, normalize, numbers_in
-from . import tools
+from . import i18n, tools
 from .lang import LangResult
 from .lexicon import COMMODITES, GOUVERNORATS
 from .models import ChatbotEtude
@@ -372,7 +372,7 @@ def write_pdf(path: Path, etude: ChatbotEtude, reponses: dict, analysis: dict) -
         rep = reponses.get(f"q{i}") or {}
         value = rep.get("texte") or tx["none"]
         if i == 1 and rep.get("secteurs"):
-            value = ", ".join(tools.secteur_label(s) for s in rep["secteurs"]) + f" ({rep.get('texte', '')})"
+            value = ", ".join(i18n.secteur(lang, s) for s in rep["secteurs"]) + f" ({rep.get('texte', '')})"
         elif i == 3 and rep.get("surface"):
             value = f"{_n(rep['surface'], lang)} m²"
         elif i == 4 and rep.get("budget"):
@@ -410,7 +410,7 @@ def write_pdf(path: Path, etude: ChatbotEtude, reponses: dict, analysis: dict) -
         pdf.h2(tx["compat"])
         for r in compat.resultats:
             key = "ok" if r.statut == "autorisee" else "ko"
-            pdf.para(tx[key].format(secteur=tools.secteur_label(r.secteur), zone=r.zone_nom), 10,
+            pdf.para(tx[key].format(secteur=i18n.secteur(lang, r.secteur), zone=r.zone_nom), 10,
                      color=(0, 143, 57) if key == "ok" else (232, 80, 30))
             if r.voisins_nuisants:
                 pdf.para(tx["neigh"].format(zone=r.zone_nom, v=", ".join(r.voisins_nuisants)), 9, color=(232, 80, 30))

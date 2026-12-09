@@ -70,7 +70,7 @@ cd backend
 .venv\Scripts\python -m pytest -q        # Windows (Linux : .venv/bin/python)
 ```
 
-167 tests : 55 pour Dalila, 13 pour sa voix hébergée, 67 pour Marchés publics et 32 pour la sécurité
+216 tests : 104 pour Dalila, 13 pour sa voix hébergée, 67 pour Marchés publics et 32 pour la sécurité
 d'exploitation (SSO, HTTPS, sauvegardes). Le test d'aller-retour avec les vrais modèles vocaux ne s'exécute que
 si `AFI_TEST_MODELES_VOIX` désigne leur dossier. Voir [docs/recette.md](docs/recette.md), qui fait le lien
 entre chaque critère de recette du cahier de conception et le test qui le vérifie.
@@ -131,8 +131,9 @@ sauvegarde.
   est **dite** comme telle, jamais inventée.
 - **Étude de projet** en 10 questions, qui produit un rapport PDF en français, anglais ou arabe.
 - **Langues** : détection du dialecte et de l'arabizi, et alternance de langues dans un même message. La réponse
-  est donnée dans la langue et l'écriture du visiteur. L'arabe s'affiche de droite à gauche. Les noms de zones ne
-  sont jamais traduits.
+  est donnée dans la langue et l'écriture du visiteur, secteurs, gouvernorats et organismes compris. L'arabe
+  s'affiche de droite à gauche. Les noms de zones ne sont jamais traduits. Les formulations dialectales restent
+  à faire relire par des locuteurs natifs.
 - **Voix** : dictée et lecture vocale, après consentement, au choix par le navigateur (par défaut) ou sur le
   serveur de l'AFI (`AFI_VOICE_MODE=heberge`, sans service tiers). Aucun audio n'est conservé. Le texte dicté
   est relu par l'investisseur avant l'envoi. Un dialecte sans voix disponible est lu en arabe standard, et

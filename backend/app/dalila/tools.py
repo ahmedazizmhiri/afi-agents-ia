@@ -156,7 +156,7 @@ def _rank_key(lot: Lot, c: dict) -> float:
 def _reasons(fact: LotFact, lot: Lot, c: dict, cheapest_id: int | None) -> list[tuple[str, dict]]:
     r: list[tuple[str, dict]] = []
     if c["gouvernorats"] or c["zones"]:
-        r.append(("lieu", {"gouvernorat": fact.gouvernorat}))
+        r.append(("lieu", {"gouvernorat": fact.gouvernorat, "code": fact.gouvernorat_code}))
     if c["surface_min"] is not None or c["surface_max"] is not None:
         r.append(("surface", {"surface": fact.surface, "min": c["surface_min"], "max": c["surface_max"]}))
     if c["budget_max"] is not None and fact.prix_total is not None:

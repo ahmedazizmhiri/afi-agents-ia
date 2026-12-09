@@ -1,6 +1,6 @@
 # Critères de recette et tests associés
 
-Pour lancer les tests : `cd backend && .venv\Scripts\python -m pytest -q`. Résultat : 167 tests, durée inférieure
+Pour lancer les tests : `cd backend && .venv\Scripts\python -m pytest -q`. Résultat : 216 tests, durée inférieure
 à 15 secondes, sans LLM ni réseau. Le test d'aller-retour avec les vrais modèles vocaux est ignoré, sauf si
 `AFI_TEST_MODELES_VOIX` désigne le dossier produit par `python -m app.dalila.voice telecharger`.
 
@@ -17,6 +17,10 @@ Pour lancer les tests : `cd backend && .venv\Scripts\python -m pytest -q`. Résu
 | Détection des langues, des dialectes et de l'arabizi | `test_dalila_lang_nlu.py::test_detection_langues_et_dialectes` (9 cas) et `test_code_switching…` |
 | Arabe de droite à gauche ; dialecte lu en arabe standard, avec mention | `test_arabe_affiche_de_droite_a_gauche_et_dialecte_lu_en_arabe_standard` |
 | Noms de zones jamais traduits | `test_les_noms_de_zones_ne_sont_jamais_traduits` |
+| Gabarits complets dans les 11 variantes, mêmes champs que le français | `test_dalila_langues.py::test_chaque_variante_definit_toutes_les_cles`, `test_memes_champs_que_le_francais` (11 cas chacun) |
+| Variantes arabes sans phrase en écriture latine ; algérien et libyen sans repli sur le tunisien | `test_variantes_arabes_sans_phrase_latine`, `test_dialectes_algerien_et_libyen_ne_passent_pas_par_le_tunisien` |
+| Secteurs, gouvernorats et organismes dans la langue de la réponse ; texte d'organisme modifié en base jamais remplacé par une traduction périmée | `test_reponse_arabe_avec_noms_et_ponctuation_arabes`, `test_secteur_dans_la_langue_de_la_reponse`, `test_organismes_dans_la_langue_de_la_reponse`, `test_traduction_d_organisme_seulement_pour_le_texte_relu` |
+| Aucune phrase de repli (français, anglais, tunisien) en allemand, turc, algérien et libyen ; lecture vocale d'un dialecte avec les noms arabes | `test_pas_de_phrase_de_repli`, `test_lecture_vocale_du_dialecte_avec_noms_arabes` |
 | Mémoire de conversation (relance) | `test_relance_reprend_les_criteres` |
 | 8 procédures : conditions, pièces, frais, lieu, source, lien ; inconnu explicite | `test_8_procedures_avec_inconnu_explicite` (8 cas) |
 | Compatibilité, voisinage et alternatives | `test_compatibilite_et_alternatives` |

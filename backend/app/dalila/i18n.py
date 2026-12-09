@@ -2,9 +2,11 @@
 
 Les faits (chiffres, noms de zones, références) sont insérés depuis les données ; les gabarits ne contiennent
 aucun chiffre. Les noms de zones ne sont jamais traduits. Format numérique identique dans toutes les langues.
+Les secteurs, les gouvernorats et les organismes sont rendus dans la langue de la variante (voir en fin de fichier).
 
 Variantes : fr, en, ar, de, tr, tn_latn (arabizi), tn_arab, dz_latn, dz_arab, ly_latn, ly_arab.
-Chaîne de repli quand une clé manque : voir FALLBACK.
+Chaque variante définit toutes les clés, sauf NEUTRAL_KEYS (sans mot à traduire) ; FALLBACK ne sert qu'à celles-ci
+et à une clé ajoutée en français avant d'être traduite (tests/test_dalila_langues.py vérifie la complétude).
 ⚠ Les formulations dialectales sont à faire relire par des locuteurs natifs (algérien, libyen en priorité).
 """
 from __future__ import annotations
@@ -12,7 +14,7 @@ from __future__ import annotations
 FALLBACK = {
     "tn_latn": ["fr"], "tn_arab": ["ar"],
     "dz_latn": ["fr"], "dz_arab": ["ar"],
-    "ly_latn": ["tn_latn", "fr"], "ly_arab": ["tn_arab", "ar"],
+    "ly_latn": ["fr"], "ly_arab": ["ar"],
     "de": ["en"], "tr": ["en"], "en": ["fr"], "ar": ["fr"], "fr": [],
 }
 
@@ -137,6 +139,7 @@ T["en"] = {
     "incent_disclaimer": "Indicative estimate ({source}). APII confirms eligibility and amounts.",
     "incent_need_place": "For which governorate or zone would you like to know the incentives?",
     "orient_intro": "Useful contacts for your project:",
+    "orient_line": "• {code} — {nom}: {mission} {url}",
     "proc_intro": "Procedure “{titre}”:",
     "proc_conditions": "Eligibility: {v}", "proc_pieces": "Documents: {v}", "proc_frais": "Fees: {v}",
     "proc_depot": "Where to submit: {v}", "proc_source": "Source: {v}", "proc_lien": "Direct link: {v}",
@@ -209,6 +212,7 @@ T["ar"] = {
     "incent_disclaimer": "تقدير أولي ({source}). وكالة النهوض بالصناعة والتجديد (APII) تؤكد الأهلية والمبالغ.",
     "incent_need_place": "لأي ولاية أو منطقة تريد معرفة الامتيازات؟",
     "orient_intro": "الهياكل المفيدة لمشروعك:",
+    "orient_line": "• {code} — {nom}: {mission} {url}",
     "proc_intro": "إجراء «{titre}»:",
     "proc_conditions": "شروط النفاذ: {v}", "proc_pieces": "الوثائق المطلوبة: {v}", "proc_frais": "المصاريف: {v}",
     "proc_depot": "مكان الإيداع: {v}", "proc_source": "المصدر: {v}", "proc_lien": "الرابط المباشر: {v}",
@@ -281,6 +285,7 @@ T["tn_latn"] = {
     "incent_disclaimer": "Ta9dir bark ({source}). L'APII hiya elli t2akked.",
     "incent_need_place": "Fi ama wileya wala zone t7eb ta3ref les avantages?",
     "orient_intro": "Les organismes elli ynajmou y3awnouk:",
+    "orient_line": "• {code} — {nom}: {mission} {url}",
     "proc_intro": "El procédure « {titre} »:",
     "proc_conditions": "Chourout: {v}", "proc_pieces": "El wra9: {v}", "proc_frais": "El masarif: {v}",
     "proc_depot": "Win tsallem el dossier: {v}", "proc_source": "El masdar: {v}", "proc_lien": "Lien: {v}",
@@ -319,11 +324,15 @@ T["tn_arab"] = {
     "too_long": "الميساج متاعك فيه أكثر من {max} حرف. قصّرو عيشك.",
     "ask_criteria": "باش نلقالك مقاسم، قللي على الأقل حاجة وحدة: الولاية، المساحة (م²)، الميزانية (DT) ولا قريب من شنوة (ميناء، مطار، أوتوروت، تران).",
     "results_intro": "لقيت {n} مقسم يناسبو البحث متاعك{crit}. هاهم أحسن وحدين:",
+    "lot_line": "• {lot} — {zone} ({gov}): {surface} m² × {prix_m2} DT/m² = {total} DT — {statut}",
+    "lot_line_noprice": "• {lot} — {zone} ({gov}): {surface} m² — السوم موش متوفر — {statut}",
     "why": "   علاش: {reasons}",
+    "crit_budget": "الميزانية ≤ {v} DT", "crit_secteur": "النشاط: {v}", "crit_enchere": "في البتة",
     "reason_lieu": "موجود في {gouvernorat}", "reason_surface": "{surface} m² في المساحة اللي تحبها",
-    "reason_budget": "السوم الكل {total} DT ≤ الميزانية {budget} DT",
+    "reason_budget": "السوم الكل {total} DT ≤ الميزانية {budget} DT", "reason_prix_m2": "{prix} DT/m² ≤ {max} DT/m²",
     "reason_proximite": "{commodite} على {km} km", "reason_autorise": "النشاط «{secteur}» مسموح في كراس الشروط",
-    "reason_moins_cher": "أرخص واحد في النتائج",
+    "reason_zdr": "منطقة تنمية جهوية (المجموعة {groupe})", "reason_moins_cher": "أرخص واحد في النتائج",
+    "reason_enchere": "بتة: السوم الافتتاحي {mise_a_prix} DT، آخر أجل للإيداع {date}",
     "status_disponible": "متوفر", "status_reserve": "محجوز", "status_enchere": "في البتة", "status_vendu": "مبيوع",
     "com_port": "الميناء", "com_aeroport": "المطار", "com_autoroute": "الأوتوروت", "com_gare": "التران",
     "none_found": "ما لقيت حتى مقسم يناسب الشروط متاعك حتى كي خففتهم. أحسن تتصل بالـ AFI.",
@@ -331,21 +340,31 @@ T["tn_arab"] = {
     "relax_proximites": "شرط القرب", "relax_budget": "الميزانية (+25 %)", "relax_surface": "المساحة", "relax_lieu": "البلاصة",
     "assumption_malyoun": "(فهمت «مليون» كيف ما نقولوها في تونس: مليون = 1 000 DT.)",
     "ambiguous_alf": "«{n} ألف»: تقصد {n} DT ولا {n} 000 DT؟",
+    "zone_sheet": "{zone} ({gov}): {dispo} مقسم متوفر، {ench} في البتة؛ يبدا من {pmin} DT/m² (المعدل {pmoy} DT/m²). المسافات: {dist}.",
+    "dist_absent": "ما فماش {commodite}",
     "compare_intro": "هاذي المقارنة:",
+    "compare_zone_line": "• {zone} ({gov}) — {dispo} مقسم متوفر، يبدا من {pmin} DT/m² (المعدل {pmoy})؛ {dist}",
     "compare_need": "عطيني على الأقل زوز مناطق ولا ولايات ولا مقاسم باش نقارن.",
     "compat_ok": "✅ {secteur}: مسموح في {zone} حسب كراس الشروط.",
     "compat_ko": "⛔ {secteur}: ممنوع في {zone} حسب كراس الشروط.",
     "compat_neighbors": "⚠️ الجيران: {zone} فيها أنشطة فيها برشا إزعاج ({voisins})، ما تتماشاش مع النشاط متاعك.",
+    "compat_neighbors_sensitive": "⚠️ الجيران: {zone} فيها أنشطة حساسة ({voisins})؛ نشاط فيه إزعاج ما يجيش لهنا.",
     "compat_alternatives": "مناطق أخرى تناسبك:",
     "compat_need_sector": "شنوة النشاط اللي تحب تعملو؟",
     "compat_need_place": "في أما منطقة ولا ولاية؟",
+    "incent_line": "{gov}: منطقة تنمية جهوية، المجموعة {groupe}.",
+    "incent_none": "{gov}: ما فما حتى مجموعة تنمية جهوية في البيانات.",
+    "incent_estimate": "مثال على المقسم {lot}: {total} DT؛ منحة الأرض تقريبا {taux} % ← السوم الصافي تقريبا {net} DT.",
+    "incent_disclaimer": "تقدير برك ({source}). الـ APII هي اللي تأكد.",
     "incent_need_place": "في أما ولاية ولا منطقة تحب تعرف الامتيازات؟",
     "orient_intro": "الهياكل اللي ينجمو يعاونوك:",
+    "orient_line": "• {code} — {nom}: {mission} {url}",
     "proc_intro": "الإجراء «{titre}»:",
     "proc_conditions": "الشروط: {v}", "proc_pieces": "الأوراق: {v}", "proc_frais": "المصاريف: {v}",
     "proc_depot": "وين تسلم الملف: {v}", "proc_source": "المصدر: {v}", "proc_lien": "الرابط: {v}",
     "unknown_value": "المعلومة موش موجودة في بيانات الـ AFI (اسأل الـ AFI)",
     "proc_choose": "أما إجراء تحب؟",
+    "proc_lang_note": "(التفاصيل موجودة بالفرنسية)",
     "study_intro": "يلا نعملو دراسة لمشروعك: 10 أسئلة، وبعد نعطيك تقرير PDF. تنجم تكتب «إلغاء» وقت ما تحب.",
     "study_q1": "1/10 — شنوة القطاع متاع مشروعك؟",
     "study_q2": "2/10 — احكيلي بشوية على المنتوج ولا الخدمة متاعك.",
@@ -361,105 +380,365 @@ T["tn_arab"] = {
     "study_cancelled": "الدراسة تبطلت. أنا هنا كان عندك أي سؤال.",
     "choice_search": "نلوج على أرض", "choice_proc": "الإجراءات", "choice_incent": "الامتيازات",
     "choice_study": "دراسة مشروع (PDF)", "choice_contact": "نتصل بالـ AFI", "choice_cheapest": "الأرخص",
+    "choice_compare": "قارن المناطق",
+    "status_requests": "تنجم تتبع مطالبك من فضاء الباعث كي تدخل لحسابك.",
     "why_answer": "هاذا علاش اقترحتلك المقاسم هاذم:",
     "voice_notice": "القراية بالعربي الفصحى (ما فماش صوت بالتونسي).",
+    "pdf_label": "التقرير (PDF)",
 }
 
+# Algérien (darja). Écriture latine : mots techniques en français, comme à l'écrit courant en Algérie.
 T["dz_latn"] = {
     "greeting": "Salam! Ana Dalila, l'assistante ta3 l'AFI. Nqder n3awnek tlga terrain f zone industrielle, tqaren bin les zones, w nfehmek les procédures w les avantages. Wach howa le projet ta3ek?",
+    "help": "Nqder: nhawes 3la des lots (la wilaya, la surface, le budget, qrib men le port/l'aéroport/l'autoroute/la gare), nqaren bin les zones, nchouf ida l'activité msmouha, nfehmek les avantages w les 8 procédures ta3 l'AFI, w ndirlek étude de projet b 10 as2ila m3aha PDF.",
     "thanks": "Bla jmil! Kayen so2al akhor?",
     "unknown": "Ma fhemtekch mlih. 3awed b tariqa okhra, wela khayer men hna:",
+    "contact": "Tqder tetsel b l'AFI men le site ta3ha: https://www.afi.nat.tn — conseiller y3awnek.",
+    "demo_notice": "ℹ️ Prototype: les zones, les lots w les prix li rak tchouf données de démonstration, machi les vrais.",
+    "too_long": "Le message ta3ek fih kther men {max} 7arf. Qassrou 3afak.",
     "ask_criteria": "Bach nlgalek des lots, qolli 3la l'a9al haja wahda: la wilaya, la surface (m²), le budget (DT) wela qrib men wach (port, aéroport, autoroute, gare).",
     "results_intro": "Lqit {n} lot ynasbou la recherche ta3ek{crit}. Hadou homa lkhir:",
+    "lot_line": "• {lot} — {zone} ({gov}): {surface} m² × {prix_m2} DT/m² = {total} DT — {statut}",
+    "lot_line_noprice": "• {lot} — {zone} ({gov}): {surface} m² — le prix makach — {statut}",
     "why": "   3lach: {reasons}",
-    "none_found": "Ma lqit hatta lot ynasb les critères ta3ek. Khir tetsel b l'AFI.",
+    "crit_budget": "budget ≤ {v} DT", "crit_secteur": "activité: {v}", "crit_enchere": "f l'enchère",
+    "reason_lieu": "kayen f {gouvernorat}", "reason_surface": "{surface} m² f la surface li habbit",
+    "reason_budget": "le prix kamel {total} DT ≤ budget {budget} DT", "reason_prix_m2": "{prix} DT/m² ≤ {max} DT/m²",
+    "reason_proximite": "{commodite} 3la {km} km", "reason_autorise": "l'activité « {secteur} » msmouha f le cahier des charges",
+    "reason_zdr": "zone de développement régional (groupe {groupe})", "reason_moins_cher": "howa lerkhes fihom",
+    "reason_enchere": "enchère: mise à prix {mise_a_prix} DT, dépôt qbel {date}",
+    "status_disponible": "disponible", "status_reserve": "réservé", "status_enchere": "f l'enchère", "status_vendu": "tbe3",
+    "com_port": "le port", "com_aeroport": "l'aéroport", "com_autoroute": "l'autoroute", "com_gare": "la gare",
+    "none_found": "Ma lqit hatta lot ynasb les critères ta3ek, hatta ki khaffefthom. Khir tetsel b l'AFI.",
     "relaxed": "Makach lot ynasb bdabt; khaffeft {what}. Hadou homa lqrab:",
+    "relax_proximites": "chart l'qorb", "relax_budget": "le budget (+25 %)", "relax_surface": "la surface", "relax_lieu": "la blassa",
+    "assumption_malyoun": "(Fhemt « malyoun » kima f Tounes: 1 malyoun = 1 000 DT.)",
+    "ambiguous_alf": "« {n} alf »: tqsed {n} DT wela {n} 000 DT?",
+    "zone_sheet": "{zone} ({gov}): {dispo} lot disponible, {ench} f l'enchère; men {pmin} DT/m² (moyenne {pmoy} DT/m²). Les distances: {dist}.",
+    "dist_absent": "makach {commodite}",
+    "compare_intro": "Hadi hiya la comparaison:",
+    "compare_zone_line": "• {zone} ({gov}) — {dispo} lot disponible, men {pmin} DT/m² (moyenne {pmoy}); {dist}",
+    "compare_need": "3tini 3la l'a9al zouj zones, wilayat wela lots bach nqaren.",
     "compat_ok": "✅ {secteur}: msmouh f {zone} 3la hsab le cahier des charges.",
     "compat_ko": "⛔ {secteur}: mamnou3 f {zone} 3la hsab le cahier des charges.",
+    "compat_neighbors": "⚠️ Les voisins: {zone} fiha des activités dirou bezzaf la nuisance ({voisins}), ma yetmachawch m3a l'activité ta3ek.",
+    "compat_neighbors_sensitive": "⚠️ Les voisins: {zone} fiha des activités sensibles ({voisins}); activité fiha la nuisance ma tjich hna.",
+    "compat_alternatives": "Zones okhrin ynasbouk:",
     "compat_need_sector": "Wach men activité habb dir?",
-    "proc_intro": "La procédure « {titre} »:",
+    "compat_need_place": "F ina zone wela wilaya?",
+    "incent_line": "{gov}: zone de développement régional, groupe {groupe}.",
+    "incent_none": "{gov}: makach groupe de développement régional f les données.",
+    "incent_estimate": "Mithal 3la le lot {lot}: {total} DT; l'aide 3la le terrain ta9riban {taux} % → le prix net ta9riban {net} DT.",
+    "incent_disclaimer": "Ghir ta9dir ({source}). L'APII hiya li t2akked.",
     "incent_need_place": "F ina wilaya wela zone habb ta3ref les avantages?",
+    "orient_intro": "Les organismes li yqedrou y3awnouk:",
+    "orient_line": "• {code} — {nom}: {mission} {url}",
+    "proc_intro": "La procédure « {titre} »:",
+    "proc_conditions": "Les conditions: {v}", "proc_pieces": "Les papiers: {v}", "proc_frais": "Les frais: {v}",
+    "proc_depot": "Win tdepozi le dossier: {v}", "proc_source": "La source: {v}", "proc_lien": "Le lien: {v}",
+    "unknown_value": "l'information makach f les données ta3 l'AFI (sa9si l'AFI)",
+    "proc_choose": "Wach men procédure habbit?",
+    "proc_lang_note": "",
     "study_intro": "Yallah ndirou étude ta3 le projet ta3ek: 10 as2ila, mba3d n3atik rapport PDF. Tqder tekteb « annuler » wa9t ma habbit.",
+    "study_q1": "1/10 — Wach howa le secteur ta3 le projet ta3ek?",
+    "study_q2": "2/10 — Hkili chwiya 3la le produit wela le service ta3ek.",
+    "study_q3": "3/10 — Chhal men surface t7tajha (b m²)?",
+    "study_q4": "4/10 — Chhal le budget le maximum l le terrain (b DT)?",
+    "study_q5": "5/10 — F ina wilaya habb dir le projet ta3ek?",
+    "study_q6": "6/10 — Habb tkoun qrib men le port, l'aéroport, l'autoroute wela la gare?",
+    "study_q7": "7/10 — Chhal men poste de travail rak habb tkhleq?",
+    "study_q8": "8/10 — 3andek des besoins spéciaux f l'énergie (gaz, moyenne tension)?",
+    "study_q9": "9/10 — Wa9tach habb tebda (chhar/3am)?",
+    "study_q10": "10/10 — Nta investisseur tounsi wela berrani?",
+    "study_done": "Saha! L'étude wajda: {n} lot recommandé. Telechargi le rapport:",
     "study_cancelled": "L'étude tbatlet. Ana hna ila 3andek so2al.",
-    "assumption_malyoun": "(Fhemt « malyoun » kima f Tounes: 1 malyoun = 1 000 DT.)",
+    "choice_search": "Nhawes 3la terrain", "choice_proc": "Les procédures", "choice_incent": "Les avantages",
+    "choice_study": "Étude de projet (PDF)", "choice_contact": "Netsel b l'AFI", "choice_cheapest": "Lerkhes",
+    "choice_compare": "Qaren les zones",
+    "status_requests": "Tqder tetba3 les demandes ta3ek men l'espace promoteur ki tconnecti.",
+    "why_answer": "Hadi 3lach qtara7tlek had les lots:",
+    "voice_notice": "La lecture b l'3arbiya l'fos7a (makach sout b ddarja).",
+    "pdf_label": "Le rapport (PDF)",
+    "knowledge_lang_note": "(Had la réponse kayna ghir b le français dorka.)",
+    "excerpt_intro": "Extrait men la source « {titre} » :",
 }
 
 T["dz_arab"] = {
     "greeting": "سلام! أنا دليلة، المساعدة تاع AFI. نقدر نعاونك تلقى أرض في منطقة صناعية، تقارن بين المناطق، ونفهمك الإجراءات والامتيازات. واش هو المشروع تاعك؟",
+    "help": "نقدر: نحوّس على مقاسم (الولاية، المساحة، الميزانية، قريب من الميناء ولا المطار ولا الطريق السيار ولا القطار)، نقارن بين المناطق، نشوف إذا النشاط مسموح، نفهمك الامتيازات والإجراءات الثمانية تاع AFI، ونديرلك دراسة مشروع بعشرة أسئلة مع PDF.",
     "thanks": "بلا جميل! كاين سؤال آخر؟",
     "unknown": "ما فهمتكش مليح. عاود بطريقة أخرى، ولا خيّر من هنا:",
+    "contact": "تقدر تتصل بـ AFI من السيت تاعها: https://www.afi.nat.tn — مستشار يعاونك.",
+    "demo_notice": "ℹ️ نموذج تجريبي: المناطق والمقاسم والأسعار اللي راك تشوف بيانات تجريبية، ماشي الحقيقية.",
+    "too_long": "الميساج تاعك فيه كثر من {max} حرف. قصّرو عافاك.",
     "ask_criteria": "باش نلقالك مقاسم، قولي على الأقل حاجة وحدة: الولاية، المساحة (م²)، الميزانية (DT) ولا قريب من واش (ميناء، مطار، طريق سيار، قطار).",
     "results_intro": "لقيت {n} مقسم يناسبو البحث تاعك{crit}. هادو هوما الخير:",
+    "lot_line": "• {lot} — {zone} ({gov}): {surface} m² × {prix_m2} DT/m² = {total} DT — {statut}",
+    "lot_line_noprice": "• {lot} — {zone} ({gov}): {surface} m² — السعر ماكانش — {statut}",
     "why": "   علاش: {reasons}",
-    "none_found": "ما لقيت حتى مقسم يناسب الشروط تاعك. خير تتصل بـ AFI.",
+    "crit_budget": "الميزانية ≤ {v} DT", "crit_secteur": "النشاط: {v}", "crit_enchere": "في المزاد",
+    "reason_lieu": "كاين في {gouvernorat}", "reason_surface": "{surface} m² في المساحة اللي حبيت",
+    "reason_budget": "السعر كامل {total} DT ≤ الميزانية {budget} DT", "reason_prix_m2": "{prix} DT/m² ≤ {max} DT/m²",
+    "reason_proximite": "{commodite} على {km} km", "reason_autorise": "النشاط «{secteur}» مسموح في كراس الشروط",
+    "reason_zdr": "منطقة تنمية جهوية (المجموعة {groupe})", "reason_moins_cher": "هو الأرخص فيهم",
+    "reason_enchere": "مزاد: السعر الافتتاحي {mise_a_prix} DT، الإيداع قبل {date}",
+    "status_disponible": "متوفر", "status_reserve": "محجوز", "status_enchere": "في المزاد", "status_vendu": "تباع",
+    "com_port": "الميناء", "com_aeroport": "المطار", "com_autoroute": "الطريق السيار", "com_gare": "محطة القطار",
+    "none_found": "ما لقيت حتى مقسم يناسب الشروط تاعك، حتى كي خففتهم. خير تتصل بـ AFI.",
     "relaxed": "ماكانش مقسم يناسب بالضبط؛ خففت {what}. هادو هوما القراب:",
+    "relax_proximites": "شرط القرب", "relax_budget": "الميزانية (+25 %)", "relax_surface": "المساحة", "relax_lieu": "البلاصة",
+    "assumption_malyoun": "(فهمت «مليون» كيما في تونس: مليون = 1 000 DT.)",
+    "ambiguous_alf": "«{n} ألف»: تقصد {n} DT ولا {n} 000 DT؟",
+    "zone_sheet": "{zone} ({gov}): {dispo} مقسم متوفر، {ench} في المزاد؛ من {pmin} DT/m² (المعدل {pmoy} DT/m²). المسافات: {dist}.",
+    "dist_absent": "ماكانش {commodite}",
+    "compare_intro": "هادي هي المقارنة:",
+    "compare_zone_line": "• {zone} ({gov}) — {dispo} مقسم متوفر، من {pmin} DT/m² (المعدل {pmoy})؛ {dist}",
+    "compare_need": "عطيني على الأقل زوج مناطق ولا ولايات ولا مقاسم باش نقارن.",
     "compat_ok": "✅ {secteur}: مسموح في {zone} على حساب كراس الشروط.",
     "compat_ko": "⛔ {secteur}: ممنوع في {zone} على حساب كراس الشروط.",
+    "compat_neighbors": "⚠️ الجيران: {zone} فيها أنشطة دير بزاف الإزعاج ({voisins})، ما يتماشاوش مع النشاط تاعك.",
+    "compat_neighbors_sensitive": "⚠️ الجيران: {zone} فيها أنشطة حساسة ({voisins})؛ نشاط فيه الإزعاج ما يجيش هنا.",
+    "compat_alternatives": "مناطق أخرين يناسبوك:",
     "compat_need_sector": "واش من نشاط حاب دير؟",
+    "compat_need_place": "في واش من منطقة ولا ولاية؟",
+    "incent_line": "{gov}: منطقة تنمية جهوية، المجموعة {groupe}.",
+    "incent_none": "{gov}: ماكانش مجموعة تنمية جهوية في البيانات.",
+    "incent_estimate": "مثال على المقسم {lot}: {total} DT؛ منحة الأرض تقريبا {taux} % ← السعر الصافي تقريبا {net} DT.",
+    "incent_disclaimer": "غير تقدير ({source}). الـ APII هي اللي تأكد.",
+    "incent_need_place": "في واش من ولاية ولا منطقة حاب تعرف الامتيازات؟",
+    "orient_intro": "الهيئات اللي يقدرو يعاونوك:",
+    "orient_line": "• {code} — {nom}: {mission} {url}",
     "proc_intro": "الإجراء «{titre}»:",
-    "study_intro": "يلا نديرو دراسة للمشروع تاعك: 10 أسئلة، من بعد نعطيك تقرير PDF.",
+    "proc_conditions": "الشروط: {v}", "proc_pieces": "الوراق: {v}", "proc_frais": "المصاريف: {v}",
+    "proc_depot": "وين تحط الملف: {v}", "proc_source": "المصدر: {v}", "proc_lien": "الرابط: {v}",
+    "unknown_value": "المعلومة ماكانش في بيانات AFI (اسقسي AFI)",
+    "proc_choose": "واش من إجراء حبيت؟",
+    "proc_lang_note": "(التفاصيل كاينين بالفرنسية)",
+    "study_intro": "يلا نديرو دراسة للمشروع تاعك: 10 أسئلة، من بعد نعطيك تقرير PDF. تقدر تكتب «إلغاء» وقت ما حبيت.",
+    "study_q1": "1/10 — واش هو القطاع تاع المشروع تاعك؟",
+    "study_q2": "2/10 — احكيلي شوية على المنتوج ولا الخدمة تاعك.",
+    "study_q3": "3/10 — شحال من مساحة تحتاج (م²)؟",
+    "study_q4": "4/10 — شحال الميزانية القصوى للأرض (DT)؟",
+    "study_q5": "5/10 — في واش من ولاية حاب دير المشروع تاعك؟",
+    "study_q6": "6/10 — حاب تكون قريب من الميناء، المطار، الطريق السيار ولا القطار؟",
+    "study_q7": "7/10 — شحال من منصب شغل راك حاب تخلق؟",
+    "study_q8": "8/10 — عندك حاجيات خاصة في الطاقة (غاز، توتر متوسط)؟",
+    "study_q9": "9/10 — وقتاش حاب تبدا (الشهر/العام)؟",
+    "study_q10": "10/10 — نتا مستثمر تونسي ولا براني؟",
+    "study_done": "صحة! الدراسة واجدة: {n} مقسم موصى بيه. حمّل التقرير:",
+    "study_cancelled": "الدراسة تبطلت. أنا هنا إذا عندك سؤال.",
+    "choice_search": "نحوّس على أرض", "choice_proc": "الإجراءات", "choice_incent": "الامتيازات",
+    "choice_study": "دراسة مشروع (PDF)", "choice_contact": "نتصل بـ AFI", "choice_cheapest": "الأرخص",
+    "choice_compare": "قارن المناطق",
+    "status_requests": "تقدر تتبع الطلبات تاعك من فضاء الباعث كي تدخل لحسابك.",
+    "why_answer": "هادا علاش اقترحتلك هاد المقاسم:",
+    "voice_notice": "القراية بالعربية الفصحى (ماكانش صوت بالدارجة).",
+    "pdf_label": "التقرير (PDF)",
+    "knowledge_lang_note": "(هاد الجواب كاين غير بالفرنسية دركا.)",
+    "excerpt_intro": "مقتطف من المصدر «{titre}»:",
 }
 
+# Libyen. Écriture latine : vocabulaire d'origine arabe (le français est peu employé en Libye).
 T["ly_latn"] = {
     "greeting": "Marhba! Ana Dalila, musa3ida mta3 l'AFI. Nigder n3awnak tilga ard fi mantga sina3iya, tgaren bin el manateg, w nfahmak el ijra2at wel imtiyazat. Shn hu mashroo3ak?",
+    "help": "Nigder: ndawwer 3la gita3 (el wilaya, el masa7a, el budget, grib min el mina/el matar/el tariq el sari3/el gitar), ngaren bin el manateg, nshouf kan el nashat masmou7, nfahmak el imtiyazat wel 8 ijra2at mta3 l'AFI, w na3mallak dirasat mashroo3 b 10 as2ila m3aha PDF.",
     "thanks": "3la rasi! Fih so2al akher?",
     "unknown": "Ma fhamtakish behi. 3awed b tariga thanya, wala ikhtar min hni:",
-    "ask_criteria": "Bash nilgalak lots, golli 3al agal 7aja wa7da: el wilaya, el masa7a (m²), el budget (DT) wala grib min shn (mina, matar, autoroute, gare).",
-    "results_intro": "Lgit {n} lot yinasbo talabak{crit}. Hadom ahsanhom:",
+    "contact": "Tigder titwasel m3a l'AFI min el mawqi3 mta3ha: https://www.afi.nat.tn — mustashar y3awnak.",
+    "demo_notice": "ℹ️ Namuthaj tajribi: el manateg wel gita3 wel as3ar hadi bayanat tajribiya, mish 7agigiya.",
+    "too_long": "Risaltak fiha akthar min {max} 7arf. Gassarha min fadlak.",
+    "ask_criteria": "Bash nilgalak gita3, golli 3al agal 7aja wa7da: el wilaya, el masa7a (m²), el budget (DT) wala grib min shn (mina, matar, tariq sari3, gitar).",
+    "results_intro": "Lgit {n} gat3a yinasbo talabak{crit}. Hadom ahsanhom:",
+    "lot_line": "• {lot} — {zone} ({gov}): {surface} m² × {prix_m2} DT/m² = {total} DT — {statut}",
+    "lot_line_noprice": "• {lot} — {zone} ({gov}): {surface} m² — el si3r mish mawjoud — {statut}",
     "why": "   3lash: {reasons}",
-    "none_found": "Ma lgit 7atta lot yinasib shurutak. Ahsan titwasel m3a l'AFI.",
-    "relaxed": "Mafish lot yinasib bel dhabt; khaffaft {what}. Hadom agrab 7ajat:",
+    "crit_budget": "el budget ≤ {v} DT", "crit_secteur": "el nashat: {v}", "crit_enchere": "fil mazad",
+    "reason_lieu": "mawjouda fi {gouvernorat}", "reason_surface": "{surface} m² fil masa7a elli tbiha",
+    "reason_budget": "el si3r el kamil {total} DT ≤ el budget {budget} DT", "reason_prix_m2": "{prix} DT/m² ≤ {max} DT/m²",
+    "reason_proximite": "{commodite} 3la {km} km", "reason_autorise": "el nashat « {secteur} » masmou7 fi kurrasat el shurut",
+    "reason_zdr": "mantgat tanmiya jihawiya (majmou3a {groupe})", "reason_moins_cher": "arkhas wa7da fil nata2ij",
+    "reason_enchere": "mazad: si3r el iftita7 {mise_a_prix} DT, el ida3 gabl {date}",
+    "status_disponible": "mutaha", "status_reserve": "ma7juza", "status_enchere": "fil mazad", "status_vendu": "mabyou3a",
+    "com_port": "el mina", "com_aeroport": "el matar", "com_autoroute": "el tariq el sari3", "com_gare": "ma7attat el gitar",
+    "none_found": "Ma lgit 7atta gat3a tinasib shurutak, 7atta ba3d ma khaffaftha. Ahsan titwasel m3a l'AFI.",
+    "relaxed": "Mafish gat3a tinasib bel dhabt; khaffaft {what}. Hadom agrab 7ajat:",
+    "relax_proximites": "shart el gurb", "relax_budget": "el budget (+25 %)", "relax_surface": "el masa7a", "relax_lieu": "el makan",
+    "assumption_malyoun": "(Fhamt « malyoun » bel ma3na el tounsi: 1 malyoun = 1 000 DT.)",
+    "ambiguous_alf": "« {n} alf »: tagsid {n} DT wala {n} 000 DT?",
+    "zone_sheet": "{zone} ({gov}): {dispo} gat3a mutaha, {ench} fil mazad; min {pmin} DT/m² (el mu3addal {pmoy} DT/m²). El masafat: {dist}.",
+    "dist_absent": "mafish {commodite}",
+    "compare_intro": "Hadi el mugarna:",
+    "compare_zone_line": "• {zone} ({gov}) — {dispo} gat3a mutaha, min {pmin} DT/m² (el mu3addal {pmoy}); {dist}",
+    "compare_need": "3tini 3al agal zouz manateg, wilayat wala gita3 bash ngaren.",
+    "compat_ok": "✅ {secteur}: masmou7 fi {zone} 7asb kurrasat el shurut.",
+    "compat_ko": "⛔ {secteur}: mamnou3 fi {zone} 7asb kurrasat el shurut.",
+    "compat_neighbors": "⚠️ El jiran: {zone} fiha anshita fiha iz3aj hlba ({voisins}), ma tinasibsh nashatak.",
+    "compat_neighbors_sensitive": "⚠️ El jiran: {zone} fiha anshita 7assasa ({voisins}); nashat fih iz3aj ma yinasibsh hni.",
+    "compat_alternatives": "Manateg okhra tinasbak:",
     "compat_need_sector": "Shn el nashat elli tbi ta3mlah?",
-    "study_intro": "Yalla nder dirasa l mashroo3ak: 10 as2ila, ba3dha n3atik taqrir PDF.",
+    "compat_need_place": "Fi ayy mantga wala wilaya?",
+    "incent_line": "{gov}: mantgat tanmiya jihawiya, majmou3a {groupe}.",
+    "incent_none": "{gov}: mafish majmou3at tanmiya jihawiya fil bayanat.",
+    "incent_estimate": "Mithal 3la el gat3a {lot}: {total} DT; da3m el ard ta2riban {taux} % → el si3r el safi ta2riban {net} DT.",
+    "incent_disclaimer": "Tagdir bass ({source}). El APII hiya elli t2akkid.",
+    "incent_need_place": "Fi ayy wilaya wala mantga tbi ta3rif el imtiyazat?",
+    "orient_intro": "El jihat elli tigder t3awnak:",
+    "orient_line": "• {code} — {nom}: {mission} {url}",
+    "proc_intro": "El ijra2 « {titre} »:",
+    "proc_conditions": "El shurut: {v}", "proc_pieces": "El wathayig: {v}", "proc_frais": "El masarif: {v}",
+    "proc_depot": "Wein tsallim el malaf: {v}", "proc_source": "El masdar: {v}", "proc_lien": "El rabit: {v}",
+    "unknown_value": "el ma3louma mish mawjouda fi bayanat l'AFI (is2al l'AFI)",
+    "proc_choose": "Ayy ijra2 tbi?",
+    "proc_lang_note": "(el tafasil bel faransi)",
+    "study_intro": "Yalla na3mlou dirasa l mashroo3ak: 10 as2ila, ba3dha n3atik taqrir PDF. Tigder tiktib « stop » ayy wagt.",
+    "study_q1": "1/10 — Shn majal nashat mashroo3ak?",
+    "study_q2": "2/10 — Ihkili shwaya 3la el muntaj wala el khidma mta3ak.",
+    "study_q3": "3/10 — Gaddesh masa7at el ard elli tilzamak (m²)?",
+    "study_q4": "4/10 — Gaddesh akthar budget lel ard (DT)?",
+    "study_q5": "5/10 — Fi ayy wilaya tbi tdir mashroo3ak?",
+    "study_q6": "6/10 — Tbi tkoun grib min el mina, el matar, el tariq el sari3 wala el gitar?",
+    "study_q7": "7/10 — Gaddesh min fursat 3amal tbi tkhallig?",
+    "study_q8": "8/10 — 3andak 7ajat khassa fil taqa (ghaz, jahd mutawassit)?",
+    "study_q9": "9/10 — Imta tbi tibda (shahar/sana)?",
+    "study_q10": "10/10 — Inta mustathmir tounsi wala ajnabi?",
+    "study_done": "Tislam! El dirasa jahza: {n} gat3a mansou7 biha. Nazzil el taqrir:",
+    "study_cancelled": "El dirasa tlaghat. Ana hni lo 3andak ayy so2al.",
+    "choice_search": "Ndawwer 3la ard", "choice_proc": "El ijra2at", "choice_incent": "El imtiyazat",
+    "choice_study": "Dirasat mashroo3 (PDF)", "choice_contact": "Atwasel m3a l'AFI", "choice_cheapest": "El arkhas",
+    "choice_compare": "Garen el manateg",
+    "status_requests": "Tigder titaba3 talabatak min fada2 el mustathmir ba3d ma tsajjil el dukhul.",
+    "why_answer": "Hadha 3lash igtara7tlak el gita3 hadom:",
+    "voice_notice": "El gira2a bel 3arabi el fus7a (mafish sawt bel lahja).",
+    "pdf_label": "El taqrir (PDF)",
+    "knowledge_lang_note": "(El jawab hadha mawjoud bel faransi bass tawa.)",
+    "excerpt_intro": "Muqtataf min el masdar « {titre} »:",
 }
 
 T["ly_arab"] = {
     "greeting": "مرحبا! أنا دليلة، المساعدة متاع AFI. نقدر نعاونك تلقى أرض في منطقة صناعية، تقارن بين المناطق، ونفهمك الإجراءات والامتيازات. شن هو مشروعك؟",
+    "help": "نقدر: ندوّر على مقاسم (الولاية، المساحة، الميزانية، قريب من الميناء ولا المطار ولا الطريق السريع ولا القطار)، نقارن بين المناطق، نشوف كان النشاط مسموح، نفهمك الامتيازات والإجراءات الثمانية متاع AFI، ونعملك دراسة مشروع بعشرة أسئلة معاها PDF.",
     "thanks": "على راسي! فيه سؤال آخر؟",
     "unknown": "ما فهمتكش باهي. عاود بطريقة ثانية، ولا اختار من هني:",
+    "contact": "تقدر تتواصل مع AFI من الموقع متاعها: https://www.afi.nat.tn — مستشار يعاونك.",
+    "demo_notice": "ℹ️ نموذج تجريبي: المناطق والمقاسم والأسعار هادي بيانات تجريبية، مش حقيقية.",
+    "too_long": "رسالتك فيها أكثر من {max} حرف. قصّرها من فضلك.",
     "ask_criteria": "باش نلقالك مقاسم، قولي على الأقل حاجة وحدة: الولاية، المساحة (م²)، الميزانية (DT) ولا قريب من شن (ميناء، مطار، طريق سريع، قطار).",
     "results_intro": "لقيت {n} مقسم يناسبوا طلبك{crit}. هادوم أحسنهم:",
+    "lot_line": "• {lot} — {zone} ({gov}): {surface} m² × {prix_m2} DT/m² = {total} DT — {statut}",
+    "lot_line_noprice": "• {lot} — {zone} ({gov}): {surface} m² — السعر مش موجود — {statut}",
     "why": "   علاش: {reasons}",
-    "none_found": "ما لقيت حتى مقسم يناسب شروطك. أحسن تتواصل مع AFI.",
+    "crit_budget": "الميزانية ≤ {v} DT", "crit_secteur": "النشاط: {v}", "crit_enchere": "في المزاد",
+    "reason_lieu": "موجود في {gouvernorat}", "reason_surface": "{surface} m² في المساحة اللي تبيها",
+    "reason_budget": "السعر الكامل {total} DT ≤ الميزانية {budget} DT", "reason_prix_m2": "{prix} DT/m² ≤ {max} DT/m²",
+    "reason_proximite": "{commodite} على {km} km", "reason_autorise": "النشاط «{secteur}» مسموح في كراسة الشروط",
+    "reason_zdr": "منطقة تنمية جهوية (المجموعة {groupe})", "reason_moins_cher": "أرخص واحد في النتائج",
+    "reason_enchere": "مزاد: سعر الافتتاح {mise_a_prix} DT، الإيداع قبل {date}",
+    "status_disponible": "متاح", "status_reserve": "محجوز", "status_enchere": "في المزاد", "status_vendu": "مبيوع",
+    "com_port": "الميناء", "com_aeroport": "المطار", "com_autoroute": "الطريق السريع", "com_gare": "محطة القطار",
+    "none_found": "ما لقيت حتى مقسم يناسب شروطك، حتى بعد ما خففتها. أحسن تتواصل مع AFI.",
     "relaxed": "مافيش مقسم يناسب بالضبط؛ خففت {what}. هادوم أقرب حاجات:",
+    "relax_proximites": "شرط القرب", "relax_budget": "الميزانية (+25 %)", "relax_surface": "المساحة", "relax_lieu": "المكان",
+    "assumption_malyoun": "(فهمت «مليون» بالمعنى التونسي: مليون = 1 000 DT.)",
+    "ambiguous_alf": "«{n} ألف»: تقصد {n} DT ولا {n} 000 DT؟",
+    "zone_sheet": "{zone} ({gov}): {dispo} مقسم متاح، {ench} في المزاد؛ من {pmin} DT/m² (المعدل {pmoy} DT/m²). المسافات: {dist}.",
+    "dist_absent": "مافيش {commodite}",
+    "compare_intro": "هادي المقارنة:",
+    "compare_zone_line": "• {zone} ({gov}) — {dispo} مقسم متاح، من {pmin} DT/m² (المعدل {pmoy})؛ {dist}",
+    "compare_need": "عطيني على الأقل زوز مناطق ولا ولايات ولا مقاسم باش نقارن.",
+    "compat_ok": "✅ {secteur}: مسموح في {zone} حسب كراسة الشروط.",
+    "compat_ko": "⛔ {secteur}: ممنوع في {zone} حسب كراسة الشروط.",
+    "compat_neighbors": "⚠️ الجيران: {zone} فيها أنشطة فيها إزعاج هلبا ({voisins})، ما تناسبش نشاطك.",
+    "compat_neighbors_sensitive": "⚠️ الجيران: {zone} فيها أنشطة حساسة ({voisins})؛ نشاط فيه إزعاج ما يناسبش هني.",
+    "compat_alternatives": "مناطق ثانية تناسبك:",
     "compat_need_sector": "شن النشاط اللي تبي تعمله؟",
+    "compat_need_place": "في أي منطقة ولا ولاية؟",
+    "incent_line": "{gov}: منطقة تنمية جهوية، المجموعة {groupe}.",
+    "incent_none": "{gov}: مافيش مجموعة تنمية جهوية في البيانات.",
+    "incent_estimate": "مثال على المقسم {lot}: {total} DT؛ دعم الأرض تقريبا {taux} % ← السعر الصافي تقريبا {net} DT.",
+    "incent_disclaimer": "تقدير بس ({source}). الـ APII هي اللي تأكد.",
+    "incent_need_place": "في أي ولاية ولا منطقة تبي تعرف الامتيازات؟",
+    "orient_intro": "الجهات اللي تقدر تعاونك:",
+    "orient_line": "• {code} — {nom}: {mission} {url}",
+    "proc_intro": "الإجراء «{titre}»:",
+    "proc_conditions": "الشروط: {v}", "proc_pieces": "الوثائق: {v}", "proc_frais": "المصاريف: {v}",
+    "proc_depot": "وين تسلم الملف: {v}", "proc_source": "المصدر: {v}", "proc_lien": "الرابط: {v}",
+    "unknown_value": "المعلومة مش موجودة في بيانات AFI (اسأل AFI)",
+    "proc_choose": "أي إجراء تبي؟",
+    "proc_lang_note": "(التفاصيل بالفرنسية)",
+    "study_intro": "يلا نديرو دراسة لمشروعك: 10 أسئلة، وبعدها نعطيك تقرير PDF. تقدر تكتب «إلغاء» في أي وقت.",
+    "study_q1": "1/10 — شن مجال نشاط مشروعك؟",
+    "study_q2": "2/10 — احكيلي شوية على المنتوج ولا الخدمة متاعك.",
+    "study_q3": "3/10 — قداش مساحة الأرض اللي تلزمك (م²)؟",
+    "study_q4": "4/10 — قداش أكثر ميزانية للأرض (DT)؟",
+    "study_q5": "5/10 — في أي ولاية تبي تدير مشروعك؟",
+    "study_q6": "6/10 — تبي تكون قريب من الميناء، المطار، الطريق السريع ولا القطار؟",
+    "study_q7": "7/10 — قداش من فرصة عمل تبي تخلق؟",
+    "study_q8": "8/10 — عندك حاجات خاصة في الطاقة (غاز، جهد متوسط)؟",
+    "study_q9": "9/10 — امتى تبي تبدا (الشهر/السنة)؟",
+    "study_q10": "10/10 — إنت مستثمر تونسي ولا أجنبي؟",
+    "study_done": "تسلم! الدراسة جاهزة: {n} مقسم منصوح بيه. نزّل التقرير:",
+    "study_cancelled": "الدراسة تلغت. أنا هني لو عندك أي سؤال.",
+    "choice_search": "ندوّر على أرض", "choice_proc": "الإجراءات", "choice_incent": "الامتيازات",
+    "choice_study": "دراسة مشروع (PDF)", "choice_contact": "نتواصل مع AFI", "choice_cheapest": "الأرخص",
+    "choice_compare": "قارن المناطق",
+    "status_requests": "تقدر تتابع طلباتك من فضاء المستثمر بعد ما تسجل الدخول.",
+    "why_answer": "هادا علاش اقترحتلك المقاسم هادوم:",
+    "voice_notice": "القراية بالعربي الفصحى (مافيش صوت باللهجة).",
+    "pdf_label": "التقرير (PDF)",
+    "knowledge_lang_note": "(الجواب هادا موجود بالفرنسية بس توا.)",
+    "excerpt_intro": "مقتطف من المصدر «{titre}»:",
 }
 
 T["de"] = {
     "greeting": "Hallo! Ich bin Dalila, die Assistentin der AFI. Ich helfe Ihnen, Grundstücke in Industriegebieten zu finden, Zonen zu vergleichen sowie Verfahren und Förderungen zu verstehen. Was ist Ihr Projekt?",
-    "help": "Ich kann: Grundstücke suchen (Ort, Fläche, Budget, Nähe zu Hafen/Flughafen/Autobahn/Bahnhof), Zonen vergleichen, prüfen ob eine Tätigkeit erlaubt ist, Förderungen und die 8 AFI-Verfahren erklären und eine Projektstudie mit 10 Fragen und PDF erstellen.",
+    "help": "Ich kann: Grundstücke suchen (Ort, Fläche, Budget, Nähe zu Hafen/Flughafen/Autobahn/Bahnhof), Zonen vergleichen, prüfen, ob eine Tätigkeit erlaubt ist, Förderungen und die 8 AFI-Verfahren erklären und eine Projektstudie mit 10 Fragen und PDF erstellen.",
     "thanks": "Gern geschehen! Noch eine Frage?",
     "unknown": "Das habe ich nicht ganz verstanden. Bitte formulieren Sie neu oder wählen Sie eine Option:",
     "contact": "Sie erreichen die AFI über ihre offizielle Website: https://www.afi.nat.tn — ein Berater unterstützt Sie.",
     "demo_notice": "ℹ️ Prototyp: Zonen, Grundstücke und Preise sind fiktive Demonstrationsdaten.",
+    "too_long": "Ihre Nachricht überschreitet {max} Zeichen. Bitte kürzen Sie sie.",
     "ask_criteria": "Bitte nennen Sie mindestens ein Kriterium: Gouvernorat, Fläche (m²), Budget (DT) oder Nähe (Hafen, Flughafen, Autobahn, Bahnhof).",
     "results_intro": "{n} Grundstück(e) passen zu Ihrer Suche{crit}. Die relevantesten:",
+    "lot_line": "• {lot} — {zone} ({gov}): {surface} m² × {prix_m2} DT/m² = {total} DT — {statut}",
+    "lot_line_noprice": "• {lot} — {zone} ({gov}): {surface} m² — Preis nicht verfügbar — {statut}",
     "why": "   Warum: {reasons}",
     "crit_budget": "Budget ≤ {v} DT", "crit_secteur": "Tätigkeit: {v}", "crit_enchere": "in Versteigerung",
     "reason_lieu": "in {gouvernorat}", "reason_surface": "{surface} m² in Ihrem Bereich",
-    "reason_budget": "Gesamtkosten {total} DT ≤ Budget {budget} DT", "reason_proximite": "{commodite} in {km} km",
-    "reason_autorise": "Tätigkeit „{secteur}“ laut Lastenheft erlaubt", "reason_zdr": "Regionalfördergebiet (Gruppe {groupe})",
-    "reason_moins_cher": "günstigstes Ergebnis", "reason_enchere": "Versteigerung: Mindestgebot {mise_a_prix} DT, Frist {date}",
+    "reason_budget": "Gesamtkosten {total} DT ≤ Budget {budget} DT", "reason_prix_m2": "{prix} DT/m² ≤ {max} DT/m²",
+    "reason_proximite": "{commodite} in {km} km", "reason_autorise": "Tätigkeit „{secteur}“ laut Lastenheft erlaubt",
+    "reason_zdr": "Regionalfördergebiet (Gruppe {groupe})", "reason_moins_cher": "günstigstes Ergebnis",
+    "reason_enchere": "Versteigerung: Mindestgebot {mise_a_prix} DT, Frist {date}",
     "status_disponible": "verfügbar", "status_reserve": "reserviert", "status_enchere": "in Versteigerung", "status_vendu": "verkauft",
     "com_port": "Hafen", "com_aeroport": "Flughafen", "com_autoroute": "Autobahn", "com_gare": "Bahnhof",
     "none_found": "Kein Grundstück entspricht Ihren Kriterien, auch nicht gelockert. Bitte kontaktieren Sie die AFI.",
     "relaxed": "Keine exakte Übereinstimmung; ich habe {what} gelockert. Nächste Alternativen:",
     "relax_proximites": "die Nähe", "relax_budget": "das Budget (+25 %)", "relax_surface": "die Fläche", "relax_lieu": "den Ort",
+    "assumption_malyoun": "(„malyoun“ im tunesischen Sinn verstanden: 1 malyoun = 1 000 DT.)",
+    "ambiguous_alf": "„{n} alf“: Meinen Sie {n} DT oder {n} 000 DT?",
+    "zone_sheet": "{zone} ({gov}): {dispo} Grundstück(e) verfügbar, {ench} in Versteigerung; ab {pmin} DT/m² (Durchschnitt {pmoy} DT/m²). Entfernungen: {dist}.",
+    "dist_absent": "{commodite}: nicht vorhanden",
     "compare_intro": "Vergleich:",
+    "compare_zone_line": "• {zone} ({gov}) — {dispo} Grundstück(e) verfügbar, ab {pmin} DT/m² (Durchschnitt {pmoy}); {dist}",
+    "compare_need": "Bitte nennen Sie mindestens zwei Zonen, Gouvernorate oder Grundstücke zum Vergleich.",
     "compat_ok": "✅ {secteur}: in {zone} laut Lastenheft erlaubt.",
     "compat_ko": "⛔ {secteur}: in {zone} laut Lastenheft nicht erlaubt.",
-    "compat_neighbors": "⚠️ Nachbarschaft: {zone} beherbergt bereits stark belastende Tätigkeiten ({voisins}).",
+    "compat_neighbors": "⚠️ Nachbarschaft: {zone} beherbergt bereits stark belastende Tätigkeiten ({voisins}), die schlecht zu Ihrer Tätigkeit passen.",
+    "compat_neighbors_sensitive": "⚠️ Nachbarschaft: {zone} beherbergt empfindliche Tätigkeiten ({voisins}); eine belastende Tätigkeit wäre dort schlecht platziert.",
     "compat_alternatives": "Kompatible alternative Zonen:",
-    "compat_need_sector": "Welche Tätigkeit planen Sie?",
+    "compat_need_sector": "Welche Tätigkeit planen Sie? (z. B. Lebensmittel, Textil, Kunststoff…)",
+    "compat_need_place": "In welcher Zone oder welchem Gouvernorat?",
     "incent_line": "{gov}: Regionalfördergebiet, Gruppe {groupe}.",
+    "incent_none": "{gov}: In den Daten ist keine Regionalfördergruppe erfasst.",
     "incent_estimate": "Beispiel Grundstück {lot}: {total} DT; geschätzte Grundstücksförderung {taux} % → geschätzte Nettokosten {net} DT.",
     "incent_disclaimer": "Unverbindliche Schätzung ({source}). Die APII bestätigt Anspruch und Beträge.",
-    "incent_need_place": "Für welches Gouvernorat oder welche Zone?",
-    "orient_intro": "Nützliche Ansprechpartner:",
+    "incent_need_place": "Für welches Gouvernorat oder welche Zone möchten Sie die Förderungen kennen?",
+    "orient_intro": "Nützliche Ansprechpartner für Ihr Projekt:",
+    "orient_line": "• {code} — {nom}: {mission} {url}",
     "proc_intro": "Verfahren „{titre}“:",
     "proc_conditions": "Voraussetzungen: {v}", "proc_pieces": "Unterlagen: {v}", "proc_frais": "Gebühren: {v}",
     "proc_depot": "Einreichung: {v}", "proc_source": "Quelle: {v}", "proc_lien": "Direkter Link: {v}",
     "unknown_value": "in den AFI-Daten nicht verfügbar (bitte bei der AFI erfragen)",
+    "proc_choose": "Welches Verfahren interessiert Sie?",
     "proc_lang_note": "(Details auf Französisch)",
     "study_intro": "Starten wir Ihre Projektstudie: 10 Fragen, danach erstelle ich einen PDF-Bericht. Mit „abbrechen“ jederzeit beenden.",
     "study_q1": "1/10 — In welcher Branche ist Ihr Projekt?",
@@ -476,6 +755,11 @@ T["de"] = {
     "study_cancelled": "Studie abgebrochen. Ich helfe gern bei weiteren Fragen.",
     "choice_search": "Grundstück suchen", "choice_proc": "AFI-Verfahren", "choice_incent": "Förderungen",
     "choice_study": "Projektstudie (PDF)", "choice_contact": "AFI kontaktieren", "choice_cheapest": "Günstigste",
+    "choice_compare": "Diese Zonen vergleichen",
+    "status_requests": "Die Verfolgung Ihrer Anträge wird in Ihrem angemeldeten Investorenbereich verfügbar sein.",
+    "why_answer": "Deshalb wurden Ihnen diese Grundstücke vorgeschlagen:",
+    "voice_notice": "Vorlesen auf Hocharabisch (keine Dialektstimme verfügbar).",
+    "pdf_label": "Studienbericht (PDF)",
 }
 
 T["tr"] = {
@@ -485,34 +769,49 @@ T["tr"] = {
     "unknown": "Tam anlayamadım. Lütfen yeniden ifade edin veya bir seçenek seçin:",
     "contact": "AFI'ye resmi web sitesinden ulaşabilirsiniz: https://www.afi.nat.tn — bir danışman size yardımcı olacaktır.",
     "demo_notice": "ℹ️ Prototip: bölgeler, arsalar ve fiyatlar kurgusal demo verileridir.",
+    "too_long": "Mesajınız {max} karakteri aşıyor. Lütfen kısaltın.",
     "ask_criteria": "Arsa önerebilmem için en az bir kriter belirtin: vilayet, alan (m²), bütçe (DT) veya yakınlık (liman, havalimanı, otoyol, gar).",
     "results_intro": "Aramanıza uyan {n} arsa var{crit}. En uygunları:",
+    "lot_line": "• {lot} — {zone} ({gov}): {surface} m² × {prix_m2} DT/m² = {total} DT — {statut}",
+    "lot_line_noprice": "• {lot} — {zone} ({gov}): {surface} m² — fiyat mevcut değil — {statut}",
     "why": "   Neden: {reasons}",
     "crit_budget": "bütçe ≤ {v} DT", "crit_secteur": "faaliyet: {v}", "crit_enchere": "açık artırmada",
     "reason_lieu": "{gouvernorat} içinde", "reason_surface": "{surface} m² aralığınızda",
-    "reason_budget": "toplam maliyet {total} DT ≤ bütçe {budget} DT", "reason_proximite": "{commodite} {km} km",
-    "reason_autorise": "“{secteur}” faaliyeti şartnameye göre izinli", "reason_zdr": "bölgesel kalkınma alanı (grup {groupe})",
-    "reason_moins_cher": "sonuçların en ucuzu", "reason_enchere": "açık artırma: muhammen bedel {mise_a_prix} DT, son tarih {date}",
+    "reason_budget": "toplam maliyet {total} DT ≤ bütçe {budget} DT", "reason_prix_m2": "{prix} DT/m² ≤ {max} DT/m²",
+    "reason_proximite": "{commodite} {km} km", "reason_autorise": "“{secteur}” faaliyeti şartnameye göre izinli",
+    "reason_zdr": "bölgesel kalkınma alanı (grup {groupe})", "reason_moins_cher": "sonuçların en ucuzu",
+    "reason_enchere": "açık artırma: muhammen bedel {mise_a_prix} DT, son tarih {date}",
     "status_disponible": "müsait", "status_reserve": "rezerve", "status_enchere": "açık artırmada", "status_vendu": "satıldı",
     "com_port": "liman", "com_aeroport": "havalimanı", "com_autoroute": "otoyol", "com_gare": "tren garı",
     "none_found": "Esnetilmiş kriterlerle bile uygun arsa bulunamadı. AFI ile iletişime geçmenizi öneririm.",
     "relaxed": "Tam eşleşme yok; {what} esnettim. En yakın alternatifler:",
     "relax_proximites": "yakınlık şartını", "relax_budget": "bütçeyi (+%25)", "relax_surface": "alanı", "relax_lieu": "konumu",
+    "assumption_malyoun": "(“malyoun” Tunus'taki anlamıyla anlaşıldı: 1 malyoun = 1 000 DT.)",
+    "ambiguous_alf": "“{n} alf”: {n} DT mi yoksa {n} 000 DT mi demek istiyorsunuz?",
+    "zone_sheet": "{zone} ({gov}): {dispo} müsait arsa, {ench} açık artırmada; en düşük {pmin} DT/m² (ortalama {pmoy} DT/m²). Mesafeler: {dist}.",
+    "dist_absent": "{commodite} yok",
     "compare_intro": "Karşılaştırma:",
+    "compare_zone_line": "• {zone} ({gov}) — {dispo} müsait arsa, en düşük {pmin} DT/m² (ortalama {pmoy}); {dist}",
+    "compare_need": "Karşılaştırmak için en az iki bölge, vilayet veya arsa belirtin.",
     "compat_ok": "✅ {secteur}: şartnameye göre {zone} içinde izinli.",
     "compat_ko": "⛔ {secteur}: şartnameye göre {zone} içinde izinli değil.",
-    "compat_neighbors": "⚠️ Komşuluk: {zone} zaten yüksek rahatsızlık veren faaliyetler barındırıyor ({voisins}).",
+    "compat_neighbors": "⚠️ Komşuluk: {zone} zaten yüksek rahatsızlık veren faaliyetler barındırıyor ({voisins}); faaliyetinizle pek uyumlu değil.",
+    "compat_neighbors_sensitive": "⚠️ Komşuluk: {zone} hassas faaliyetler barındırıyor ({voisins}); rahatsızlık veren bir faaliyet buraya uygun olmaz.",
     "compat_alternatives": "Uyumlu alternatif bölgeler:",
-    "compat_need_sector": "Hangi faaliyeti planlıyorsunuz?",
+    "compat_need_sector": "Hangi faaliyeti planlıyorsunuz? (ör. gıda, tekstil, plastik…)",
+    "compat_need_place": "Hangi bölgede veya vilayette?",
     "incent_line": "{gov}: bölgesel kalkınma alanı, grup {groupe}.",
+    "incent_none": "{gov}: verilerde kayıtlı bölgesel kalkınma grubu yok.",
     "incent_estimate": "{lot} arsası örneği: {total} DT; tahmini arsa desteği %{taux} → tahmini net maliyet {net} DT.",
     "incent_disclaimer": "Yaklaşık tahmin ({source}). Uygunluğu ve tutarları APII teyit eder.",
-    "incent_need_place": "Hangi vilayet veya bölge için?",
+    "incent_need_place": "Hangi vilayet veya bölgenin teşviklerini öğrenmek istiyorsunuz?",
     "orient_intro": "Projeniz için faydalı kurumlar:",
+    "orient_line": "• {code} — {nom}: {mission} {url}",
     "proc_intro": "“{titre}” prosedürü:",
     "proc_conditions": "Koşullar: {v}", "proc_pieces": "Belgeler: {v}", "proc_frais": "Ücretler: {v}",
     "proc_depot": "Başvuru yeri: {v}", "proc_source": "Kaynak: {v}", "proc_lien": "Doğrudan bağlantı: {v}",
     "unknown_value": "AFI verilerinde mevcut değil (lütfen AFI'ye sorun)",
+    "proc_choose": "Hangi prosedürle ilgileniyorsunuz?",
     "proc_lang_note": "(ayrıntılar Fransızca)",
     "study_intro": "Proje çalışmanıza başlayalım: 10 soru, ardından PDF rapor hazırlıyorum. İstediğiniz zaman “iptal” yazabilirsiniz.",
     "study_q1": "1/10 — Projenizin faaliyet sektörü nedir?",
@@ -529,6 +828,11 @@ T["tr"] = {
     "study_cancelled": "Çalışma iptal edildi. Başka sorularınız için buradayım.",
     "choice_search": "Arsa ara", "choice_proc": "AFI prosedürleri", "choice_incent": "Teşvikler",
     "choice_study": "Proje çalışması (PDF)", "choice_contact": "AFI ile iletişim", "choice_cheapest": "En ucuz",
+    "choice_compare": "Bu bölgeleri karşılaştır",
+    "status_requests": "Başvurularınızın takibi, oturum açtığınız yatırımcı alanında mümkün olacaktır.",
+    "why_answer": "Bu arsaların önerilme nedenleri:",
+    "voice_notice": "Standart Arapça seslendirme (lehçe sesi mevcut değil).",
+    "pdf_label": "Çalışma raporu (PDF)",
 }
 
 
@@ -539,6 +843,7 @@ for _v, _note, _excerpt in [
     ("ar", "(هذه الإجابة متوفرة حاليا بالفرنسية فقط.)", "مقتطف من المصدر «{titre}»:"),
     ("tn_latn", "(El jaweb hedha mawjoud bel français ken tawa.)", "Extrait men el source « {titre} » :"),
     ("tn_arab", "(الجواب هذا موجود بالفرنسية كهو توا.)", "مقتطف من المصدر «{titre}»:"),
+    # dz_* et ly_* : définis dans leur dictionnaire
     ("de", "(Diese Antwort ist derzeit nur auf Französisch verfügbar.)", "Auszug aus der Quelle „{titre}“:"),
     ("tr", "(Bu yanıt şu anda yalnızca Fransızca mevcuttur.)", "“{titre}” kaynağından alıntı:"),
 ]:
@@ -558,3 +863,152 @@ def t(variant: str, key: str, **kwargs) -> str:
 
 def has(variant: str, key: str) -> bool:
     return key in T.get(variant, {})
+
+
+# ---------------------------------------------------------------------------------------------------------
+# Libellés issus des données : secteurs, gouvernorats, organismes, ponctuation
+# ---------------------------------------------------------------------------------------------------------
+ARABIC_SCRIPT = frozenset({"ar", "tn_arab", "dz_arab", "ly_arab"})
+
+# Gabarits sans mot à traduire (chiffres, unités, symboles) : le gabarit français sert à toutes les variantes.
+NEUTRAL_KEYS = frozenset({"crit_gov", "crit_surface", "crit_surface_min", "crit_surface_max", "crit_prix_m2",
+                          "crit_prox", "dist_item"})
+
+# Langue des libellés de données pour chaque variante. Les dialectes en écriture latine reprennent les termes
+# techniques de la langue d'affaires de leur pays : français en Tunisie et en Algérie, anglais en Libye.
+_BASE = {"tn_latn": "fr", "dz_latn": "fr", "ly_latn": "en"}
+
+
+def base_lang(variant: str) -> str:
+    """Langue (fr, en, ar, de, tr) des libellés de données insérés dans une réponse de cette variante."""
+    if variant in ARABIC_SCRIPT:
+        return "ar"
+    return _BASE.get(variant, variant)
+
+
+def lang_chain(variant: str) -> list[str]:
+    """Langues à essayer, dans l'ordre, pour un libellé de données (titre de procédure, secteur…)."""
+    out: list[str] = []
+    for v in [variant, *FALLBACK.get(variant, []), "fr"]:
+        b = base_lang(v)
+        if b not in out:
+            out.append(b)
+    return out
+
+
+def pick(variant: str, values: dict[str, str]) -> str | None:
+    """Premier libellé disponible dans la chaîne de langues de la variante."""
+    return next((values[lang] for lang in lang_chain(variant) if values.get(lang)), None)
+
+
+def sep(variant: str) -> str:
+    """Séparateur entre éléments d'une énumération longue (« ; » ou « ؛ »)."""
+    return "؛ " if variant in ARABIC_SCRIPT else "; "
+
+
+def comma(variant: str) -> str:
+    """Virgule d'énumération (« , » ou « ، »)."""
+    return "، " if variant in ARABIC_SCRIPT else ", "
+
+
+SECTEURS_I18N: dict[str, dict[str, str]] = {
+    "agroalimentaire": {"en": "Food processing", "ar": "الصناعات الغذائية", "de": "Lebensmittelindustrie", "tr": "Gıda sanayi"},
+    "textile": {"en": "Textiles and clothing", "ar": "النسيج والملابس", "de": "Textil und Bekleidung", "tr": "Tekstil ve hazır giyim"},
+    "mecanique": {"en": "Mechanical industries", "ar": "الصناعات الميكانيكية", "de": "Mechanische Industrie", "tr": "Mekanik sanayi"},
+    "electrique": {"en": "Electrical and electronic industries", "ar": "الصناعات الكهربائية والإلكترونية",
+                   "de": "Elektro- und Elektronikindustrie", "tr": "Elektrik ve elektronik sanayi"},
+    "plastique": {"en": "Plastics processing", "ar": "صناعة البلاستيك", "de": "Kunststoffverarbeitung", "tr": "Plastik işleme"},
+    "chimie": {"en": "Chemical industries", "ar": "الصناعات الكيميائية", "de": "Chemische Industrie", "tr": "Kimya sanayi"},
+    "pharmaceutique": {"en": "Pharmaceutical industry", "ar": "الصناعة الصيدلية", "de": "Pharmaindustrie", "tr": "İlaç sanayi"},
+    "logistique": {"en": "Logistics and warehousing", "ar": "اللوجستيك والتخزين", "de": "Logistik und Lagerhaltung",
+                   "tr": "Lojistik ve depolama"},
+    "materiaux": {"en": "Building materials", "ar": "مواد البناء", "de": "Baustoffe", "tr": "İnşaat malzemeleri"},
+    "metallurgie": {"en": "Metallurgy and foundry", "ar": "صناعة المعادن والسباكة", "de": "Metallurgie und Gießerei",
+                    "tr": "Metalurji ve döküm"},
+    "emballage": {"en": "Packaging", "ar": "التغليف", "de": "Verpackung", "tr": "Ambalaj"},
+    "bois": {"en": "Wood and furniture", "ar": "الخشب والأثاث", "de": "Holz und Möbel", "tr": "Ahşap ve mobilya"},
+    "cuir": {"en": "Leather and footwear", "ar": "الجلود والأحذية", "de": "Leder und Schuhe", "tr": "Deri ve ayakkabı"},
+    "recyclage": {"en": "Recycling", "ar": "إعادة التدوير", "de": "Recycling", "tr": "Geri dönüşüm"},
+    "tic": {"en": "IT services", "ar": "خدمات تكنولوجيا المعلومات", "de": "IT-Dienstleistungen", "tr": "Bilişim hizmetleri"},
+}
+
+
+def secteur(variant: str, code: str) -> str:
+    """Nom du secteur d'activité dans la langue de la variante (repli : libellé français du lexique, puis code)."""
+    from .lexicon import SECTEURS
+    fr = SECTEURS.get(code, (code, []))[0]
+    return pick(variant, {**SECTEURS_I18N.get(code, {}), "fr": fr}) or code
+
+
+def gouvernorat(variant: str, code: str | None, default: str = "") -> str:
+    """Nom du gouvernorat : en écriture arabe pour les variantes arabes, sinon le nom latin usuel."""
+    from .lexicon import GOUVERNORATS
+    for g in GOUVERNORATS:
+        if g[0] == code:
+            lang = base_lang(variant)
+            return g[2] if lang == "ar" else g[1] if lang == "fr" else g[3]
+    return default or (code or "")
+
+
+# Noms et missions des organismes d'orientation. Une traduction ne s'applique que si le texte français en base
+# est encore celui qui a été traduit (clé « fr ») : un texte modifié par l'AFI s'affiche tel quel.
+ORGANISMES_I18N: dict[str, dict[str, tuple[str, str]]] = {
+    "AFI": {
+        "fr": ("Agence Foncière Industrielle",
+               "Aménagement et commercialisation des zones industrielles ; procédures foncières (acquisition, attestations, actes)."),
+        "en": ("Industrial Land Agency",
+               "Development and sale of industrial zones; land procedures (acquisition, certificates, deeds)."),
+        "ar": ("الوكالة العقارية الصناعية",
+               "تهيئة المناطق الصناعية وتسويقها؛ الإجراءات العقارية (الاقتناء، الشهادات، العقود)."),
+        "de": ("Industrial Land Agency",
+               "Erschließung und Vermarktung von Industriegebieten; Grundstücksverfahren (Erwerb, Bescheinigungen, Urkunden)."),
+        "tr": ("Industrial Land Agency",
+               "Sanayi bölgelerinin geliştirilmesi ve pazarlanması; arazi işlemleri (edinim, belgeler, tapu işlemleri)."),
+    },
+    "APII": {
+        "fr": ("Agence de Promotion de l'Industrie et de l'Innovation",
+               "Accompagnement des promoteurs industriels et de services liés ; déclaration d'investissement ; information sur les incitations."),
+        "en": ("Agency for the Promotion of Industry and Innovation",
+               "Support for industrial developers and related services; investment declaration; information on incentives."),
+        "ar": ("وكالة النهوض بالصناعة والتجديد",
+               "مرافقة الباعثين الصناعيين وأنشطة الخدمات المرتبطة بها؛ التصريح بالاستثمار؛ الإرشاد حول الحوافز."),
+        "de": ("Agency for the Promotion of Industry and Innovation",
+               "Begleitung von Industrieinvestoren und verbundenen Dienstleistern; Investitionsanmeldung; Informationen zu Förderungen."),
+        "tr": ("Agency for the Promotion of Industry and Innovation",
+               "Sanayi yatırımcılarına ve ilgili hizmetlere destek; yatırım beyanı; teşvikler hakkında bilgi."),
+    },
+    "APIA": {
+        "fr": ("Agence de Promotion des Investissements Agricoles",
+               "Promotion et accompagnement des investissements agricoles et de pêche."),
+        "en": ("Agricultural Investment Promotion Agency", "Promotion of and support for agricultural and fisheries investment."),
+        "ar": ("وكالة النهوض بالاستثمارات الفلاحية", "النهوض بالاستثمارات الفلاحية والصيد البحري ومرافقتها."),
+        "de": ("Agricultural Investment Promotion Agency", "Förderung und Begleitung von Investitionen in Landwirtschaft und Fischerei."),
+        "tr": ("Agricultural Investment Promotion Agency", "Tarım ve balıkçılık yatırımlarının tanıtımı ve desteklenmesi."),
+    },
+    "TIA": {
+        "fr": ("Instance Tunisienne de l'Investissement", "Accompagnement des grands projets d'investissement."),
+        "en": ("Tunisia Investment Authority", "Support for large investment projects."),
+        "ar": ("الهيئة التونسية للاستثمار", "مرافقة المشاريع الاستثمارية الكبرى."),
+        "de": ("Tunisia Investment Authority", "Begleitung großer Investitionsprojekte."),
+        "tr": ("Tunisia Investment Authority", "Büyük yatırım projelerine destek."),
+    },
+    "FIPA": {
+        "fr": ("Agence de Promotion de l'Investissement Extérieur (FIPA-Tunisia)",
+               "Information et accompagnement des investisseurs étrangers."),
+        "en": ("Foreign Investment Promotion Agency (FIPA-Tunisia)", "Information and support for foreign investors."),
+        "ar": ("وكالة النهوض بالاستثمار الخارجي (FIPA-Tunisia)", "إرشاد المستثمرين الأجانب ومرافقتهم."),
+        "de": ("Foreign Investment Promotion Agency (FIPA-Tunisia)", "Information und Begleitung ausländischer Investoren."),
+        "tr": ("Foreign Investment Promotion Agency (FIPA-Tunisia)", "Yabancı yatırımcılara bilgi ve destek."),
+    },
+}
+
+
+def organisme(variant: str, code: str, nom: str, mission_fr: str) -> tuple[str, str]:
+    """(nom, mission) de l'organisme dans la langue de la variante, si le texte en base est celui qui a été traduit."""
+    entry = ORGANISMES_I18N.get(code)
+    if not entry:
+        return nom, mission_fr
+    src_nom, src_mission = entry["fr"]
+    noms = {lang: v[0] for lang, v in entry.items()} if nom == src_nom else {"fr": nom}
+    missions = {lang: v[1] for lang, v in entry.items()} if mission_fr == src_mission else {"fr": mission_fr}
+    return pick(variant, noms) or nom, pick(variant, missions) or mission_fr
