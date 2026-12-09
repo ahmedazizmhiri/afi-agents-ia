@@ -1,0 +1,42 @@
+# Secrets — never commit keys (BNF9)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Real AFI data stays local (afi.sql, Excel de suivi, cahiers des charges, contrats)
+data/private/
+*.sql
+!backend/app/**/schema*.sql
+*.xlsx
+*.xls
+*.doc
+*.docx
+
+# Runtime artefacts
+*.db
+*.sqlite
+*.sqlite3
+var/
+backend/var/
+generated/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+.coverage
+htmlcov/
+
+# Node / misc
+node_modules/
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
