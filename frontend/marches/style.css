@@ -17,6 +17,15 @@ h1 { font-size: 1.25rem; margin: 0; }
 .session select { min-width: 0; }
 .refdate { display: flex; gap: .35rem; align-items: center; }
 .badge { background: var(--dark); border-radius: 999px; padding: .25rem .6rem; font-size: .8rem; }
+.user-name { font-weight: 600; }
+.badge:empty { display: none; }
+.login-card { max-width: 34rem; margin-bottom: 1rem; }
+.login-card p { font-size: .9rem; }
+.button-link { display: inline-block; background: var(--blue); color: #fff; border-radius: 8px; padding: .5rem 1rem;
+  font-weight: 600; text-decoration: none; }
+.button-link:hover { background: var(--dark); }
+body.signed-out .tabs, body.signed-out .tab-panel, body.signed-out #chat, body.signed-out #chat-toggle,
+body.signed-out .refdate { display: none !important; }
 
 .layout { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 1rem; padding: 1rem; align-items: start; }
 main { min-width: 0; }

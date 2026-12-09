@@ -1,7 +1,7 @@
-"""Routes transverses : santé, comptes de démonstration, journal d'audit."""
+"""Routes transverses : identité, santé, comptes de démonstration, journal d'audit."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -15,10 +15,18 @@ router = APIRouter(prefix="/api", tags=["transverse"])
 
 
 @router.get("/me")
-def me(user: User = Depends(current_user)) -> dict:
+def me(request: Request, user: User = Depends(current_user)) -> dict:
     """Identité et habilitations de l'utilisateur courant (les écrans masquent ce qui n'est pas permis ;
-    le serveur reste seul juge à chaque appel)."""
-    return {"id": user.id, "name": user.name, "role": user.role, "permissions": sorted(user.permissions)}
+    le serveur reste seul juge à chaque appel). Avec le SSO, porte aussi le jeton anti-CSRF de la session."""
+    mode = get_settings().auth_mode
+    out = {"id": user.id, "name": user.name, "role": user.role, "permissions": sorted(user.permissions),
+           "auth_mode": mode}
+    if mode == "oidc":
+        out["connexion"] = "/auth/login"
+        sess = getattr(request.state, "auth_session", None)
+        if sess is not None:
+            out["csrf"] = sess.csrf
+    return out
 
 
 @router.get("/health")
@@ -34,7 +42,8 @@ def health() -> dict:
 
 @router.get("/demo/users")
 def demo_users() -> list[dict]:
-    if not get_settings().demo_mode:
+    settings = get_settings()
+    if not settings.demo_mode or settings.auth_mode != "demo":
         return []
     return demo_users_public()
 

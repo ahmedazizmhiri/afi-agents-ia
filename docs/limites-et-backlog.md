@@ -19,6 +19,11 @@
    - paramètres indicatifs du tableau de bord DG.
 4. **Relecture des dialectes** (tunisien, algérien, libyen) par des locuteurs natifs : les lexiques et les
    gabarits sont une première base.
+5. **SSO** : enregistrement de l'application chez le fournisseur d'identité de l'AFI, groupes de l'annuaire à
+   faire correspondre aux rôles, aux directions et aux niveaux de confidentialité, mode de preuve de la MFA
+   (`amr`, `acr` ou accès conditionnel). Voir [exploitation.md](exploitation.md).
+6. **Exploitation** : nom de domaine et certificat, emplacement de la copie hors site des sauvegardes,
+   conservation de la clé de sauvegarde.
 
 ## Limites actuelles
 
@@ -33,7 +38,13 @@
 - **Rapport PDF** : produit en français, en anglais ou en arabe. Les libellés de la base, comme les secteurs,
   restent en français.
 - **Positions des lots** : indicatives, la démo n'a pas de géométrie.
-- **Authentification** : jetons de démonstration ; brancher le SSO/MFA de l'AFI.
+- **Authentification** : le SSO OpenID Connect avec MFA est prêt, mais il n'a été éprouvé qu'avec un
+  fournisseur de test. Il reste à le raccorder à l'IdP de l'AFI. Un agent garde un seul rôle (le premier trouvé
+  dans la table de correspondance), et un changement de groupe s'applique à la connexion suivante. La
+  déconnexion à l'initiative de l'IdP (back-channel logout) n'est pas gérée.
+- **Sauvegardes** : export logique chargé en mémoire, adapté à la volumétrie de l'AFI (quelques centaines de
+  Mo au plus). Au-delà, compléter par une sauvegarde native de MariaDB (`mariabackup`). Le chemin MariaDB de
+  l'instantané cohérent n'a pas été exécuté ici (tests sous SQLite).
 - **Marchés publics** : pas d'OCR des PDF scannés, pas de connecteur TUNEPS.
 - **Carte** : les fonds OpenStreetMap et Leaflet sont chargés depuis Internet. En mode hors ligne, une liste des
   zones s'affiche à la place.
@@ -43,7 +54,7 @@
 | Priorité | Élément |
 |---|---|
 | P0 | Import d'afi.sql et des fiches officielles, `AFI_DEMO_MODE=false`, validation juridique des règles |
-| P0 | SSO/MFA, HTTPS, sauvegarde de la base et du journal d'audit |
+| P0 | Raccordement au fournisseur d'identité de l'AFI, mise en service HTTPS et des sauvegardes (voir [exploitation.md](exploitation.md)) |
 | P1 | Reconnaissance et synthèse vocales hébergées ; relecture native des dialectes ; gabarits complets dz, ly, de, tr |
 | P2 | Connecteur TUNEPS, OCR, alertes par e-mail pour les échéances des marchés |
 | P2 | Géométries des lots et des zones (polygones), filtres sur la carte |

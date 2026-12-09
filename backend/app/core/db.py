@@ -58,14 +58,17 @@ def get_db() -> Iterator[Session]:
         db.close()
 
 
-def create_all() -> None:
-    """Crée les tables et les protections append-only du journal d'audit."""
-    # Importer les modèles pour qu'ils soient enregistrés dans Base.metadata
-    from . import audit  # noqa: F401
+def load_models() -> None:
+    """Importe tous les modèles pour qu'ils soient enregistrés dans Base.metadata."""
+    from . import audit, sessions  # noqa: F401
     from ..dalila import models as _dalila_models  # noqa: F401
     from ..marches import models as _marches_models  # noqa: F401
 
-    eng = engine()
+
+def create_all(eng: Engine | None = None) -> None:
+    """Crée les tables et les protections append-only du journal d'audit (base courante ou `eng`)."""
+    load_models()
+    eng = eng or engine()
     Base.metadata.create_all(eng)
     with eng.begin() as conn:
         if eng.dialect.name == "sqlite":

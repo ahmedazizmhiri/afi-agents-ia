@@ -107,4 +107,9 @@ Chaque étape est écrite au journal d'audit.
 | Contenu externe = donnée | `core/safety.py` : retrait des phrases à forme d'instruction (multilingue), du contenu masqué et des commentaires HTML ; encadrement `<untrusted>` pour le LLM |
 | Sources uniquement configurées | Seules les URL enregistrées par un administrateur sont lues : protection SSRF (adresses internes refusées), 5 Mo au maximum, délai de 15 s |
 | Traçabilité | `audit_journal` en ajout seul, chaîne SHA-256, déclencheurs SQL bloquant UPDATE et DELETE |
+| Authentification forte | `core/oidc.py` : SSO OpenID Connect de l'AFI (code d'autorisation + PKCE, `state` lié au navigateur, `nonce`), jeton d'identité vérifié localement (JWKS, algorithmes asymétriques), MFA exigée (`amr`/`acr`), rôles issus des groupes sans rôle par défaut |
+| Sessions | `core/sessions.py` : cookie `HttpOnly; Secure; SameSite=Lax`, empreinte seule en base, durée maximale et inactivité, jeton anti-CSRF exigé pour toute modification |
+| HTTPS | `core/http_security.py` : HSTS, CSP stricte (aucun script en ligne), `nosniff`, `frame-ancestors 'none'`, `no-store` sur l'API ; TLS terminé par nginx (`deploy/`) |
+| Configuration sûre | Démarrage refusé si les jetons de démonstration restent actifs hors mode démo, si le SSO n'est pas en HTTPS ou si un rôle est inconnu |
+| Sauvegardes | `core/backup.py` : image cohérente, chiffrée et authentifiée (Fernet), manifeste SHA-256, chaîne d'audit recalculée, ancres hors archive, restauration dans une base vide uniquement |
 | Décisions humaines | Aucune décision d'attribution, de paiement ou de signature n'est automatisée ; une validation humaine est enregistrée sur chaque projet |

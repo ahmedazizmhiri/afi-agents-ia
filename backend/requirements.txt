@@ -7,6 +7,9 @@ rdflib>=7.0
 fpdf2>=2.7
 uharfbuzz>=0.40  # mise en forme de l'arabe dans les rapports PDF
 python-multipart>=0.0.9
+# SSO OpenID Connect (vérification des jetons d'identité) et chiffrement des sauvegardes
+pyjwt[crypto]>=2.8
+cryptography>=42
 # Optionnel : moteur LLM (désactivé par défaut, voir .env.example)
 anthropic>=1.0
 # Optionnel : MariaDB en production

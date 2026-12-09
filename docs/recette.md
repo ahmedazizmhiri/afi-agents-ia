@@ -1,6 +1,6 @@
 # Critères de recette et tests associés
 
-Pour lancer les tests : `cd backend && .venv\Scripts\python -m pytest -q`. Résultat : 122 tests, durée inférieure
+Pour lancer les tests : `cd backend && .venv\Scripts\python -m pytest -q`. Résultat : 154 tests, durée inférieure
 à 15 secondes, sans LLM ni réseau.
 
 ## Dalila
@@ -56,6 +56,35 @@ Les fichiers sont `test_marches_engines.py` (48 tests) et `test_marches_api.py` 
 - l'injection dans un document importé ;
 - l'intégrité du journal d'audit.
 
+## Sécurité d'exploitation
+
+Les fichiers sont `test_auth_oidc.py` (22 tests) et `test_exploitation.py` (10 tests). Le fournisseur d'identité
+est simulé, mais ses jetons RS256 sont réellement signés et il contrôle PKCE.
+
+| Critère | Test |
+|---|---|
+| Connexion SSO complète : cookie `HttpOnly; Secure; SameSite=Lax`, empreinte seule en base, trace d'audit | `test_connexion_sso_complete` |
+| Jeton anti-CSRF exigé, déconnexion avec révocation et lien de déconnexion de l'IdP | `test_csrf_et_deconnexion` |
+| Jetons de démonstration refusés quand le SSO est actif | `test_jetons_de_demo_refuses_avec_le_sso` |
+| Expiration après inactivité et après la durée maximale | `test_session_expiree_ou_inactive` |
+| Nouvelle connexion dans le même navigateur : l'ancienne session est révoquée | `test_nouvelle_connexion_revoque_l_ancienne_session` |
+| MFA exigée (`amr` ou `acr`), refus journalisé | `test_mfa_exigee`, `test_mfa_par_acr` |
+| Compte sans rôle AFI refusé (pas de rôle par défaut) | `test_compte_sans_role_afi` |
+| Jeton d'identité invalide : autre clé, audience, émetteur, expiré, nonce, HS256, clé inconnue | `test_jetons_d_identite_invalides` (7 cas) |
+| `state` à usage unique, lié au navigateur, impossible à annuler par un tiers | `test_etat_a_usage_unique_et_lie_au_navigateur` |
+| PKCE vérifié par le fournisseur | `test_pkce_verifie_par_le_fournisseur` |
+| Pas de redirection ouverte après connexion | `test_pas_de_redirection_ouverte` |
+| Rôles, directions (refus par défaut) et confidentialité issus des groupes ; DN LDAP ; revendication imbriquée | `test_correspondance_roles_directions_confidentialite` |
+| Démarrage refusé sur une configuration dangereuse | `test_configurations_refusees_au_demarrage` |
+| En-têtes de sécurité des pages et de l'API ; HSTS en HTTPS uniquement | `test_en_tetes_des_pages`, `test_en_tetes_api_et_hsts_en_https` |
+| Leaflet chargé avec contrôle d'intégrité (SRI) | `test_leaflet_charge_avec_controle_d_integrite` |
+| Sauvegarde chiffrée, vérifiée, restaurée à l'identique ; jamais d'écrasement | `test_sauvegarde_chiffree_verifiee_puis_restauree` |
+| Archive altérée ou mauvaise clé détectée ; altération d'une archive en clair détectée | `test_archive_alteree_ou_mauvaise_cle`, `test_archive_en_clair_alteree_detectee` |
+| Chiffrement obligatoire hors mode démo | `test_production_exige_le_chiffrement` |
+| Rotation des archives, ancres conservées | `test_retention_et_ancres` |
+| Réécriture du journal détectée par les ancres | `test_controle_du_journal_par_les_ancres` |
+| Ligne de commande et codes de retour | `test_ligne_de_commande` |
+
 ## Vérification de l'interface
 
 La carte et le widget ont été pilotés dans Chrome sans interface, en bureau (1440 px) et en mobile (390 px).
@@ -75,5 +104,20 @@ L'écran de supervision a été vérifié de la même façon, en bureau et en mo
 - les questions incomprises s'affichent anonymisées ;
 - l'ontologie reste cohérente et la requête SPARQL retrouve le libellé appris ;
 - la vérification de la chaîne du journal est conforme.
+
+Le parcours SSO a été vérifié dans Chrome avec un fournisseur OpenID Connect de test :
+
+- sans session, la supervision affiche « Connexion requise » ;
+- après connexion avec mot de passe et OTP, l'agent revient sur l'onglet demandé, et le cookie de session est
+  invisible pour JavaScript ;
+- une requête SPARQL lancée depuis l'écran passe, la même requête sans jeton anti-CSRF est refusée (403) ;
+- la déconnexion passe par l'IdP, puis l'API répond 401 ;
+- une connexion avec mot de passe seul est refusée ;
+- un acheteur de la Direction technique ne voit que les marchés de la DT, et l'assistant lui répond ;
+- la carte publique charge Leaflet (SRI) et les tuiles OSM sans violation de la CSP ;
+- l'écran de connexion ne défile pas horizontalement sur mobile.
+
+Derrière le proxy, une requête transmise avec `X-Forwarded-Proto: https` reçoit l'en-tête HSTS, et une requête
+HTTP directe ne le reçoit pas.
 
 Aucune erreur JavaScript n'a été relevée.

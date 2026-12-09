@@ -1,0 +1,37 @@
+# Service systemd de l'application AFI (Dalila + Marchés publics).
+# Hypothèses : code dans /opt/afi-agents-ia, compte système « afi », configuration dans backend/.env (droits 600).
+# Installer : cp afi-agents.service /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now afi-agents
+
+[Unit]
+Description=AFI agents IA (Dalila, Marchés publics)
+After=network-online.target mariadb.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=afi
+Group=afi
+WorkingDirectory=/opt/afi-agents-ia/backend
+EnvironmentFile=/opt/afi-agents-ia/backend/.env
+Environment=PYTHONIOENCODING=utf-8
+# Écoute locale uniquement : seul nginx (même machine) est un proxy de confiance pour X-Forwarded-Proto.
+ExecStart=/opt/afi-agents-ia/backend/.venv/bin/python -m uvicorn app.main:app \
+    --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips 127.0.0.1 --workers 2
+Restart=on-failure
+RestartSec=5
+
+# Durcissement
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/afi-agents-ia/backend/var
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

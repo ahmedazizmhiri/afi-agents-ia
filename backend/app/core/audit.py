@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Iterable
 from datetime import datetime, timezone
 from typing import Any
 
@@ -70,18 +71,29 @@ def append(db: Session, *, actor: str, role: str, module: str, action: str,
     return entry
 
 
-def verify(db: Session) -> dict[str, Any]:
-    """Recalcule toute la chaîne. Retourne {ok, entries, first_invalid_id}."""
+def verify_entries(entries: Iterable[Any]) -> dict[str, Any]:
+    """Recalcule la chaîne d'entrées triées par id (lignes de la base ou d'une sauvegarde).
+
+    Retourne {ok, entries, first_invalid_id, head_id, head}. `head` est l'empreinte de la dernière entrée.
+    """
     prev = GENESIS
     count = 0
-    for entry in db.execute(select(AuditEntry).order_by(AuditEntry.id)).scalars():
+    head_id = None
+    for entry in entries:
         count += 1
         expected = _digest(prev, _ts_str(entry.ts), entry.actor, entry.role, entry.module, entry.action,
                            entry.object_type, entry.object_id, entry.details)
         if entry.prev_hash != prev or entry.hash != expected:
-            return {"ok": False, "entries": count, "first_invalid_id": entry.id}
+            return {"ok": False, "entries": count, "first_invalid_id": entry.id, "head_id": head_id, "head": prev}
         prev = entry.hash
-    return {"ok": True, "entries": count, "first_invalid_id": None}
+        head_id = entry.id
+    return {"ok": True, "entries": count, "first_invalid_id": None, "head_id": head_id, "head": prev}
+
+
+def verify(db: Session) -> dict[str, Any]:
+    """Recalcule toute la chaîne. Retourne {ok, entries, first_invalid_id}."""
+    result = verify_entries(db.execute(select(AuditEntry).order_by(AuditEntry.id)).scalars())
+    return {k: result[k] for k in ("ok", "entries", "first_invalid_id")}
 
 
 def to_dict(entry: AuditEntry) -> dict[str, Any]:

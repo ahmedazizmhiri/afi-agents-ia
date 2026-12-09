@@ -66,7 +66,7 @@ SELECT ?libelle ?concept ?origine ?version WHERE {
 } ORDER BY DESC(?version)`],
   ];
 
-  const state = { token: null, me: null, tab: null, catalogue: null, candidats: [], selectedCand: null,
+  const state = { token: null, mode: null, csrf: null, me: null, tab: null, catalogue: null, candidats: [], selectedCand: null,
                   sources: [], selectedSource: null };
 
   // ------------------------------------------------------------------------------------------- utilitaires
@@ -110,8 +110,12 @@ SELECT ?libelle ?concept ?origine ?version WHERE {
     Object.entries(query || {}).forEach(([k, v]) => { if (v !== "" && v != null) url.searchParams.set(k, v); });
     const headers = {};
     if (state.token) headers.Authorization = `Bearer ${state.token}`;
+    if (state.csrf && method !== "GET") headers["X-AFI-CSRF"] = state.csrf;
     if (body !== undefined) headers["Content-Type"] = "application/json";
     const res = await fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    if (res.status === 401 && state.mode === "oidc" && path !== "/api/me") {
+      showLogin("Votre session a expiré. Reconnectez-vous pour continuer.");
+    }
     let data = null;
     try { data = await res.json(); } catch { /* réponse non JSON */ }
     if (!res.ok) {
@@ -126,6 +130,41 @@ SELECT ?libelle ?concept ?origine ?version WHERE {
   const fail = (err) => notify(err.status === 403 ? `Accès refusé — ${err.message}` : err.message, "error");
 
   // ------------------------------------------------------------------------------------------- session
+  // Mode démo : comptes fictifs à jeton. Mode SSO : session du compte AFI (cookie HttpOnly + jeton anti-CSRF).
+  async function initSession() {
+    const me = await api("/api/me").catch(() => null);
+    state.mode = me ? me.auth_mode : "demo";
+    if (state.mode !== "oidc") return initUsers();
+    localStorage.removeItem(TOKEN_KEY);
+    $("#user-select").hidden = true;
+    if (!me || me.role === "visiteur") { showLogin(); return; }
+    state.csrf = me.csrf || null;
+    $("#user-name").textContent = me.name;
+    $("#user-name").hidden = false;
+    $("#logout-btn").hidden = false;
+    await applyIdentity(me);
+  }
+
+  function showLogin(reason) {
+    state.me = null;
+    state.csrf = null;
+    if (reason) $("#login-reason").textContent = reason;
+    $("#login-link").href = `/auth/login?next=${encodeURIComponent(location.pathname + location.hash)}`;
+    $("#login-card").hidden = false;
+    $("#denied").hidden = true;
+    $("#user-name").hidden = true;
+    $("#logout-btn").hidden = true;
+    $("#user-badge").textContent = "";
+    document.querySelectorAll(".tabs button").forEach((b) => { b.hidden = true; });
+    document.querySelectorAll(".tab-panel").forEach((p) => { p.hidden = true; });
+  }
+
+  async function logout() {
+    const res = await api("/auth/logout", { method: "POST" }).catch(fail);
+    if (res && res.deconnexion_idp) location.assign(res.deconnexion_idp);
+    else location.reload();
+  }
+
   async function initUsers() {
     const users = await api("/api/demo/users").catch(() => []);
     const sel = $("#user-select");
@@ -146,7 +185,12 @@ SELECT ?libelle ?concept ?origine ?version WHERE {
   async function setUser(token) {
     state.token = token;
     localStorage.setItem(TOKEN_KEY, token);
-    state.me = await api("/api/me").catch(() => null);
+    await applyIdentity(await api("/api/me").catch(() => null));
+  }
+
+  async function applyIdentity(me) {
+    state.me = me;
+    $("#login-card").hidden = true;
     $("#user-badge").textContent = state.me ? state.me.role : "";
     state.selectedCand = null;
     state.selectedSource = null;
@@ -627,5 +671,6 @@ SELECT ?libelle ?concept ?origine ?version WHERE {
   $("#form-sparql").addEventListener("submit", runSparql);
   $("#btn-verify").addEventListener("click", verifyChain);
 
-  initUsers().catch(fail);
+  $("#logout-btn").addEventListener("click", logout);
+  initSession().catch(fail);
 })();

@@ -5,7 +5,7 @@ Aucune clé n'est stockée dans le dépôt (BNF9) : voir `.env.example`.
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
@@ -29,11 +29,18 @@ def _load_dotenv() -> None:
             os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
 
 
-def _bool(name: str, default: bool) -> bool:
+def env_bool(name: str, default: bool) -> bool:
     value = os.environ.get(name)
     if value is None:
         return default
     return value.strip().lower() in {"1", "true", "yes", "oui", "on"}
+
+
+_bool = env_bool
+
+
+class ConfigError(RuntimeError):
+    """Configuration refusée au démarrage (dangereuse ou incomplète)."""
 
 
 @dataclass(frozen=True)
@@ -51,8 +58,43 @@ class Settings:
     learning_min_sessions: int
     source_refresh_days: int
     # Sécurité
-    auth_mode: str  # "demo" (jetons de démonstration) — SSO/MFA à brancher en production
+    auth_mode: str  # "demo" (jetons publics de démonstration) | "oidc" (SSO de l'AFI, MFA exigée)
     store_audio: bool
+    public_url: str  # adresse publique, en HTTPS (redirections du SSO, cookies) ; inutile en démo
+    allow_insecure_http: bool  # essais locaux du SSO sans HTTPS uniquement
+    session_hours: float  # durée maximale d'une session
+    session_idle_minutes: float  # déconnexion après inactivité
+    # Sauvegardes
+    backup_dir: Path
+    backup_keep: int
+    backup_key: str = field(default="", repr=False)  # clé de chiffrement des sauvegardes (jamais affichée)
+
+    @property
+    def https(self) -> bool:
+        return self.public_url.lower().startswith("https://")
+
+
+AUTH_MODES = {"demo", "oidc"}
+
+
+def check_settings(s: Settings) -> list[str]:
+    """Combinaisons refusées au démarrage. Les réglages propres au SSO sont vérifiés par `oidc.check_config`."""
+    problems = []
+    if s.auth_mode not in AUTH_MODES:
+        problems.append(f"AFI_AUTH_MODE={s.auth_mode!r} inconnu (valeurs : demo, oidc).")
+    if s.auth_mode == "demo" and not s.demo_mode:
+        problems.append("Les jetons de démonstration sont publics : AFI_AUTH_MODE=demo exige AFI_DEMO_MODE=true. "
+                        "En production, utilisez AFI_AUTH_MODE=oidc (SSO de l'AFI).")
+    if s.auth_mode == "oidc":
+        if not s.public_url:
+            problems.append("AFI_PUBLIC_URL est obligatoire avec le SSO (ex. https://agents.afi.nat.tn).")
+        elif not s.https and not s.allow_insecure_http:
+            problems.append("AFI_PUBLIC_URL doit être en HTTPS (AFI_ALLOW_INSECURE_HTTP=true : essais locaux seulement).")
+    if s.session_hours <= 0 or s.session_idle_minutes <= 0:
+        problems.append("AFI_SESSION_HOURS et AFI_SESSION_IDLE_MINUTES doivent être positifs.")
+    if s.backup_keep < 1:
+        problems.append("AFI_BACKUP_KEEP doit valoir au moins 1.")
+    return problems
 
 
 @lru_cache(maxsize=1)
@@ -71,6 +113,13 @@ def get_settings() -> Settings:
         max_history_messages=int(os.environ.get("AFI_MAX_HISTORY", "20")),
         learning_min_sessions=int(os.environ.get("AFI_LEARNING_MIN_SESSIONS", "3")),
         source_refresh_days=int(os.environ.get("AFI_SOURCE_REFRESH_DAYS", "7")),
-        auth_mode=os.environ.get("AFI_AUTH_MODE", "demo"),
+        auth_mode=os.environ.get("AFI_AUTH_MODE", "demo").strip().lower(),
         store_audio=_bool("AFI_STORE_AUDIO", False),
+        public_url=os.environ.get("AFI_PUBLIC_URL", "").strip().rstrip("/"),
+        allow_insecure_http=_bool("AFI_ALLOW_INSECURE_HTTP", False),
+        session_hours=float(os.environ.get("AFI_SESSION_HOURS", "8")),
+        session_idle_minutes=float(os.environ.get("AFI_SESSION_IDLE_MINUTES", "30")),
+        backup_dir=Path(os.environ.get("AFI_BACKUP_DIR", VAR_DIR / "sauvegardes")),
+        backup_keep=int(os.environ.get("AFI_BACKUP_KEEP", "14")),
+        backup_key=os.environ.get("AFI_BACKUP_KEY", "").strip(),
     )

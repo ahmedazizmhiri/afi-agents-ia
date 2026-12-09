@@ -58,7 +58,10 @@ démonstration.
 | `demo-dg` | Direction Générale | Tableau de bord consolidé, audit |
 | `demo-admin` | Administrateur | Configuration |
 
-En production, ces jetons sont remplacés par le SSO/MFA de l'AFI : seule la fonction `current_user` change.
+Ces jetons sont publics : ils ne fonctionnent qu'en mode démo. En production (`AFI_AUTH_MODE=oidc`), les
+agents se connectent par le SSO de l'AFI avec authentification à plusieurs facteurs, et l'application refuse de
+démarrer si les jetons de démonstration restent actifs hors mode démo. Voir
+[docs/exploitation.md](docs/exploitation.md).
 
 ### Tests
 
@@ -67,7 +70,8 @@ cd backend
 .venv\Scripts\python -m pytest -q        # Windows (Linux : .venv/bin/python)
 ```
 
-122 tests : 55 pour Dalila et 67 pour Marchés publics. Voir [docs/recette.md](docs/recette.md), qui fait le lien
+154 tests : 55 pour Dalila, 67 pour Marchés publics et 32 pour la sécurité d'exploitation (SSO, HTTPS,
+sauvegardes). Voir [docs/recette.md](docs/recette.md), qui fait le lien
 entre chaque critère de recette du cahier de conception et le test qui le vérifie.
 
 ### Supervision de Dalila
@@ -87,6 +91,21 @@ L'écran `/supervision/` permet aux agents AFI de piloter Dalila sans toucher au
 
 Un compte sans habilitation voit « Accès refusé ». Le serveur vérifie chaque appel, et l'écran se contente de
 masquer ce qui n'est pas permis.
+
+### Mise en production
+
+[docs/exploitation.md](docs/exploitation.md) décrit les trois éléments de sécurité d'exploitation :
+
+- **HTTPS** derrière nginx, avec les en-têtes de sécurité posés par l'application : HSTS, politique de sécurité
+  du contenu (CSP) stricte, Leaflet chargé avec contrôle d'intégrité.
+- **SSO de l'AFI avec MFA** par OpenID Connect (Entra ID, AD FS, Keycloak…). Rôles, directions et niveau de
+  confidentialité viennent des groupes de l'annuaire. La session est portée par un cookie `HttpOnly`, avec un
+  jeton anti-CSRF.
+- **Sauvegardes** quotidiennes chiffrées de la base et du journal d'audit, vérifiables, restaurables dans une
+  base vide, avec contrôle du journal par des ancres.
+
+Les fichiers de déploiement sont dans `deploy/` : configuration nginx, service systemd et minuterie de
+sauvegarde.
 
 ---
 
@@ -152,6 +171,11 @@ Copier `backend/.env.example` vers `backend/.env` puis l'adapter. Le fichier `.e
 | `AFI_MAX_HISTORY` | `20` | Nombre de messages d'historique pris en compte |
 | `AFI_LEARNING_MIN_SESSIONS` | `3` | Conversations distinctes exigées avant d'apprendre un synonyme |
 | `AFI_SOURCE_REFRESH_DAYS` | `7` | Périodicité de relecture des sources |
+| `AFI_AUTH_MODE` | `demo` | `demo` (jetons publics, exige `AFI_DEMO_MODE=true`) ou `oidc` (SSO de l'AFI) |
+| `AFI_PUBLIC_URL` | — | Adresse publique HTTPS, obligatoire avec le SSO |
+| `AFI_OIDC_*` | — | Fournisseur d'identité, correspondance des groupes et exigence de MFA ([exploitation](docs/exploitation.md)) |
+| `AFI_SESSION_HOURS` / `AFI_SESSION_IDLE_MINUTES` | `8` / `30` | Durée maximale de session et déconnexion après inactivité |
+| `AFI_BACKUP_DIR` / `AFI_BACKUP_KEEP` / `AFI_BACKUP_KEY` | `backend/var/sauvegardes` / `14` / — | Sauvegardes chiffrées |
 
 Quand le LLM est activé, le serveur bascule automatiquement sur un modèle de secours en cas de surcharge
 (`fallbacks: "default"`). Les questions sont **anonymisées avant tout envoi**, et le contenu des sources externes
@@ -161,6 +185,7 @@ est transmis encadré comme document non fiable.
 
 - [docs/architecture.md](docs/architecture.md) — composants, flux d'une question, sécurité
 - [docs/donnees-et-import.md](docs/donnees-et-import.md) — schéma, remplacement des données de démo par afi.sql
+- [docs/exploitation.md](docs/exploitation.md) — HTTPS, SSO/MFA, sauvegarde et restauration, liste de contrôle
 - [docs/recette.md](docs/recette.md) — critères de recette et tests associés
 - [docs/limites-et-backlog.md](docs/limites-et-backlog.md) — limites connues, points à valider par l'AFI, suite
 - [docs/licences-et-couts.md](docs/licences-et-couts.md) — dépendances, licences, coûts d'exploitation
@@ -169,12 +194,15 @@ est transmis encadré comme document non fiable.
 
 ```
 backend/
-  app/core/      sécurité transverse : configuration, base, audit chaîné, RBAC, données personnelles, injection, LLM
+  app/core/      sécurité transverse : configuration, base, audit chaîné, RBAC, SSO/sessions, en-têtes HTTP,
+                 sauvegardes, données personnelles, injection, LLM
   app/dalila/    langue, compréhension, outils, rendu multilingue, ontologie, apprentissage, sources, étude PDF, API
   app/marches/   règles, moteurs de seuils et de délais, garde-fou, référentiel juridique, assistants, API
   data/          comptes de démo, jeu de non-régression de la compréhension
   tests/         tests de recette (pytest)
 frontend/
   carte/         carte Leaflet et widget Dalila
+  supervision/   supervision de Dalila (agents AFI)
   marches/       espace interne Marchés publics
+deploy/          nginx (HTTPS), service systemd, sauvegarde quotidienne
 ```

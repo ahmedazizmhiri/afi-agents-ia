@@ -37,7 +37,7 @@
     ],
   };
 
-  const state = { token: null, user: null, users: [], tab: "passation", markets: [], rules: [], selectedRef: null,
+  const state = { token: null, mode: null, csrf: null, user: null, users: [], tab: "passation", markets: [], rules: [], selectedRef: null,
     referentiel: null };
 
   // ------------------------------------------------------------------------------------------ utilitaires
@@ -82,6 +82,7 @@
     Object.entries(query || {}).forEach(([k, v]) => { if (v !== null && v !== undefined && v !== "") url.searchParams.set(k, v); });
     const headers = {};
     if (state.token) headers.Authorization = `Bearer ${state.token}`;
+    if (state.csrf && method !== "GET") headers["X-AFI-CSRF"] = state.csrf;
     let payload;
     if (form) payload = form;
     else if (body !== undefined) { headers["Content-Type"] = "application/json"; payload = JSON.stringify(body); }
@@ -93,6 +94,9 @@
     }
     let data = null;
     try { data = await res.json(); } catch { data = null; }
+    if (res.status === 401 && state.mode === "oidc" && path !== "/api/me") {
+      showLogin("Votre session a expiré. Reconnectez-vous pour continuer.");
+    }
     return { ok: res.ok, status: res.status, data };
   }
   function errText(r) {
@@ -106,6 +110,39 @@
   const errBox = (r) => `<div class="alert">${r.status === 403 ? "Accès refusé — " : ""}${esc(errText(r))}</div>`;
 
   // ------------------------------------------------------------------------------------------ session
+  // Mode démo : comptes fictifs à jeton. Mode SSO : session du compte AFI (cookie HttpOnly + jeton anti-CSRF).
+  async function initSession() {
+    const r = await api("/api/me");
+    state.mode = r.ok && r.data ? r.data.auth_mode : "demo";
+    if (state.mode !== "oidc") return initUsers();
+    localStorage.removeItem(TOKEN_KEY);
+    $("#user-select").hidden = true;
+    if (!r.ok || r.data.role === "visiteur") { showLogin(); return; }
+    state.csrf = r.data.csrf || null;
+    $("#user-name").textContent = r.data.name;
+    $("#user-name").hidden = false;
+    $("#logout-btn").hidden = false;
+    await applyIdentity(r.data);
+  }
+
+  function showLogin(reason) {
+    state.user = null;
+    state.csrf = null;
+    if (reason) $("#login-reason").textContent = reason;
+    $("#login-link").href = `/auth/login?next=${encodeURIComponent(location.pathname + location.hash)}`;
+    $("#login-card").hidden = false;
+    $("#user-name").hidden = true;
+    $("#logout-btn").hidden = true;
+    $("#user-badge").textContent = "";
+    document.body.classList.add("signed-out");
+  }
+
+  async function logout() {
+    const r = await api("/auth/logout", { method: "POST" });
+    if (r.ok && r.data && r.data.deconnexion_idp) location.assign(r.data.deconnexion_idp);
+    else location.reload();
+  }
+
   async function initUsers() {
     const r = await api("/api/demo/users");
     const sel = $("#user-select");
@@ -121,31 +158,22 @@
     await setUser(initial.token);
   }
 
-  // Permissions connues côté client uniquement pour masquer des boutons ; le serveur reste seul juge (RBAC).
-  const PERMS = {
-    acheteur: ["marches.read", "marches.passation.write", "juridique.read"],
-    direction_technique: ["marches.read", "marches.suivi.write", "juridique.read"],
-    direction_financiere: ["marches.read", "marches.suivi.write", "juridique.read"],
-    commission_achats: ["marches.read", "juridique.read", "validation.human"],
-    commission_ouverture: ["marches.read", "juridique.read", "validation.human"],
-    commission_evaluation: ["marches.read", "juridique.read", "validation.human"],
-    commission_controle: ["marches.read", "juridique.read", "validation.human"],
-    commission_interne: ["marches.read", "juridique.read", "validation.human"],
-    conseil_administration: ["marches.read", "marches.dg.read", "juridique.read", "validation.human"],
-    admin_juridique: ["marches.read", "juridique.read", "juridique.validate", "audit.read"],
-    direction_generale: ["marches.read", "marches.dg.read", "juridique.read", "audit.read", "validation.human"],
-    administrateur: ["marches.read", "marches.passation.write", "marches.suivi.write", "marches.dg.read",
-      "juridique.read", "audit.read"],
-  };
-
   const TABS = ["passation", "suivi", "dg", "juridique", "audit"];
 
   async function setUser(token) {
     state.token = token;
     localStorage.setItem(TOKEN_KEY, token);
-    const u = state.users.find((x) => x.token === token);
-    state.user = u ? { ...u, perms: new Set(PERMS[u.role] || []) } : null;
-    $("#user-badge").textContent = u ? u.role : "";
+    const r = await api("/api/me");
+    await applyIdentity(r.ok ? r.data : null);
+  }
+
+  // Les permissions viennent du serveur (/api/me) : elles servent seulement à masquer des boutons,
+  // le serveur reste seul juge à chaque appel (RBAC).
+  async function applyIdentity(me) {
+    state.user = me ? { ...me, perms: new Set(me.permissions || []) } : null;
+    document.body.classList.remove("signed-out");
+    $("#login-card").hidden = true;
+    $("#user-badge").textContent = me ? me.role : "";
     state.selectedRef = null;
     $("#assistant-select").querySelector('option[value="dg"]').disabled = !can("marches.dg.read");
     if (!can("marches.dg.read") && $("#assistant-select").value === "dg") $("#assistant-select").value = "passation";
@@ -669,5 +697,6 @@
     $$(".tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === initialTab));
     $$(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${initialTab}`));
   }
-  initUsers();
+  $("#logout-btn").addEventListener("click", logout);
+  initSession();
 })();

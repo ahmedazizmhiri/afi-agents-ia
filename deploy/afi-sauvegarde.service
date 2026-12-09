@@ -1,0 +1,23 @@
+# Sauvegarde quotidienne chiffrée de la base et du journal d'audit, puis contrôle du journal par les ancres.
+# Déclenchée par afi-sauvegarde.timer. En cas d'échec, l'unité passe en « failed » : à superviser.
+
+[Unit]
+Description=Sauvegarde de la base et du journal d'audit AFI
+After=network-online.target mariadb.service
+
+[Service]
+Type=oneshot
+User=afi
+Group=afi
+WorkingDirectory=/opt/afi-agents-ia/backend
+EnvironmentFile=/opt/afi-agents-ia/backend/.env
+Environment=PYTHONIOENCODING=utf-8
+ExecStart=/opt/afi-agents-ia/backend/.venv/bin/python -m app.core.backup creer
+ExecStart=/opt/afi-agents-ia/backend/.venv/bin/python -m app.core.backup controler-journal
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+# Dossier de la base SQLite (trace de la sauvegarde dans le journal) et dossier des sauvegardes (AFI_BACKUP_DIR).
+ReadWritePaths=/opt/afi-agents-ia/backend/var /srv/afi-sauvegardes
+UMask=0077

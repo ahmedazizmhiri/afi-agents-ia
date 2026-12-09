@@ -11,6 +11,8 @@
 | fpdf2 | LGPL-3.0 | Rapports PDF |
 | uharfbuzz | Apache-2.0 | Mise en forme de l'arabe dans les PDF |
 | pypdf | BSD | Lecture des sources PDF |
+| PyJWT | MIT | Vérification des jetons d'identité du SSO |
+| cryptography | Apache-2.0 / BSD | Clés du SSO, chiffrement des sauvegardes |
 | anthropic (optionnel) | MIT | Client du LLM, désactivé par défaut |
 | Leaflet | BSD-2 | Carte |
 | Fonds OpenStreetMap | ODbL (attribution affichée) | Tuiles de la carte. Pour un trafic élevé, prévoir un serveur de tuiles propre ou un fournisseur, conformément à la politique d'usage d'OSM |

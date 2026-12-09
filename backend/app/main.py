@@ -11,9 +11,11 @@ from fastapi import FastAPI
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from .core import db
+from .core import db, oidc
 from .core.api import router as core_router
-from .core.config import FRONTEND_DIR, get_settings
+from .core.auth_api import router as auth_router
+from .core.config import FRONTEND_DIR, ConfigError, check_settings, get_settings
+from .core.http_security import SecurityHeaders
 from .dalila import seed as dalila_seed
 from .dalila.api import carte_router, router as dalila_router
 from .marches import seed as marches_seed
@@ -36,15 +38,32 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-def create_app() -> FastAPI:
+def check_configuration() -> None:
+    """Refuse de démarrer sur une configuration dangereuse ou incomplète (message explicite)."""
     settings = get_settings()
+    problems = check_settings(settings)
+    if settings.auth_mode == "oidc":
+        problems += oidc.check_config(settings)
+    if problems:
+        raise ConfigError("Configuration refusée :\n- " + "\n- ".join(problems))
+
+
+def create_app() -> FastAPI:
+    check_configuration()
+    settings = get_settings()
+    docs = settings.demo_mode  # la documentation interactive n'est pas exposée en production
     app = FastAPI(
         title="AFI — Agents IA (Dalila & Marchés publics)",
         version="0.1.0",
         description="Prototype Hackathon AGENTIC. Faits séparés de la génération ; décisions réservées aux humains.",
         lifespan=lifespan,
+        docs_url="/docs" if docs else None,
+        redoc_url="/redoc" if docs else None,
+        openapi_url="/openapi.json" if docs else None,
     )
+    app.add_middleware(SecurityHeaders)
     app.include_router(core_router)
+    app.include_router(auth_router)
     app.include_router(carte_router)
     app.include_router(dalila_router)
     app.include_router(marches_router)

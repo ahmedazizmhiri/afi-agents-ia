@@ -22,7 +22,9 @@
     <div class="session">
       <label for="user-select" class="sr-only">Compte</label>
       <select id="user-select"></select>
+      <span id="user-name" class="user-name" hidden></span>
       <span id="user-badge" class="badge"></span>
+      <button id="logout-btn" type="button" class="small secondary" hidden>Se déconnecter</button>
       <a class="toplink" href="/carte/" target="_blank" rel="noopener">Ouvrir Dalila ↗</a>
     </div>
   </header>
@@ -39,6 +41,12 @@
   <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
 
   <main>
+    <section id="login-card" class="card login-card" hidden>
+      <h2>Connexion requise</h2>
+      <p id="login-reason">Connectez-vous avec votre compte AFI. L'authentification à plusieurs facteurs est exigée.</p>
+      <a id="login-link" class="button" href="/auth/login?next=/supervision/">Se connecter avec le compte AFI</a>
+    </section>
+
     <section id="denied" class="card denied" hidden>
       <h2>Accès refusé</h2>
       <p>Ce compte n'a pas d'habilitation pour superviser Dalila. Choisissez un compte « Agent AFI » ou
