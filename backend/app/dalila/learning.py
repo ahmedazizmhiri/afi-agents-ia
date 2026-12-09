@@ -40,6 +40,10 @@ MAX_TOKENS_PER_QUESTION = 5
 _FACT = re.compile(
     r"(^\d+$|\d+[.,]\d+|\d{3,}|\b(dt|tnd|dinars?|eur|euros?|m2|ha|prix|price|tarif|disponible|available|reserve|"
     r"vendu|sold|gratuit|free|interdit|autorise|obligatoire)\b|دينار|سعر|متاح|محجوز)")
+# Mots qui entourent une donnée personnelle masquée (« je m'appelle [NOM] », « tel [TEL] ») : jamais candidats
+_PII_CONTEXT = {normalize(w) for w in {"appelle", "m'appelle", "nom", "prenom", "name", "tel", "tél", "telephone", "phone", "portable",
+                "gsm", "mobile", "mail", "email", "e-mail", "courriel", "adresse", "address", "numero", "cin", "rib",
+                "iban", "esmi", "ismi", "ra9mi", "noumrou", "اسمي", "إسمي", "رقمي", "هاتف", "تلفون", "بريد"}}
 _GENERIC_KINDS = {"gov": {g[0] for g in GOUVERNORATS}, "secteur": set(SECTEURS), "commodite": set(COMMODITES),
                   "service": set(SERVICES), "intent": set(INTENT_TO_CLASS) | {"compare"}}
 
@@ -55,9 +59,42 @@ def valid_concept(concept: str | None) -> bool:
     return kind in CONCEPT_KINDS and key in _GENERIC_KINDS.get(kind, set())
 
 
-def concepts_catalogue() -> dict[str, list[str]]:
-    """Concepts auxquels un agent AFI peut rattacher un terme (pour l'écran de revue)."""
-    return {kind: sorted(f"{kind}:{k}" for k in keys) for kind, keys in _GENERIC_KINDS.items()}
+KIND_LABELS = {"secteur": "Secteur d'activité", "commodite": "Commodité / proximité", "gov": "Gouvernorat",
+               "service": "Procédure AFI", "intent": "Intention"}
+_INTENT_LABELS = {"search": "Recherche de terrain", "procedure": "Procédure", "incentives": "Avantages / incitations",
+                  "orientation": "Orientation vers un organisme", "study": "Étude de projet", "compare": "Comparaison"}
+_SERVICE_LABELS = {"ACQ": "Acquisition d'un lot", "ENCH": "Vente aux enchères",
+                   "ATT_FONC": "Attestation de situation foncière", "ATT_HYPO": "Attestation d'insertion d'hypothèque",
+                   "ATT_MAIN": "Attestation de mainlevée", "ACTE": "Acte de précision / contrat final",
+                   "AUT_VENTE": "Autorisation de vente", "COPIE": "Copie conforme"}
+
+
+def concept_label(concept: str | None) -> str | None:
+    if not valid_concept(concept):
+        return None
+    kind, key = concept.split(":", 1)
+    if kind == "secteur":
+        label = SECTEURS[key][0]
+    elif kind == "commodite":
+        label = COMMODITES[key][0]
+    elif kind == "gov":
+        label = next(g[1] for g in GOUVERNORATS if g[0] == key)
+    elif kind == "service":
+        label = _SERVICE_LABELS.get(key, key)
+    else:
+        label = _INTENT_LABELS.get(key, key)
+    return f"{KIND_LABELS[kind]} — {label}"
+
+
+def concepts_catalogue() -> list[dict[str, Any]]:
+    """Concepts auxquels un agent AFI peut rattacher un terme (pour l'écran de supervision)."""
+    out = []
+    for kind, kind_label in KIND_LABELS.items():
+        concepts = [{"code": f"{kind}:{k}", "libelle": concept_label(f"{kind}:{k}").split(" — ", 1)[1]}
+                    for k in _GENERIC_KINDS[kind]]
+        out.append({"kind": kind, "libelle": kind_label,
+                    "concepts": sorted(concepts, key=lambda c: normalize(c["libelle"]))})
+    return out
 
 
 # ---------------------------------------------------------------------------------------------------------
@@ -78,6 +115,7 @@ def record_unknown(db: Session, *, tokens: list[str], lang: str, session_hash: s
             break
         norm = normalize(token)
         if (len(norm) < 3 or norm in COMMON_WORDS or norm not in allowed or _FACT.search(norm)
+                or norm in _PII_CONTEXT or norm.split("'")[-1] in _PII_CONTEXT or "[" in norm
                 or pii.contains_pii(token)):
             continue
         cand = db.execute(select(LearningCandidate).where(
@@ -271,7 +309,8 @@ def rollback(db: Session, candidate_id: int, actor: str, role: str, motif: str) 
 
 def to_dict(cand: LearningCandidate) -> dict[str, Any]:
     return {
-        "id": cand.id, "terme": cand.terme, "langue": cand.langue, "concept": cand.concept, "origine": cand.origine,
+        "id": cand.id, "terme": cand.terme, "langue": cand.langue, "concept": cand.concept,
+        "concept_libelle": concept_label(cand.concept), "origine": cand.origine,
         "conversations": len(json.loads(cand.sessions_json or "[]")),
         "exemples": json.loads(cand.exemples_json or "[]"), "statut": cand.statut,
         "controles": json.loads(cand.controles_json or "{}"), "source_ref": cand.source_ref,

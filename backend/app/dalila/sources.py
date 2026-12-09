@@ -162,6 +162,26 @@ def add_source(db: Session, url: str, titre: str, kind: str, actor: str, role: s
     return src
 
 
+def set_active(db: Session, src: ChatbotSource, active: bool, actor: str, role: str) -> ChatbotSource:
+    if src.url.startswith("demo://"):
+        raise SourceError("La source de démonstration ne peut pas être activée")
+    if src.active != active:
+        src.active = active
+        audit.append(db, actor=actor, role=role, module="dalila",
+                     action="source.activation" if active else "source.desactivation", object_type="source",
+                     object_id=src.id, details={"url": src.url})
+    return src
+
+
+def detail(db: Session, src: ChatbotSource, excerpt_chars: int = 3000) -> dict:
+    versions = db.execute(select(ChatbotSourceVersion).where(ChatbotSourceVersion.source_id == src.id)
+                          .order_by(ChatbotSourceVersion.version.desc()).limit(20)).scalars()
+    base = next(s for s in status(db) if s["id"] == src.id)
+    return {**base, "longueur": len(src.contenu or ""), "extrait": (src.contenu or "")[:excerpt_chars],
+            "versions": [{"version": v.version, "lu_le": _aware(v.lu_le).isoformat() if v.lu_le else None,
+                          "empreinte": v.empreinte, "longueur": len(v.contenu)} for v in versions]}
+
+
 def status(db: Session) -> list[dict]:
     days = get_settings().source_refresh_days
     out = []

@@ -9,9 +9,16 @@ from . import audit
 from .config import get_settings
 from .db import get_db
 from .llm import get_provider
-from .rbac import User, demo_users_public, require
+from .rbac import User, current_user, demo_users_public, require
 
 router = APIRouter(prefix="/api", tags=["transverse"])
+
+
+@router.get("/me")
+def me(user: User = Depends(current_user)) -> dict:
+    """Identité et habilitations de l'utilisateur courant (les écrans masquent ce qui n'est pas permis ;
+    le serveur reste seul juge à chaque appel)."""
+    return {"id": user.id, "name": user.name, "role": user.role, "permissions": sorted(user.permissions)}
 
 
 @router.get("/health")

@@ -21,7 +21,7 @@ from ..core.config import FRONTEND_DIR
 from ..core.db import get_db
 from ..core.rbac import User, require
 from . import agent, learning, ontology, sources, study, tools
-from .models import ChatbotLog, LearningCandidate, Lot, Zone
+from .models import ChatbotLog, ChatbotSource, LearningCandidate, Lot, Zone
 
 carte_router = APIRouter(tags=["Dalila — carte"])
 router = APIRouter(prefix="/api/dalila", tags=["Dalila"])
@@ -66,13 +66,24 @@ def chatbot(body: ChatIn, db: Session = Depends(get_db)) -> dict:
     return agent.respond(db, body.message, history, body.lang, contexte)
 
 
+def _page(folder: str, title: str) -> Response:
+    page = FRONTEND_DIR / folder / "index.html"
+    if not page.is_file():
+        return HTMLResponse(f"<h1>{title}</h1><p>Interface non installée (frontend/{folder}/index.html).</p>")
+    return FileResponse(page, media_type="text/html")
+
+
 @carte_router.get("/carte/", include_in_schema=False, response_class=HTMLResponse)
 @carte_router.get("/carte", include_in_schema=False, response_class=HTMLResponse)
 def carte_page() -> Response:
-    page = FRONTEND_DIR / "carte" / "index.html"
-    if not page.is_file():
-        return HTMLResponse("<h1>Dalila</h1><p>Interface non installée (frontend/carte/index.html).</p>")
-    return FileResponse(page, media_type="text/html")
+    return _page("carte", "Dalila")
+
+
+@carte_router.get("/supervision/", include_in_schema=False, response_class=HTMLResponse)
+@carte_router.get("/supervision", include_in_schema=False, response_class=HTMLResponse)
+def supervision_page() -> Response:
+    """Écran interne des agents AFI (les données ne sont servies qu'aux comptes habilités)."""
+    return _page("supervision", "Supervision Dalila")
 
 
 # ---------------------------------------------------------------------------------------------------------
@@ -210,7 +221,7 @@ def learning_list(statut: str | None = None, db: Session = Depends(get_db),
 
 
 @router.get("/apprentissage/concepts")
-def learning_concepts(_user: User = Depends(require("dalila.learning.review"))) -> dict:
+def learning_concepts(_user: User = Depends(require("dalila.learning.review"))) -> list[dict]:
     return learning.concepts_catalogue()
 
 
@@ -238,6 +249,16 @@ def learning_propose(cid: int, body: ProposeIn, db: Session = Depends(get_db),
         cand = learning.propose(db, cid, body.concept, user.id, user.role, body.source_ref)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
+    db.commit()
+    return learning.to_dict(cand)
+
+
+@router.post("/apprentissage/{cid}/controler")
+def learning_check(cid: int, db: Session = Depends(get_db),
+                   _user: User = Depends(require("dalila.learning.review"))) -> dict:
+    """Aperçu des contrôles, sans décision ni publication."""
+    cand = _candidate_or_404(db, cid)
+    learning.run_controls(db, cand)
     db.commit()
     return learning.to_dict(cand)
 
@@ -305,11 +326,28 @@ def stats(db: Session = Depends(get_db), _user: User = Depends(require("dalila.l
     total = db.execute(select(func.count(ChatbotLog.id))).scalar_one()
     compris = db.execute(select(func.count(ChatbotLog.id)).where(ChatbotLog.compris.is_(True))).scalar_one()
     latence = db.execute(select(func.avg(ChatbotLog.latence_ms))).scalar_one()
-    par_langue = dict(db.execute(select(ChatbotLog.langue, func.count(ChatbotLog.id)).group_by(ChatbotLog.langue)).all())
+    latence_max = db.execute(select(func.max(ChatbotLog.latence_ms))).scalar_one()
+    rows = db.execute(select(ChatbotLog.langue, ChatbotLog.ecriture, ChatbotLog.compris, func.count(ChatbotLog.id))
+                      .group_by(ChatbotLog.langue, ChatbotLog.ecriture, ChatbotLog.compris)).all()
+    par_langue: dict[str, dict[str, int]] = {}
+    for langue, ecriture, ok, n in rows:
+        key = f"{langue}_{ecriture}" if langue in {"tn", "dz", "ly"} else langue
+        entry = par_langue.setdefault(key, {"total": 0, "compris": 0})
+        entry["total"] += n
+        entry["compris"] += n if ok else 0
     avis = dict(db.execute(select(ChatbotLog.avis, func.count(ChatbotLog.id)).where(ChatbotLog.avis.is_not(None))
                            .group_by(ChatbotLog.avis)).all())
+    candidats = dict(db.execute(select(LearningCandidate.statut, func.count(LearningCandidate.id))
+                                .group_by(LearningCandidate.statut)).all())
+    src = sources.status(db)
     return {"echanges": total, "taux_compris": round(compris / total, 3) if total else None,
-            "latence_moyenne_ms": round(latence) if latence else None, "par_langue": par_langue, "avis": avis,
+            "latence_moyenne_ms": round(latence) if latence else None, "latence_max_ms": latence_max,
+            "donnees_perso_masquees": db.execute(select(func.count(ChatbotLog.id))
+                                                 .where(ChatbotLog.donnees_perso_masquees.is_(True))).scalar_one(),
+            "par_langue": par_langue, "avis": avis, "apprentissage": candidats,
+            "sources": {"actives": sum(s["active"] for s in src),
+                        "en_echec": sum(s["dernier_statut"] == "echec" for s in src),
+                        "injection": sum(s["injection_detectee"] for s in src)},
             "version_ontologie": ontology.current_version(db)}
 
 
@@ -348,3 +386,40 @@ def sources_refresh(body: RefreshIn, db: Session = Depends(get_db),
     results = sources.refresh_due(db, force=body.force, actor=user.id, role=user.role)
     db.commit()
     return [r.__dict__ for r in results]
+
+
+def _source_or_404(db: Session, sid: int) -> ChatbotSource:
+    src = db.get(ChatbotSource, sid)
+    if src is None:
+        raise HTTPException(404, "Source introuvable")
+    return src
+
+
+@router.get("/sources/{sid}")
+def source_detail(sid: int, db: Session = Depends(get_db),
+                  _user: User = Depends(require("dalila.sources.manage"))) -> dict:
+    return sources.detail(db, _source_or_404(db, sid))
+
+
+@router.post("/sources/{sid}/rafraichir")
+def source_refresh(sid: int, db: Session = Depends(get_db),
+                   user: User = Depends(require("dalila.sources.manage"))) -> dict:
+    src = _source_or_404(db, sid)
+    result = sources.refresh_source(db, src, actor=user.id, role=user.role)
+    db.commit()
+    return result.__dict__
+
+
+class ActivationIn(BaseModel):
+    active: bool
+
+
+@router.post("/sources/{sid}/activation")
+def source_activation(sid: int, body: ActivationIn, db: Session = Depends(get_db),
+                      user: User = Depends(require("dalila.sources.manage"))) -> dict:
+    try:
+        src = sources.set_active(db, _source_or_404(db, sid), body.active, user.id, user.role)
+    except sources.SourceError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    db.commit()
+    return {"id": src.id, "active": src.active}

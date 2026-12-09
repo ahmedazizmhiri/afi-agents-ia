@@ -1,6 +1,6 @@
 # Critères de recette et tests associés
 
-Pour lancer les tests : `cd backend && .venv\Scripts\python -m pytest -q`. Résultat : 116 tests, durée inférieure
+Pour lancer les tests : `cd backend && .venv\Scripts\python -m pytest -q`. Résultat : 122 tests, durée inférieure
 à 15 secondes, sans LLM ni réseau.
 
 ## Dalila
@@ -30,6 +30,19 @@ Pour lancer les tests : `cd backend && .venv\Scripts\python -m pytest -q`. Résu
 | Étude de projet en 10 questions, rapport PDF, pas de traversée de chemin | `test_etude_de_projet_10_questions_et_pdf`, `test_etude_annulable` |
 | Accès réservés (sources, apprentissage) | `test_sources_reservees_aux_agents`, `test_apprentissage_reserve_aux_agents_afi` |
 
+### Supervision de Dalila
+
+Fichier : `test_dalila_supervision.py`.
+
+| Critère | Test |
+|---|---|
+| Page servie, identité et permissions du compte connecté (`/api/me`) | `test_page_et_identite` |
+| Refus pour les rôles sans habilitation (403) et sans jeton (401) | `test_supervision_refusee_aux_autres_roles` |
+| Concepts proposés avec un libellé lisible, groupés par famille | `test_catalogue_des_concepts_lisible` |
+| Lancer les contrôles ne publie jamais rien | `test_apercu_des_controles_sans_publication` |
+| Fiche d'une source, désactivation, relecture, versions conservées, journalisation | `test_source_detail_activation_et_relecture` |
+| Statistiques par langue et par dialecte | `test_statistiques_par_langue` |
+
 ## Marchés publics
 
 Les fichiers sont `test_marches_engines.py` (48 tests) et `test_marches_api.py` (19 tests). Ils couvrent :
@@ -53,5 +66,14 @@ Les parcours vérifiés :
 - procédure en tunisien ;
 - étude complète jusqu'au lien PDF ;
 - sur mobile, absence de défilement horizontal.
+
+L'écran de supervision a été vérifié de la même façon, en bureau et en mobile :
+
+- un compte acheteur reçoit le message « accès refusé » ;
+- le tableau de bord affiche les indicateurs et la compréhension par langue ;
+- le terme inconnu « hangar » est rattaché au secteur Logistique, contrôlé puis publié. Dalila comprend ensuite « nheb hangar fi sfax » ;
+- les questions incomprises s'affichent anonymisées ;
+- l'ontologie reste cohérente et la requête SPARQL retrouve le libellé appris ;
+- la vérification de la chaîne du journal est conforme.
 
 Aucune erreur JavaScript n'a été relevée.

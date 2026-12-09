@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Supervision Dalila — AFI (interne)</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%23195A8D%22/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/supervision/style.css">
+</head>
+<body>
+  <div id="demo-banner" class="demo-banner" role="status" hidden>
+    Mode démonstration — comptes fictifs, conversations de test. Les questions affichées sont anonymisées.
+  </div>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">AFI</span>
+      <div>
+        <h1>Supervision de Dalila</h1>
+        <p class="subtitle">Apprentissage contrôlé · sources · ontologie · journal — usage interne</p>
+      </div>
+    </div>
+    <div class="session">
+      <label for="user-select" class="sr-only">Compte</label>
+      <select id="user-select"></select>
+      <span id="user-badge" class="badge"></span>
+      <a class="toplink" href="/carte/" target="_blank" rel="noopener">Ouvrir Dalila ↗</a>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist" aria-label="Sections">
+    <button role="tab" data-tab="tableau" data-perm="dalila.learning.review">Tableau de bord</button>
+    <button role="tab" data-tab="apprentissage" data-perm="dalila.learning.review">Apprentissage <span id="count-candidats" class="count" hidden></span></button>
+    <button role="tab" data-tab="incomprises" data-perm="dalila.learning.review">Questions incomprises</button>
+    <button role="tab" data-tab="sources" data-perm="dalila.sources.manage">Sources</button>
+    <button role="tab" data-tab="ontologie" data-perm="dalila.learning.review">Ontologie</button>
+    <button role="tab" data-tab="journal" data-perm="audit.read">Journal</button>
+  </nav>
+
+  <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+
+  <main>
+    <section id="denied" class="card denied" hidden>
+      <h2>Accès refusé</h2>
+      <p>Ce compte n'a pas d'habilitation pour superviser Dalila. Choisissez un compte « Agent AFI » ou
+        « Administrateur ».</p>
+    </section>
+
+    <!-- TABLEAU DE BORD -->
+    <section id="tab-tableau" class="tab-panel" role="tabpanel" hidden>
+      <div id="kpis" class="kpi-row" aria-label="Indicateurs clés"></div>
+      <div class="grid2">
+        <div class="card">
+          <h2>Compréhension par langue</h2>
+          <p class="hint">Part des questions comprises par Dalila, par langue et écriture. Un taux faible en dialecte
+            signale des formulations à enrichir (onglet « Questions incomprises »).</p>
+          <div id="meter-langues"></div>
+        </div>
+        <div class="card">
+          <h2>Points d'attention</h2>
+          <ul id="attention" class="attention"></ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- APPRENTISSAGE -->
+    <section id="tab-apprentissage" class="tab-panel" role="tabpanel" hidden>
+      <div class="card intro">
+        <p><strong>Règle :</strong> Dalila n'apprend que des <em>formulations</em> (synonymes rattachés à un concept),
+          jamais un prix, une disponibilité ou une règle. Un terme n'est publié que si tous les contrôles passent :
+          plusieurs conversations distinctes, appui d'une source ou des données AFI, aucune donnée personnelle,
+          aucun conflit et aucune régression sur le jeu de test multilingue. Toute publication peut être annulée.</p>
+      </div>
+      <div class="toolbar">
+        <label>Statut
+          <select id="f-statut">
+            <option value="candidat">En attente</option>
+            <option value="publie">Publiés</option>
+            <option value="rejete">Rejetés</option>
+            <option value="annule">Annulés</option>
+            <option value="">Tous</option>
+          </select>
+        </label>
+        <label>Langue <select id="f-langue"><option value="">Toutes</option></select></label>
+        <label class="grow">Rechercher <input id="f-terme" type="search" placeholder="terme…"></label>
+        <button id="btn-traiter" type="button" class="secondary"
+                title="Applique les contrôles à tous les candidats déjà rattachés à un concept">Contrôler les candidats rattachés</button>
+      </div>
+      <div class="split">
+        <div class="card table-card">
+          <div class="table-wrap">
+            <table id="t-candidats">
+              <thead><tr><th>Terme</th><th>Langue</th><th class="num">Conversations</th><th>Concept</th><th>Statut</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <p id="empty-candidats" class="empty" hidden>Aucun terme dans cette catégorie.</p>
+        </div>
+        <div id="candidat-detail" class="card detail">
+          <p class="muted">Sélectionnez un terme pour voir ses exemples, le rattacher à un concept et lancer les contrôles.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- QUESTIONS INCOMPRISES -->
+    <section id="tab-incomprises" class="tab-panel" role="tabpanel" hidden>
+      <div class="toolbar">
+        <label>Langue <select id="f-inc-langue"><option value="">Toutes</option></select></label>
+        <div id="inc-chips" class="chips" aria-label="Répartition"></div>
+      </div>
+      <div class="card table-card">
+        <p class="hint">Questions que Dalila n'a pas comprises, après masquage des données personnelles. Les mots
+          inconnus deviennent automatiquement des candidats dans l'onglet « Apprentissage ».</p>
+        <div class="table-wrap">
+          <table id="t-incomprises">
+            <thead><tr><th class="nowrap">Date</th><th>Langue</th><th>Question (anonymisée)</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <p id="empty-incomprises" class="empty" hidden>Aucune question incomprise. 🎉</p>
+      </div>
+    </section>
+
+    <!-- SOURCES -->
+    <section id="tab-sources" class="tab-panel" role="tabpanel" hidden>
+      <div class="card intro">
+        <p>Les sources configurées sont lues comme des <strong>données</strong>, jamais comme des consignes : les phrases
+          à forme d'instruction et le contenu masqué sont retirés et signalés. En cas d'échec de lecture, la dernière
+          copie valide est conservée. Relecture automatique planifiée (paramètre <code>AFI_SOURCE_REFRESH_DAYS</code>,
+          7 jours par défaut).</p>
+      </div>
+      <div class="toolbar">
+        <button id="btn-refresh-due" type="button">Relire les sources échues</button>
+        <button id="btn-refresh-all" type="button" class="secondary">Tout relire maintenant</button>
+      </div>
+      <div class="split">
+        <div class="card table-card">
+          <div class="table-wrap">
+            <table id="t-sources">
+              <thead><tr><th>Source</th><th>Active</th><th class="num">Version</th><th>Dernière lecture</th><th>État</th><th></th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <form id="form-source" class="add-source">
+            <h3>Ajouter une source</h3>
+            <div class="row">
+              <label class="grow">URL <input name="url" type="url" required placeholder="https://www.afi.nat.tn/…" maxlength="400"></label>
+              <label>Type <select name="type"><option value="url">Page web</option><option value="pdf">PDF</option></select></label>
+            </div>
+            <div class="row">
+              <label class="grow">Titre <input name="titre" required minlength="2" maxlength="200"></label>
+              <button type="submit">Ajouter</button>
+            </div>
+          </form>
+        </div>
+        <div id="source-detail" class="card detail">
+          <p class="muted">Sélectionnez une source pour voir ses versions et la copie conservée.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ONTOLOGIE -->
+    <section id="tab-ontologie" class="tab-panel" role="tabpanel" hidden>
+      <div class="grid2">
+        <div class="card">
+          <h2>Ontologie Dalila (OWL 2 / RDF)</h2>
+          <p>Version courante : <strong id="onto-version">—</strong></p>
+          <div class="row">
+            <button id="btn-coherence" type="button">Vérifier la cohérence</button>
+            <a class="button secondary" href="/api/dalila/ontologie.ttl" download="dalila.ttl">Télécharger (Turtle)</a>
+          </div>
+          <div id="coherence" class="result"></div>
+        </div>
+        <form id="form-sparql" class="card">
+          <h2>Requête SPARQL (lecture seule)</h2>
+          <label>Exemple
+            <select id="sparql-sample"></select>
+          </label>
+          <label for="sparql-query" class="sr-only">Requête</label>
+          <textarea id="sparql-query" rows="9" spellcheck="false"></textarea>
+          <button type="submit">Exécuter</button>
+        </form>
+      </div>
+      <div id="sparql-result" class="card table-card" hidden></div>
+    </section>
+
+    <!-- JOURNAL -->
+    <section id="tab-journal" class="tab-panel" role="tabpanel" hidden>
+      <div class="toolbar">
+        <button id="btn-verify" type="button">Vérifier l'intégrité de la chaîne</button>
+        <span id="verify-result"></span>
+      </div>
+      <div class="card table-card">
+        <p class="hint">Journal en ajout seul, chaîné par empreintes SHA-256 : toute modification a posteriori est détectée.</p>
+        <div class="table-wrap">
+          <table id="t-journal">
+            <thead><tr><th class="nowrap">Date</th><th>Auteur</th><th>Action</th><th>Objet</th><th>Détails</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/supervision/app.js"></script>
+</body>
+</html>

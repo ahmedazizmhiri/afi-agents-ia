@@ -41,6 +41,7 @@ démonstration.
 | Adresse | Contenu |
 |---|---|
 | http://127.0.0.1:8000/carte/ | Carte des zones et assistante **Dalila** (public) |
+| http://127.0.0.1:8000/supervision/ | **Supervision de Dalila** pour les agents AFI (compte `demo-agent-afi`) |
 | http://127.0.0.1:8000/static/marches/index.html | Espace interne **Marchés publics** (connexion par compte de démo) |
 | http://127.0.0.1:8000/docs | Documentation OpenAPI de toutes les routes |
 
@@ -66,8 +67,26 @@ cd backend
 .venv\Scripts\python -m pytest -q        # Windows (Linux : .venv/bin/python)
 ```
 
-116 tests : 49 pour Dalila et 67 pour Marchés publics. Voir [docs/recette.md](docs/recette.md), qui fait le lien
+122 tests : 55 pour Dalila et 67 pour Marchés publics. Voir [docs/recette.md](docs/recette.md), qui fait le lien
 entre chaque critère de recette du cahier de conception et le test qui le vérifie.
+
+### Supervision de Dalila
+
+L'écran `/supervision/` permet aux agents AFI de piloter Dalila sans toucher au code. Il compte six onglets :
+
+- **Tableau de bord** : échanges, taux de compréhension global et par langue (dialectes distingués), temps de
+  réponse, avis des visiteurs, points d'attention.
+- **Apprentissage** : termes inconnus avec leurs exemples anonymisés. L'agent les rattache à un concept, lance
+  les contrôles (aperçu sans publication), publie si tout est conforme, rejette ou annule une publication.
+  Chaque geste est journalisé.
+- **Questions incomprises** : questions non comprises, après masquage, filtrables par langue.
+- **Sources** : activation, relecture, ajout, versions, copie conservée, alertes d'injection.
+- **Ontologie** : version, contrôle de cohérence OWL RL, téléchargement Turtle, console SPARQL en lecture seule
+  avec des requêtes d'exemple.
+- **Journal** : actions Dalila et vérification de l'intégrité de la chaîne d'audit.
+
+Un compte sans habilitation voit « Accès refusé ». Le serveur vérifie chaque appel, et l'écran se contente de
+masquer ce qui n'est pas permis.
 
 ---
 

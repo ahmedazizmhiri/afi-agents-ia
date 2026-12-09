@@ -206,7 +206,7 @@ def test_donnees_personnelles_masquees_et_exclues_de_l_apprentissage(client, db)
         assert secret not in log.question
     assert log.donnees_perso_masquees
     termes = {c.terme for c in db.execute(select(LearningCandidate)).scalars()}
-    assert {"karim", "trabelsi", "karim.t@exemple.tn"}.isdisjoint(termes)
+    assert {"karim", "trabelsi", "karim.t@exemple.tn", "m'appelle", "tel", "mail"}.isdisjoint(termes)
     assert "zarbouli" in termes
 
 

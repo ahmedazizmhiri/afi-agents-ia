@@ -45,6 +45,5 @@
 | P0 | Import d'afi.sql et des fiches officielles, `AFI_DEMO_MODE=false`, validation juridique des règles |
 | P0 | SSO/MFA, HTTPS, sauvegarde de la base et du journal d'audit |
 | P1 | Reconnaissance et synthèse vocales hébergées ; relecture native des dialectes ; gabarits complets dz, ly, de, tr |
-| P1 | Écran de supervision Dalila (candidats, sources, questions incomprises) : l'API est prête, sous `/api/dalila/apprentissage`, `/sources` et `/incomprises` |
 | P2 | Connecteur TUNEPS, OCR, alertes par e-mail pour les échéances des marchés |
 | P2 | Géométries des lots et des zones (polygones), filtres sur la carte |
