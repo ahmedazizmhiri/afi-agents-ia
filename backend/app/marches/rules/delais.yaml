@@ -1,0 +1,268 @@
+# Référentiel des délais — Agent Marchés publics AFI
+# ---------------------------------------------------------------------------------------------
+# Données, pas code : la mise à jour d'une règle ne demande aucune réécriture applicative.
+# IMPORTANT : aucun numéro d'article n'est inventé. Les valeurs proviennent du document de cadrage AFI
+# et restent « a_valider » tant que l'administrateur juridique ne les a pas confirmées (article, version,
+# lien) via POST /api/marches/regles/{id}/valider. La validation est enregistrée en base et journalisée.
+#
+# Champs : id, libelle, phase, categorie (reglementaire|contractuel|interne|indicatif), source{texte,
+# article, version, date_effet, lien}, origine_valeur, fait_generateur, piece_justificative, duree, unite,
+# type_jours (calendaires|ouvrables), sens (apres|avant), inclure_jour_initial, report_si_non_ouvrable,
+# responsable, alertes{rappel_jours, escalade_jours}, statut_validation (valide|a_valider|inactif),
+# validated_by, validated_at, commentaire, variantes.
+version_referentiel: 1
+date_referentiel: "2026-12-09"
+
+_sources:
+  decret: &decret
+    texte: "Décret n° 2014-1039 du 13 mars 2014 portant réglementation des marchés publics (tel que modifié, notamment par le décret n° 2018-416)"
+    article: null
+    version: "version consolidée applicable — à confirmer"
+    date_effet: null
+    lien: null
+
+regles:
+  - id: D-SIMPL-CONVOC
+    libelle: "Convocation des membres de la commission d'achats spécifique (procédure simplifiée)"
+    phase: reception_pv
+    categorie: reglementaire
+    source: *decret
+    origine_valeur: "Document de cadrage AFI — à vérifier sur la version consolidée"
+    fait_generateur: "Date et heure d'ouverture des plis"
+    piece_justificative: "Convocation datée adressée aux membres"
+    duree: 3
+    unite: jours
+    type_jours: ouvrables
+    sens: avant
+    inclure_jour_initial: false
+    report_si_non_ouvrable: true
+    responsable: "Président de la commission d'achats spécifique"
+    alertes: {rappel_jours: 2, escalade_jours: 0}
+    statut_validation: a_valider
+    validated_by: null
+    validated_at: null
+    commentaire: "« Au moins trois jours ouvrables avant l'ouverture ». Convention de décompte retenue : date limite = 3e jour ouvrable précédant l'ouverture (à confirmer)."
+
+  - id: D-CCM-AVIS
+    libelle: "Avis de la commission de contrôle des marchés"
+    phase: controle
+    categorie: reglementaire
+    source: *decret
+    origine_valeur: "Document de cadrage AFI — à vérifier sur la version consolidée"
+    fait_generateur: "Réception du dossier complet par la commission de contrôle"
+    piece_justificative: "Accusé de réception du dossier complet"
+    duree: 20
+    unite: jours
+    type_jours: calendaires
+    sens: apres
+    inclure_jour_initial: false
+    report_si_non_ouvrable: true
+    responsable: "Commission de contrôle des marchés compétente (suivi : service des marchés)"
+    alertes: {rappel_jours: 5, escalade_jours: 5}
+    statut_validation: a_valider
+    validated_by: null
+    validated_at: null
+    commentaire: "Nature des jours (calendaires/ouvrables) à confirmer sur le texte."
+
+  - id: D-COMM-EXAMEN
+    libelle: "Examen du dossier par la commission"
+    phase: controle
+    categorie: reglementaire
+    source: *decret
+    origine_valeur: "Document de cadrage AFI — à vérifier sur la version consolidée"
+    fait_generateur: "Réception des pièces complètes par la commission"
+    piece_justificative: "Bordereau de transmission / accusé de réception des pièces complètes"
+    duree: 20
+    unite: jours
+    type_jours: calendaires
+    sens: apres
+    inclure_jour_initial: false
+    report_si_non_ouvrable: true
+    responsable: "Commission compétente (suivi : service des marchés)"
+    alertes: {rappel_jours: 5, escalade_jours: 5}
+    statut_validation: a_valider
+    validated_by: null
+    validated_at: null
+    commentaire: "Nature des jours à confirmer. Commission à identifier selon les seuils validés."
+
+  - id: D-DECOMPTE-TRAVAUX
+    libelle: "Constatation du décompte provisoire (travaux)"
+    phase: execution_cloture
+    categorie: reglementaire
+    source: *decret
+    origine_valeur: "Document de cadrage AFI — « 8 jours selon les conditions » — à vérifier"
+    fait_generateur: "Présentation de la situation / du décompte par le titulaire (à confirmer)"
+    piece_justificative: "Situation de travaux datée et enregistrée"
+    duree: 8
+    unite: jours
+    type_jours: calendaires
+    sens: apres
+    inclure_jour_initial: false
+    report_si_non_ouvrable: true
+    responsable: "Direction technique / maître d'œuvre"
+    alertes: {rappel_jours: 2, escalade_jours: 3}
+    statut_validation: a_valider
+    validated_by: null
+    validated_at: null
+    commentaire: "Conditions d'application à préciser (« selon les conditions » du texte)."
+
+  - id: D-CONSTAT-FS
+    libelle: "Constatation des prestations (fournitures et services)"
+    phase: execution_cloture
+    categorie: reglementaire
+    source: *decret
+    origine_valeur: "Document de cadrage AFI — « 15 jours après livraison selon les conditions » — à vérifier"
+    fait_generateur: "Livraison des fournitures / exécution des services"
+    piece_justificative: "Bon de livraison / procès-verbal de livraison daté"
+    duree: 15
+    unite: jours
+    type_jours: calendaires
+    sens: apres
+    inclure_jour_initial: false
+    report_si_non_ouvrable: true
+    responsable: "Service bénéficiaire / direction technique"
+    alertes: {rappel_jours: 3, escalade_jours: 5}
+    statut_validation: a_valider
+    validated_by: null
+    validated_at: null
+    commentaire: null
+
+  - id: D-NOTIF-MOTIFS
+    libelle: "Notification des motifs empêchant l'acompte ou le paiement"
+    phase: execution_cloture
+    categorie: reglementaire
+    source: *decret
+    origine_valeur: "Document de cadrage AFI — à vérifier sur la version consolidée"
+    fait_generateur: "Réception de la demande d'acompte ou de paiement (à confirmer)"
+    piece_justificative: "Demande datée du titulaire"
+    duree: 15
+    unite: jours
+    type_jours: calendaires
+    sens: apres
+    inclure_jour_initial: false
+    report_si_non_ouvrable: true
+    responsable: "Direction financière / comptable habilité"
+    alertes: {rappel_jours: 3, escalade_jours: 3}
+    statut_validation: a_valider
+    validated_by: null
+    validated_at: null
+    commentaire: null
+
+  - id: D-MANDATEMENT
+    libelle: "Mandatement des sommes dues"
+    phase: execution_cloture
+    categorie: reglementaire
+    source: *decret
+    origine_valeur: "Document de cadrage AFI — « 30 jours, 45 jours dans le cas particulier du texte » — à vérifier"
+    fait_generateur: "Fait générateur prévu par le texte (constatation des droits — à confirmer)"
+    piece_justificative: "Décompte constaté / pièces de liquidation"
+    duree: 30
+    unite: jours
+    type_jours: calendaires
+    sens: apres
+    inclure_jour_initial: false
+    report_si_non_ouvrable: true
+    responsable: "Ordonnateur / direction financière"
+    alertes: {rappel_jours: 5, escalade_jours: 5}
+    statut_validation: a_valider
+    validated_by: null
+    validated_at: null
+    commentaire: "Le cas particulier à 45 jours doit être identifié sur le texte ; ne pas l'appliquer sans pièce."
+    variantes:
+      cas_particulier:
+        duree: 45
+        libelle: "Cas particulier prévu par le texte (à identifier)"
+
+  - id: D-PAIEMENT
+    libelle: "Paiement après l'ordre de paiement"
+    phase: execution_cloture
+    categorie: reglementaire
+    source: *decret
+    origine_valeur: "Document de cadrage AFI — « 15 jours après l'ordre de paiement sous réserve des pièces » — à vérifier"
+    fait_generateur: "Émission de l'ordre de paiement"
+    piece_justificative: "Ordre de paiement daté + pièces justificatives complètes"
+    duree: 15
+    unite: jours
+    type_jours: calendaires
+    sens: apres
+    inclure_jour_initial: false
+    report_si_non_ouvrable: true
+    responsable: "Comptable habilité"
+    alertes: {rappel_jours: 3, escalade_jours: 3}
+    statut_validation: a_valider
+    validated_by: null
+    validated_at: null
+    commentaire: "Sous réserve de la complétude des pièces."
+
+  - id: D-REGLEMENT-DEF
+    libelle: "Soumission du règlement définitif"
+    phase: execution_cloture
+    categorie: reglementaire
+    source: *decret
+    origine_valeur: "Document de cadrage AFI — « soumission dans les 90 jours après réception définitive » — à vérifier"
+    fait_generateur: "Réception définitive"
+    piece_justificative: "Procès-verbal de réception définitive daté"
+    duree: 90
+    unite: jours
+    type_jours: calendaires
+    sens: apres
+    inclure_jour_initial: false
+    report_si_non_ouvrable: true
+    responsable: "Service des marchés / direction technique"
+    alertes: {rappel_jours: 15, escalade_jours: 10}
+    statut_validation: a_valider
+    validated_by: null
+    validated_at: null
+    commentaire: null
+
+  - id: D-CONTRAT-EXECUTION
+    libelle: "Délai contractuel d'exécution"
+    phase: execution_cloture
+    categorie: contractuel
+    source:
+      texte: "Pièces du marché (acte d'engagement / CCAP) — délai d'exécution enregistré sur la fiche du marché"
+      article: "clause « délai d'exécution » du marché"
+      version: "version signée du marché + avenants enregistrés"
+      date_effet: null
+      lien: null
+    origine_valeur: "Durée lue dans le champ delai_execution_jours du marché"
+    fait_generateur: "Date de l'ordre de service de commencement"
+    piece_justificative: "Ordre de service de commencement notifié"
+    duree: null
+    unite: jours
+    type_jours: calendaires
+    sens: apres
+    inclure_jour_initial: true
+    report_si_non_ouvrable: false
+    responsable: "Chef de projet (direction technique)"
+    alertes: {rappel_jours: 15, escalade_jours: 30}
+    statut_validation: valide
+    validated_by: "contrat"
+    validated_at: null
+    commentaire: "La durée est une donnée contractuelle propre à chaque marché ; suspensions et prorogations exigent une pièce datée et validée."
+
+  - id: D-INT-RAPPORT-EVAL
+    libelle: "Remise du rapport d'évaluation des offres (délai interne AFI)"
+    phase: evaluation
+    categorie: interne
+    source:
+      texte: "Note interne AFI — référence à fournir"
+      article: null
+      version: null
+      date_effet: null
+      lien: null
+    origine_valeur: "Document de cadrage AFI : « uniquement après validation d'une note AFI »"
+    fait_generateur: "Ouverture des plis / transmission des offres à la commission d'évaluation (à confirmer par la note)"
+    piece_justificative: "PV d'ouverture des plis"
+    duree: 15
+    unite: jours
+    type_jours: calendaires
+    sens: apres
+    inclure_jour_initial: false
+    report_si_non_ouvrable: true
+    responsable: "Commission d'évaluation des offres"
+    alertes: {rappel_jours: 3, escalade_jours: 3}
+    statut_validation: inactif
+    validated_by: null
+    validated_at: null
+    commentaire: "Délai interne inactif tant qu'une note AFI validée n'est pas enregistrée (note_afi_ref obligatoire à l'activation)."

@@ -1,0 +1,50 @@
+# Limites connues, points à valider, suite
+
+## À fournir ou valider par l'AFI
+
+1. **Données réelles** : afi.sql, fichiers Excel de suivi, cahiers des charges des zones, fiches officielles des
+   8 procédures (pièces, frais, lieu de dépôt, liens).
+2. **Incitations** : taux et plafonds par groupe de développement régional, avec les textes de référence (APII).
+3. **Marchés publics**, détail dans le rapport du module :
+   - articles, versions et liens de chaque règle de délai et de seuil, ainsi que le titre et la date exacts du
+     décret 2018-416 ;
+   - bornes des seuils, inclusives ou exclusives ;
+   - jours calendaires ou ouvrés pour les délais de 20 jours ;
+   - événements de départ des délais de décompte, de notification et de mandatement, et le cas particulier des
+     45 jours ;
+   - note AFI à l'origine de la règle interne des 15 jours ;
+   - calendrier officiel des jours fériés 2026–2027 (les fêtes religieuses sont estimées) ;
+   - seuils de compétence des commissions ;
+   - manuel de procédure simplifiée et CCAG ;
+   - paramètres indicatifs du tableau de bord DG.
+4. **Relecture des dialectes** (tunisien, algérien, libyen) par des locuteurs natifs : les lexiques et les
+   gabarits sont une première base.
+
+## Limites actuelles
+
+- **Voix** : la dictée et la lecture utilisent l'API Web Speech du navigateur. Selon le navigateur, l'audio peut
+  être transcrit par un service en ligne de l'éditeur, et l'écran de consentement l'indique. Pour une conformité
+  stricte (aucune donnée vers l'extérieur), il faut héberger un moteur de reconnaissance vocale (par exemple
+  Whisper) et un moteur de synthèse vocale arabe sur l'infrastructure de l'AFI.
+- **Dialectes à l'écrit** : algérien et libyen ont des gabarits partiels (repli sur le français ou le tunisien
+  selon l'écriture). L'allemand et le turc ont des gabarits partiels, avec repli sur l'anglais.
+- **Fiches de connaissance et procédures** : rédigées en français. Une note le signale quand le visiteur écrit
+  dans une autre langue.
+- **Rapport PDF** : produit en français, en anglais ou en arabe. Les libellés de la base, comme les secteurs,
+  restent en français.
+- **Positions des lots** : indicatives, la démo n'a pas de géométrie.
+- **Authentification** : jetons de démonstration ; brancher le SSO/MFA de l'AFI.
+- **Marchés publics** : pas d'OCR des PDF scannés, pas de connecteur TUNEPS.
+- **Carte** : les fonds OpenStreetMap et Leaflet sont chargés depuis Internet. En mode hors ligne, une liste des
+  zones s'affiche à la place.
+
+## Feuille de route
+
+| Priorité | Élément |
+|---|---|
+| P0 | Import d'afi.sql et des fiches officielles, `AFI_DEMO_MODE=false`, validation juridique des règles |
+| P0 | SSO/MFA, HTTPS, sauvegarde de la base et du journal d'audit |
+| P1 | Reconnaissance et synthèse vocales hébergées ; relecture native des dialectes ; gabarits complets dz, ly, de, tr |
+| P1 | Écran de supervision Dalila (candidats, sources, questions incomprises) : l'API est prête, sous `/api/dalila/apprentissage`, `/sources` et `/incomprises` |
+| P2 | Connecteur TUNEPS, OCR, alertes par e-mail pour les échéances des marchés |
+| P2 | Géométries des lots et des zones (polygones), filtres sur la carte |

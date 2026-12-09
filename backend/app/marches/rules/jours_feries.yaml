@@ -1,0 +1,34 @@
+# Calendrier des jours non ouvrables — à valider sur le calendrier officiel (cadrage §4.11 « Calendrier officiel »).
+# Les fêtes religieuses dépendent de l'observation lunaire : les dates ci-dessous sont des ESTIMATIONS.
+version_referentiel: 1
+date_referentiel: "2026-12-09"
+
+# 0 = lundi … 5 = samedi, 6 = dimanche
+jours_non_ouvrables_hebdo: [5, 6]
+statut_hebdo: "samedi et dimanche — à confirmer selon le régime horaire de l'AFI"
+
+fixes:
+  - {mois: 1, jour: 1, libelle: "Jour de l'An", statut: "fixe — à confirmer sur le calendrier officiel"}
+  - {mois: 3, jour: 20, libelle: "Fête de l'Indépendance", statut: "fixe — à confirmer sur le calendrier officiel"}
+  - {mois: 4, jour: 9, libelle: "Journée des Martyrs", statut: "fixe — à confirmer sur le calendrier officiel"}
+  - {mois: 5, jour: 1, libelle: "Fête du Travail", statut: "fixe — à confirmer sur le calendrier officiel"}
+  - {mois: 7, jour: 25, libelle: "Fête de la République", statut: "fixe — à confirmer sur le calendrier officiel"}
+  - {mois: 8, jour: 13, libelle: "Fête de la Femme", statut: "fixe — à confirmer sur le calendrier officiel"}
+  - {mois: 10, jour: 15, libelle: "Fête de l'Évacuation", statut: "fixe — à confirmer sur le calendrier officiel"}
+  - {mois: 12, jour: 17, libelle: "Fête de la Révolution", statut: "fixe — à confirmer sur le calendrier officiel"}
+
+variables:
+  2026:
+    - {date: 2026-03-20, libelle: "Aïd el-Fitr (1er jour)", statut: "estime — à valider sur le calendrier officiel"}
+    - {date: 2026-03-21, libelle: "Aïd el-Fitr (2e jour)", statut: "estime — à valider sur le calendrier officiel"}
+    - {date: 2026-05-27, libelle: "Aïd el-Idha (1er jour)", statut: "estime — à valider sur le calendrier officiel"}
+    - {date: 2026-05-28, libelle: "Aïd el-Idha (2e jour)", statut: "estime — à valider sur le calendrier officiel"}
+    - {date: 2026-06-16, libelle: "Ras el Am el Hijri", statut: "estime — à valider sur le calendrier officiel"}
+    - {date: 2026-08-25, libelle: "Mouled", statut: "estime — à valider sur le calendrier officiel"}
+  2027:
+    - {date: 2027-03-10, libelle: "Aïd el-Fitr (1er jour)", statut: "estime — à valider sur le calendrier officiel"}
+    - {date: 2027-03-11, libelle: "Aïd el-Fitr (2e jour)", statut: "estime — à valider sur le calendrier officiel"}
+    - {date: 2027-05-16, libelle: "Aïd el-Idha (1er jour)", statut: "estime — à valider sur le calendrier officiel"}
+    - {date: 2027-05-17, libelle: "Aïd el-Idha (2e jour)", statut: "estime — à valider sur le calendrier officiel"}
+    - {date: 2027-06-06, libelle: "Ras el Am el Hijri", statut: "estime — à valider sur le calendrier officiel"}
+    - {date: 2027-08-15, libelle: "Mouled", statut: "estime — à valider sur le calendrier officiel"}

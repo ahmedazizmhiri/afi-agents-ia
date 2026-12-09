@@ -1,0 +1,18 @@
+# Paramètres d'alerte INDICATIFS (catégorie « indicatif ») : ce ne sont pas des règles juridiques.
+# Ils servent uniquement à prioriser l'attention de la Direction Générale et peuvent être ajustés par note DG.
+version_referentiel: 1
+categorie: indicatif
+statut_validation: a_valider
+source: "Paramétrage interne proposé — à valider par la Direction Générale"
+
+dg:
+  retard_critique_jours: 30          # retard d'exécution au-delà duquel le marché est classé « risque élevé »
+  avenant_cumul_alerte_pct: 20       # cumul des avenants / montant initial déclenchant une alerte
+  taux_paiement_alerte_pct: 50       # paiements / engagements en dessous duquel une alerte est levée (marchés en exécution)
+  echeance_proche_jours: 7           # horizon des échéances « à surveiller »
+
+evaluation:
+  # Écart négatif par rapport à l'estimation administrative au-delà duquel une offre est SIGNALÉE comme
+  # potentiellement anormalement basse. Signalement seulement : la commission décide, l'assistant n'élimine jamais.
+  anormalement_basse_ecart_pct: 20
+  tolerance_arithmetique_dt: 0.001

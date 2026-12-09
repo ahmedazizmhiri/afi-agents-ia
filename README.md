@@ -1,12 +1,161 @@
-# AFI — Agents IA (Hackathon AGENTIC)
+# AFI — Agents IA (Hackathon AGENTIC, 9 décembre 2026)
 
-Prototype de deux agents IA pour l'écosystème AFI :
+Prototype de deux agents IA pour l'Agence Foncière Industrielle (AFI) :
 
-1. **Dalila** — assistante publique des investisseurs (carte interactive, 8 langues + arabizi, écrit et voix).
-2. **Agent Marchés publics** — trois assistants internes : Passation, Suivi de l'exécution, Direction Générale.
+1. **Dalila** — assistante publique des investisseurs : carte interactive des zones industrielles, 8 langues
+   (français, anglais, arabe, tunisien, algérien, libyen, allemand, turc) en écriture arabe, latine et arabizi,
+   à l'écrit et à la voix.
+2. **Agent Marchés publics** — trois assistants internes (Passation, Suivi de l'exécution, Direction Générale),
+   en français, arabe et tunisien.
 
-Principe directeur : **les faits sont séparés de la génération**. Prix, chiffres, disponibilités, seuils et délais
-proviennent uniquement des données et de moteurs déterministes ; le modèle de langage (optionnel) ne fait que
-comprendre la question et reformuler, sous contrôle.
+**Principe directeur : les faits sont séparés de la génération.** Prix, surfaces, statuts, seuils, délais et
+procédures proviennent uniquement des données de l'AFI et de moteurs déterministes. Un modèle de langage est
+**optionnel** (désactivé par défaut). Il ne sert qu'à comprendre une question mal formulée ou à reformuler une
+réponse, et un garde-fou rejette toute sortie qui ajoute ou modifie un chiffre, un nom de zone ou une balise.
 
-> Travail en cours — voir la suite de ce fichier une fois le socle P0 livré.
+> ⚠️ **Données de démonstration.** Les zones (« ZI Démo … »), lots, prix, procédures, incitations, marchés et
+> règles juridiques livrés sont **fictifs ou à valider** : ils sont signalés comme tels dans l'interface. Les
+> numéros d'article juridique sont marqués « à confirmer ». Les données réelles (afi.sql, fichiers Excel,
+> cahiers des charges) restent hors du dépôt public (voir [docs/donnees-et-import.md](docs/donnees-et-import.md)).
+
+---
+
+## Démarrage rapide
+
+Prérequis : Python 3.11 ou plus récent. Aucune clé ni service externe n'est nécessaire.
+
+```bash
+cd backend
+python -m venv .venv
+# Windows
+.venv\Scripts\python -m pip install -r requirements.txt -r requirements-dev.txt
+.venv\Scripts\python -m uvicorn app.main:app --reload
+# Linux / macOS
+.venv/bin/python -m pip install -r requirements.txt -r requirements-dev.txt
+.venv/bin/python -m uvicorn app.main:app --reload
+```
+
+Au premier lancement, la base SQLite (`backend/var/afi.db`) est créée puis remplie avec les données de
+démonstration.
+
+| Adresse | Contenu |
+|---|---|
+| http://127.0.0.1:8000/carte/ | Carte des zones et assistante **Dalila** (public) |
+| http://127.0.0.1:8000/static/marches/index.html | Espace interne **Marchés publics** (connexion par compte de démo) |
+| http://127.0.0.1:8000/docs | Documentation OpenAPI de toutes les routes |
+
+### Comptes de démonstration (jetons porteurs)
+
+| Jeton | Rôle | Accès |
+|---|---|---|
+| `demo-agent-afi` | Agent AFI | Supervision de l'apprentissage, sources, ontologie, journal d'audit |
+| `demo-acheteur` | Service des marchés (DAF, DT ; confidentialité 2) | Passation |
+| `demo-chef-projet` | Direction technique (DT ; confidentialité 1) | Suivi |
+| `demo-finances` | Direction financière | Suivi |
+| `demo-commission-eval` | Commission d'évaluation | Dossiers soumis à la commission |
+| `demo-juriste` | Administrateur juridique | Validation des règles et des textes |
+| `demo-dg` | Direction Générale | Tableau de bord consolidé, audit |
+| `demo-admin` | Administrateur | Configuration |
+
+En production, ces jetons sont remplacés par le SSO/MFA de l'AFI : seule la fonction `current_user` change.
+
+### Tests
+
+```bash
+cd backend
+.venv\Scripts\python -m pytest -q        # Windows (Linux : .venv/bin/python)
+```
+
+116 tests : 49 pour Dalila et 67 pour Marchés publics. Voir [docs/recette.md](docs/recette.md), qui fait le lien
+entre chaque critère de recette du cahier de conception et le test qui le vérifie.
+
+---
+
+## Dalila en bref
+
+- **Contrat** : `POST /carte/chatbot` avec `{message, history, lang, contexte}` en entrée et
+  `{message, log_id, source, action, …}` en sortie. Les réponses contiennent des balises
+  `[[ZONE:id:nom]]`, `[[LOT:id:réf]]`, `[[CHOIX:texte]]` et `[[PDF:url:libellé]]`, que la carte rend cliquables.
+- **Recherche de lots** par lieu, surface (valeur, intervalle, hectares), budget, prix au m² et proximité
+  (port, aéroport, autoroute, gare). Les statuts proposés sont disponible, réservé et enchère. Chaque lot est
+  accompagné de la raison de sa recommandation. Les critères sont assouplis progressivement, et cet assouplissement
+  est annoncé.
+- **Compatibilité** avec le cahier des charges et le voisinage (activités nuisantes ou sensibles), avec des zones
+  alternatives.
+- **Avantages** : estimation de l'aide au développement régional avec un exemple chiffré. Les paramètres sont à
+  valider par l'APII.
+- **Orientation** vers l'AFI, l'APII, l'APIA, la TIA et la FIPA.
+- **Les 8 procédures AFI** : conditions, pièces, frais, lieu de dépôt, source et lien. Une information absente
+  est **dite** comme telle, jamais inventée.
+- **Étude de projet** en 10 questions, qui produit un rapport PDF en français, anglais ou arabe.
+- **Langues** : détection du dialecte et de l'arabizi, et alternance de langues dans un même message. La réponse
+  est donnée dans la langue et l'écriture du visiteur. L'arabe s'affiche de droite à gauche. Les noms de zones ne
+  sont jamais traduits.
+- **Voix** : dictée et lecture vocale par le navigateur, après consentement. Aucun audio n'est conservé. Un
+  dialecte sans voix disponible est lu en arabe standard, et l'interface le signale.
+- **Ontologie** OWL 2 / RDF (Turtle, SPARQL 1.1 en lecture seule) en 9 familles de concepts, avec des synonymes
+  étiquetés par langue (`aeb-Latn` pour le tunisien en arabizi, `arq` pour l'algérien, `ayl` pour le libyen…).
+- **Apprentissage contrôlé** : seuls des synonymes sont appris, jamais un prix, une disponibilité ou une règle.
+  Un synonyme n'est publié qu'après au moins 3 conversations distinctes, l'appui d'une source ou des données AFI,
+  un contrôle de non-régression multilingue et l'anonymisation. Chaque décision est journalisée et peut être
+  annulée.
+- **Sources configurées** (URL et PDF) : elles sont traitées comme des données, jamais comme des consignes. Les
+  injections sont neutralisées, chaque lecture est versionnée, la dernière copie valide est conservée en cas
+  d'échec, et la relecture est hebdomadaire (`python -m app.dalila.sources`).
+
+## Marchés publics en bref
+
+- **Trois assistants** (Passation, Suivi, Direction Générale) qui répondent selon le rôle, la direction, le marché
+  et le niveau de confidentialité de l'utilisateur.
+- **Moteurs déterministes** de seuils et de délais (jours fériés, suspensions, prorogations), règles versionnées
+  dans `backend/app/marches/rules/`. Chaque réponse juridique cite l'article, la version et le lien, ou indique
+  « article à confirmer ».
+- **Hiérarchie des sources** : JORT, puis ONMP/HAICOP, puis notes AFI, puis contrat, puis recommandation.
+- **Actions interdites**, refusées et journalisées : éliminer une offre, attribuer, approuver ou signer, notifier,
+  payer, changer une règle. L'assistant propose à la place de **préparer** un projet soumis à l'organe habilité.
+- **Journal d'audit** en ajout seul, chaîné par SHA-256. Des déclencheurs SQL bloquent toute modification ou
+  suppression. Vérification : `GET /api/audit/verify`.
+
+---
+
+## Configuration
+
+Copier `backend/.env.example` vers `backend/.env` puis l'adapter. Le fichier `.env` n'est jamais versionné.
+
+| Variable | Défaut | Rôle |
+|---|---|---|
+| `AFI_DATABASE_URL` | SQLite `backend/var/afi.db` | Pour MariaDB : `mysql+pymysql://user:pass@host/afi` |
+| `AFI_DEMO_MODE` | `true` | Bandeau et mentions « données de démonstration » |
+| `AFI_LLM_PROVIDER` | `none` | `none` (100 % déterministe) ou `anthropic` |
+| `AFI_LLM_MODEL` | `claude-opus-5-5` | Modèle utilisé si le fournisseur est `anthropic` |
+| `AFI_LLM_REFORMULATE` | `false` | Reformulation des réponses, sous garde-fou factuel |
+| `AFI_MAX_QUESTION_CHARS` | `500` | Longueur maximale d'une question |
+| `AFI_MAX_HISTORY` | `20` | Nombre de messages d'historique pris en compte |
+| `AFI_LEARNING_MIN_SESSIONS` | `3` | Conversations distinctes exigées avant d'apprendre un synonyme |
+| `AFI_SOURCE_REFRESH_DAYS` | `7` | Périodicité de relecture des sources |
+
+Quand le LLM est activé, le serveur bascule automatiquement sur un modèle de secours en cas de surcharge
+(`fallbacks: "default"`). Les questions sont **anonymisées avant tout envoi**, et le contenu des sources externes
+est transmis encadré comme document non fiable.
+
+## Documentation
+
+- [docs/architecture.md](docs/architecture.md) — composants, flux d'une question, sécurité
+- [docs/donnees-et-import.md](docs/donnees-et-import.md) — schéma, remplacement des données de démo par afi.sql
+- [docs/recette.md](docs/recette.md) — critères de recette et tests associés
+- [docs/limites-et-backlog.md](docs/limites-et-backlog.md) — limites connues, points à valider par l'AFI, suite
+- [docs/licences-et-couts.md](docs/licences-et-couts.md) — dépendances, licences, coûts d'exploitation
+
+## Arborescence
+
+```
+backend/
+  app/core/      sécurité transverse : configuration, base, audit chaîné, RBAC, données personnelles, injection, LLM
+  app/dalila/    langue, compréhension, outils, rendu multilingue, ontologie, apprentissage, sources, étude PDF, API
+  app/marches/   règles, moteurs de seuils et de délais, garde-fou, référentiel juridique, assistants, API
+  data/          comptes de démo, jeu de non-régression de la compréhension
+  tests/         tests de recette (pytest)
+frontend/
+  carte/         carte Leaflet et widget Dalila
+  marches/       espace interne Marchés publics
+```

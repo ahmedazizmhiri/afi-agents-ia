@@ -1,0 +1,44 @@
+# Comptes de DÉMONSTRATION uniquement (aucune personne réelle).
+# En production, l'authentification passe par le SSO/MFA de l'AFI ; ce fichier n'est pas chargé.
+users:
+  demo-agent-afi:
+    id: u-agent
+    name: "Agent AFI (démo)"
+    role: agent_afi
+  demo-admin:
+    id: u-admin
+    name: "Administrateur (démo)"
+    role: administrateur
+  demo-acheteur:
+    id: u-acheteur
+    name: "Service des marchés (démo)"
+    role: acheteur
+    directions: ["DAF", "DT"]
+    confidentialite: 2
+  demo-chef-projet:
+    id: u-dt
+    name: "Chef de projet — Direction technique (démo)"
+    role: direction_technique
+    directions: ["DT"]
+    confidentialite: 1
+  demo-finances:
+    id: u-dfc
+    name: "Direction financière (démo)"
+    role: direction_financiere
+    directions: ["DAF", "DT"]
+    confidentialite: 2
+  demo-commission-eval:
+    id: u-ceval
+    name: "Commission d'évaluation (démo)"
+    role: commission_evaluation
+    confidentialite: 2
+  demo-juriste:
+    id: u-jur
+    name: "Administrateur juridique (démo)"
+    role: admin_juridique
+    confidentialite: 3
+  demo-dg:
+    id: u-dg
+    name: "Direction Générale (démo)"
+    role: direction_generale
+    confidentialite: 3

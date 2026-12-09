@@ -1,0 +1,15 @@
+fastapi>=0.115
+uvicorn[standard]>=0.30
+sqlalchemy>=2.0
+pydantic>=2.7
+pyyaml>=6.0
+rdflib>=7.0
+fpdf2>=2.7
+uharfbuzz>=0.40  # mise en forme de l'arabe dans les rapports PDF
+python-multipart>=0.0.9
+# Optionnel : moteur LLM (désactivé par défaut, voir .env.example)
+anthropic>=1.0
+# Optionnel : MariaDB en production
+pymysql>=1.1
+owlrl>=7.0
+pypdf>=4.0

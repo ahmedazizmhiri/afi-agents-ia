@@ -1,0 +1,73 @@
+# Seuils de la procédure simplifiée — à vérifier sur la version consolidée applicable (cadrage §4.5).
+# Les bornes (incluses / exclues) sont des paramètres explicites, à confirmer par l'administrateur juridique.
+version_referentiel: 1
+date_referentiel: "2026-12-09"
+source:
+  texte: "Décret n° 2014-1039 du 13 mars 2014 portant réglementation des marchés publics (tel que modifié, notamment par le décret n° 2018-416)"
+  article: null
+  version: "version consolidée applicable — à confirmer"
+  date_effet: null
+  lien: null
+origine_valeur: "Document de cadrage AFI §4.5 — fourchettes TTC indicatives"
+statut_validation: a_valider
+devise: DT
+base: TTC
+
+categories:
+  - code: etudes_fournitures_informatiques
+    libelle: "Études et fournitures informatiques"
+    min_ttc: 200000
+    max_ttc: 500000
+    borne_min_incluse: true
+    borne_max_incluse: true
+    bornes_a_confirmer: true
+  - code: fournitures_services_autres
+    libelle: "Fournitures, biens et services dans les autres secteurs"
+    min_ttc: 100000
+    max_ttc: 200000
+    borne_min_incluse: true
+    borne_max_incluse: true
+    bornes_a_confirmer: true
+  - code: etudes_autres
+    libelle: "Études dans les autres secteurs"
+    min_ttc: 100000
+    max_ttc: 300000
+    borne_min_incluse: true
+    borne_max_incluse: true
+    bornes_a_confirmer: true
+  - code: etudes_specifiques
+    libelle: "Études spécifiques"
+    min_ttc: 50000
+    max_ttc: 100000
+    borne_min_incluse: true
+    borne_max_incluse: true
+    bornes_a_confirmer: true
+
+# Règles obligatoires associées à la procédure simplifiée (cadrage §4.5)
+regles_obligatoires:
+  - id: S-VERIF-SEUILS
+    texte: "Vérifier les seuils inférieurs, plafonds, exceptions et secteurs avant toute conclusion."
+    categorie: reglementaire
+  - id: S-MANUEL-AFI
+    texte: "Appliquer le manuel AFI de procédure simplifiée (manuel à enregistrer dans le référentiel — non fourni à ce jour)."
+    categorie: interne
+  - id: S-PUBLICITE
+    texte: "Appliquer la publicité raisonnable fixée par l'acheteur."
+    categorie: reglementaire
+  - id: S-COMMISSION
+    texte: "Instaurer une commission d'achats spécifique."
+    categorie: reglementaire
+  - id: S-CONVOCATION
+    texte: "Convoquer les membres au moins trois jours ouvrables avant l'ouverture (voir règle D-SIMPL-CONVOC)."
+    categorie: reglementaire
+    regle_delai: D-SIMPL-CONVOC
+  - id: S-QUORUM
+    texte: "La commission siège valablement à la majorité de ses membres ; la présence du président est obligatoire."
+    categorie: reglementaire
+  - id: S-RECEPTION
+    texte: "Ne pas appliquer de délai uniforme de réception des offres : il est fixé par l'acheteur pour chaque consultation."
+    categorie: reglementaire
+
+commissions:
+  simplifiee: "Commission d'achats spécifique (procédure simplifiée)"
+  autres: "À déterminer — seuils de compétence des commissions non configurés/validés dans le référentiel"

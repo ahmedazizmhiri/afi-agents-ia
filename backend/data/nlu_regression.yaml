@@ -1,0 +1,33 @@
+# Jeu de non-régression de la compréhension (toutes langues). Un ajout appris qui fait baisser le score est rejeté.
+# expected: première intention attendue ; gov / secteur / service : critère attendu (facultatif)
+cases:
+  - {text: "Je cherche un terrain de 3000 m2 à Sfax près du port", lang: fr, expected: search, gov: sfax}
+  - {text: "I need a plot near the airport in Sousse", lang: en, expected: search, gov: sousse}
+  - {text: "أريد قطعة أرض في صفاقس قريبة من الميناء", lang: ar, expected: search, gov: sfax}
+  - {text: "nheb 9at3a fi sfax 9rib lel port", lang: tn, expected: search, gov: sfax}
+  - {text: "نحب قطعة أرض في سوسة", lang: tn, expected: search, gov: sousse}
+  - {text: "wesh kayen terrain f gabes", lang: dz, expected: search, gov: gabes}
+  - {text: "nbi gat3a fi sfax", lang: ly, expected: search, gov: sfax}
+  - {text: "Ich suche ein Grundstück in Bizerte", lang: de, expected: search, gov: bizerte}
+  - {text: "Monastir'da arsa arıyorum", lang: tr, expected: search, gov: monastir}
+  - {text: "Quelles pièces pour l'acquisition d'un lot ?", lang: fr, expected: procedure, service: ACQ}
+  - {text: "attestation de mainlevée", lang: fr, expected: procedure, service: ATT_MAIN}
+  - {text: "how do I get a land status certificate", lang: en, expected: procedure, service: ATT_FONC}
+  - {text: "chnowa el wra9 mta3 copie conforme", lang: tn, expected: procedure, service: COPIE}
+  - {text: "شنية الإجراءات متاع الترخيص في البيع", lang: tn, expected: procedure, service: AUT_VENTE}
+  - {text: "comment participer à une vente aux enchères", lang: fr, expected: procedure, service: ENCH}
+  - {text: "Puis-je installer une conserverie à Gabès ?", lang: fr, expected: compatibility, secteur: agroalimentaire}
+  - {text: "najem n7ot usine textile fi kairouan ?", lang: tn, expected: compatibility, secteur: textile}
+  - {text: "Quels avantages à Kasserine ?", lang: fr, expected: incentives, gov: kasserine}
+  - {text: "What incentives in Kairouan?", lang: en, expected: incentives, gov: kairouan}
+  - {text: "شنية الامتيازات في القصرين", lang: tn, expected: incentives, gov: kasserine}
+  - {text: "Welche Förderung gibt es in Gabès?", lang: de, expected: incentives, gov: gabes}
+  - {text: "Kairouan için teşvik var mı?", lang: tr, expected: incentives, gov: kairouan}
+  - {text: "compare Sfax et Sousse", lang: fr, expected: compare}
+  - {text: "9aren bin sfax w sousse", lang: tn, expected: compare}
+  - {text: "je veux faire une étude de projet", lang: fr, expected: study}
+  - {text: "bonjour", lang: fr, expected: greeting}
+  - {text: "aslema", lang: tn, expected: greeting}
+  - {text: "merhaba", lang: tr, expected: greeting}
+  - {text: "terrains en vente aux enchères à Sfax", lang: fr, expected: search, gov: sfax}
+  - {text: "le moins cher à Béja", lang: fr, expected: search, gov: beja}

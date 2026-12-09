@@ -1,0 +1,350 @@
+"""API HTTP de Dalila.
+
+- `POST /carte/chatbot` : contrat du cahier de conception (entrée message/history/lang/contexte ; sortie
+  message/log_id/source/action, balises [[ZONE]], [[LOT]], [[CHOIX]], [[PDF]]) ;
+- `/api/dalila/...` : données de la carte, avis, rapports PDF, ontologie, supervision de l'apprentissage
+  et des sources (réservées aux agents AFI).
+"""
+from __future__ import annotations
+
+import math
+from collections import Counter
+from typing import Any, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import FileResponse, HTMLResponse, Response
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from ..core.config import FRONTEND_DIR
+from ..core.db import get_db
+from ..core.rbac import User, require
+from . import agent, learning, ontology, sources, study, tools
+from .models import ChatbotLog, LearningCandidate, Lot, Zone
+
+carte_router = APIRouter(tags=["Dalila — carte"])
+router = APIRouter(prefix="/api/dalila", tags=["Dalila"])
+
+
+# ---------------------------------------------------------------------------------------------------------
+# Chatbot (contrat public)
+# ---------------------------------------------------------------------------------------------------------
+class HistoryItem(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(max_length=6000)
+
+
+class ChatIn(BaseModel):
+    message: str = Field(min_length=1, max_length=5000)  # > 500 caractères : réponse polie (limite BNF)
+    history: list[HistoryItem] = Field(default_factory=list, max_length=200)
+    lang: str | None = Field(default=None, max_length=8)
+    contexte: dict[str, Any] = Field(default_factory=dict)
+
+
+class ChatOut(BaseModel):
+    message: str
+    log_id: int
+    source: str | None
+    action: str
+    sources: list[dict] = []
+    lang: str
+    script: str
+    variant: str
+    direction: str
+    tts: dict
+    demo: bool
+    moteur: str
+    latence_ms: int
+    comprehension: dict | None = None
+
+
+@carte_router.post("/carte/chatbot", response_model=ChatOut)
+def chatbot(body: ChatIn, db: Session = Depends(get_db)) -> dict:
+    contexte = {k: v for k, v in body.contexte.items() if k in {"session_id", "zone_id", "lot_id", "page"}}
+    history = [h.model_dump() for h in body.history]
+    return agent.respond(db, body.message, history, body.lang, contexte)
+
+
+@carte_router.get("/carte/", include_in_schema=False, response_class=HTMLResponse)
+@carte_router.get("/carte", include_in_schema=False, response_class=HTMLResponse)
+def carte_page() -> Response:
+    page = FRONTEND_DIR / "carte" / "index.html"
+    if not page.is_file():
+        return HTMLResponse("<h1>Dalila</h1><p>Interface non installée (frontend/carte/index.html).</p>")
+    return FileResponse(page, media_type="text/html")
+
+
+# ---------------------------------------------------------------------------------------------------------
+# Avis visiteur et rapports d'étude
+# ---------------------------------------------------------------------------------------------------------
+class FeedbackIn(BaseModel):
+    log_id: int
+    avis: Literal["utile", "pas_utile"]
+
+
+@router.post("/avis")
+def feedback(body: FeedbackIn, db: Session = Depends(get_db)) -> dict:
+    log = db.get(ChatbotLog, body.log_id)
+    if log is None:
+        raise HTTPException(404, "Échange introuvable")
+    log.avis = body.avis
+    db.commit()
+    return {"ok": True}
+
+
+@router.get("/etudes/{filename}")
+def etude_pdf(filename: str) -> FileResponse:
+    path = study.pdf_path(filename)
+    if path is None:
+        raise HTTPException(404, "Rapport introuvable")
+    return FileResponse(path, media_type="application/pdf", filename=filename)
+
+
+# ---------------------------------------------------------------------------------------------------------
+# Données de la carte (GeoJSON)
+# ---------------------------------------------------------------------------------------------------------
+def _lot_position(zone: Zone, index: int) -> tuple[float, float]:
+    """Position indicative d'un lot autour du centre de sa zone (la base démo n'a pas de géométrie de lots)."""
+    angle = index * 2.399963  # angle d'or : répartition régulière
+    radius = 0.0025 * math.sqrt(index + 1)
+    return zone.lon + radius * math.cos(angle), zone.lat + radius * math.sin(angle)
+
+
+@router.get("/zones")
+def zones_geojson(db: Session = Depends(get_db)) -> dict:
+    features = []
+    for zone in db.execute(select(Zone).where(Zone.visible.is_(True)).order_by(Zone.id)).scalars():
+        f = tools.zone_fact(db, zone)
+        features.append({
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [zone.lon, zone.lat]},
+            "properties": {
+                "id": zone.id, "nom": zone.nom, "gouvernorat": f.gouvernorat, "gouvernorat_code": f.gouvernorat_code,
+                "superficie_ha": zone.superficie_ha, "lots_disponibles": f.lots_disponibles,
+                "lots_enchere": f.lots_enchere, "prix_m2_min": f.prix_m2_min, "groupe_zdr": f.groupe_zdr,
+                "secteurs_autorises": [tools.secteur_label(s) for s in f.secteurs_autorises],
+                "distances": f.distances, "cahier_charges_url": zone.cahier_charges_url, "demo": zone.demo,
+            },
+        })
+    return {"type": "FeatureCollection", "features": features}
+
+
+@router.get("/zones/{zone_id}/lots")
+def zone_lots(zone_id: int, db: Session = Depends(get_db)) -> dict:
+    zone = db.get(Zone, zone_id)
+    if zone is None or not zone.visible:
+        raise HTTPException(404, "Zone introuvable")
+    features = []
+    lots = sorted(zone.lots, key=lambda lot: lot.reference)
+    for i, lot in enumerate(lots):
+        if lot.statut == "vendu":
+            continue
+        lon, lat = _lot_position(zone, i)
+        features.append({
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [lon, lat]},
+            "properties": {
+                "id": lot.id, "reference": lot.reference, "superficie_m2": lot.superficie_m2, "prix_m2": lot.prix_m2,
+                "prix_total": round(lot.superficie_m2 * lot.prix_m2) if lot.prix_m2 is not None else None,
+                "statut": lot.statut, "mise_a_prix": lot.mise_a_prix,
+                "date_limite_depot": lot.date_limite_depot.isoformat() if lot.date_limite_depot else None,
+                "position_indicative": True,
+            },
+        })
+    return {"type": "FeatureCollection", "features": features, "zone": {"id": zone.id, "nom": zone.nom}}
+
+
+@router.get("/lots/{lot_id}")
+def lot_detail(lot_id: int, db: Session = Depends(get_db)) -> dict:
+    lot = db.get(Lot, lot_id)
+    if lot is None or lot.statut == "vendu" or not lot.zone.visible:
+        raise HTTPException(404, "Lot introuvable")
+    fact = tools.lots_by_refs(db, [lot.reference])[0]
+    return {"lot": fact.__dict__ | {"date_limite_depot": fact.date_limite_depot.isoformat() if fact.date_limite_depot else None},
+            "zone_id": lot.zone_id}
+
+
+@router.get("/procedures")
+def procedures(db: Session = Depends(get_db)) -> list[dict]:
+    return [p.__dict__ for p in tools.procedures_list(db)]
+
+
+# ---------------------------------------------------------------------------------------------------------
+# Ontologie (OWL 2 / RDF / SPARQL 1.1)
+# ---------------------------------------------------------------------------------------------------------
+@router.get("/ontologie.ttl")
+def ontology_turtle(db: Session = Depends(get_db)) -> Response:
+    return Response(ontology.export_turtle(db), media_type="text/turtle; charset=utf-8")
+
+
+class SparqlIn(BaseModel):
+    query: str = Field(min_length=5, max_length=5000)
+
+
+@router.post("/ontologie/sparql")
+def ontology_sparql(body: SparqlIn, db: Session = Depends(get_db),
+                    _user: User = Depends(require("dalila.learning.review"))) -> dict:
+    try:
+        return ontology.sparql(db, body.query)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@router.get("/ontologie/coherence")
+def ontology_consistency(db: Session = Depends(get_db),
+                         _user: User = Depends(require("dalila.learning.review"))) -> dict:
+    return {"version": ontology.current_version(db), **ontology.check_consistency(ontology.build_graph(db))}
+
+
+# ---------------------------------------------------------------------------------------------------------
+# Apprentissage contrôlé (supervision agent AFI)
+# ---------------------------------------------------------------------------------------------------------
+@router.get("/apprentissage")
+def learning_list(statut: str | None = None, db: Session = Depends(get_db),
+                  _user: User = Depends(require("dalila.learning.review"))) -> list[dict]:
+    stmt = select(LearningCandidate).order_by(LearningCandidate.id.desc()).limit(500)
+    if statut:
+        stmt = stmt.where(LearningCandidate.statut == statut)
+    return [learning.to_dict(c) for c in db.execute(stmt).scalars()]
+
+
+@router.get("/apprentissage/concepts")
+def learning_concepts(_user: User = Depends(require("dalila.learning.review"))) -> dict:
+    return learning.concepts_catalogue()
+
+
+class ProposeIn(BaseModel):
+    concept: str = Field(max_length=80)
+    source_ref: str | None = Field(default=None, max_length=300)
+
+
+class MotifIn(BaseModel):
+    motif: str = Field(min_length=3, max_length=300)
+
+
+def _candidate_or_404(db: Session, cid: int) -> LearningCandidate:
+    cand = db.get(LearningCandidate, cid)
+    if cand is None:
+        raise HTTPException(404, "Candidat introuvable")
+    return cand
+
+
+@router.post("/apprentissage/{cid}/proposer")
+def learning_propose(cid: int, body: ProposeIn, db: Session = Depends(get_db),
+                     user: User = Depends(require("dalila.learning.review"))) -> dict:
+    _candidate_or_404(db, cid)
+    try:
+        cand = learning.propose(db, cid, body.concept, user.id, user.role, body.source_ref)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    db.commit()
+    return learning.to_dict(cand)
+
+
+@router.post("/apprentissage/{cid}/decider")
+def learning_decide(cid: int, db: Session = Depends(get_db),
+                    user: User = Depends(require("dalila.learning.review"))) -> dict:
+    cand = _candidate_or_404(db, cid)
+    try:
+        result = learning.decide(db, cand, user.id, user.role)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    db.commit()
+    return result
+
+
+@router.post("/apprentissage/{cid}/rejeter")
+def learning_reject(cid: int, body: MotifIn, db: Session = Depends(get_db),
+                    user: User = Depends(require("dalila.learning.review"))) -> dict:
+    _candidate_or_404(db, cid)
+    try:
+        cand = learning.reject(db, cid, user.id, user.role, body.motif)
+    except LookupError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    db.commit()
+    return learning.to_dict(cand)
+
+
+@router.post("/apprentissage/{cid}/annuler")
+def learning_rollback(cid: int, body: MotifIn, db: Session = Depends(get_db),
+                      user: User = Depends(require("dalila.learning.review"))) -> dict:
+    _candidate_or_404(db, cid)
+    try:
+        result = learning.rollback(db, cid, user.id, user.role, body.motif)
+    except LookupError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    db.commit()
+    return result
+
+
+@router.post("/apprentissage/traiter")
+def learning_process(db: Session = Depends(get_db), user: User = Depends(require("dalila.learning.review"))) -> list[dict]:
+    out = learning.process_pending(db, user.id, user.role)
+    db.commit()
+    return out
+
+
+@router.get("/incomprises")
+def misunderstood(langue: str | None = None, limit: int = Query(200, le=1000), db: Session = Depends(get_db),
+                  _user: User = Depends(require("dalila.learning.review"))) -> dict:
+    """Questions mal comprises (anonymisées), notamment en dialecte, pour enrichir les lexiques."""
+    stmt = select(ChatbotLog).where(ChatbotLog.compris.is_(False)).order_by(ChatbotLog.id.desc()).limit(limit)
+    if langue:
+        stmt = stmt.where(ChatbotLog.langue == langue)
+    rows = list(db.execute(stmt).scalars())
+    return {
+        "par_langue": dict(Counter(f"{r.langue}_{r.ecriture}" for r in rows)),
+        "questions": [{"id": r.id, "ts": r.ts.isoformat(), "langue": r.langue, "ecriture": r.ecriture,
+                       "question": r.question, "dialecte": r.langue in {"tn", "dz", "ly"}} for r in rows],
+    }
+
+
+@router.get("/statistiques")
+def stats(db: Session = Depends(get_db), _user: User = Depends(require("dalila.learning.review"))) -> dict:
+    total = db.execute(select(func.count(ChatbotLog.id))).scalar_one()
+    compris = db.execute(select(func.count(ChatbotLog.id)).where(ChatbotLog.compris.is_(True))).scalar_one()
+    latence = db.execute(select(func.avg(ChatbotLog.latence_ms))).scalar_one()
+    par_langue = dict(db.execute(select(ChatbotLog.langue, func.count(ChatbotLog.id)).group_by(ChatbotLog.langue)).all())
+    avis = dict(db.execute(select(ChatbotLog.avis, func.count(ChatbotLog.id)).where(ChatbotLog.avis.is_not(None))
+                           .group_by(ChatbotLog.avis)).all())
+    return {"echanges": total, "taux_compris": round(compris / total, 3) if total else None,
+            "latence_moyenne_ms": round(latence) if latence else None, "par_langue": par_langue, "avis": avis,
+            "version_ontologie": ontology.current_version(db)}
+
+
+# ---------------------------------------------------------------------------------------------------------
+# Sources configurées
+# ---------------------------------------------------------------------------------------------------------
+class SourceIn(BaseModel):
+    url: str = Field(max_length=400)
+    titre: str = Field(min_length=2, max_length=200)
+    type: Literal["url", "pdf"] = "url"
+
+
+class RefreshIn(BaseModel):
+    force: bool = False
+
+
+@router.get("/sources")
+def sources_status(db: Session = Depends(get_db), _user: User = Depends(require("dalila.sources.manage"))) -> list[dict]:
+    return sources.status(db)
+
+
+@router.post("/sources")
+def sources_add(body: SourceIn, db: Session = Depends(get_db),
+                user: User = Depends(require("dalila.sources.manage"))) -> dict:
+    try:
+        src = sources.add_source(db, body.url, body.titre, body.type, user.id, user.role)
+    except sources.SourceError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    db.commit()
+    return {"id": src.id, "url": src.url}
+
+
+@router.post("/sources/rafraichir")
+def sources_refresh(body: RefreshIn, db: Session = Depends(get_db),
+                    user: User = Depends(require("dalila.sources.manage"))) -> list[dict]:
+    results = sources.refresh_due(db, force=body.force, actor=user.id, role=user.role)
+    db.commit()
+    return [r.__dict__ for r in results]

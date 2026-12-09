@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dalila — Carte des zones industrielles (AFI)</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <link rel="stylesheet" href="/static/carte/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">AFI</span>
+      <div>
+        <strong>Zones industrielles</strong>
+        <small>Carte interactive et assistante Dalila</small>
+      </div>
+    </div>
+    <div class="legend" aria-label="Légende">
+      <span><i class="dot dispo"></i>Disponible</span>
+      <span><i class="dot enchere"></i>Enchère</span>
+      <span><i class="dot reserve"></i>Réservé</span>
+    </div>
+  </header>
+  <div id="demo-banner" class="demo-banner" hidden>
+    Prototype : zones, lots, prix et procédures sont des <strong>données de démonstration fictives</strong>.
+  </div>
+
+  <main class="layout">
+    <section id="map" class="map" aria-label="Carte des zones industrielles"></section>
+    <div id="map-fallback" class="map-fallback" hidden>
+      <h2>Zones industrielles</h2>
+      <p>La carte n'a pas pu être chargée. Liste des zones :</p>
+      <ul id="zone-list"></ul>
+    </div>
+
+    <aside id="chat" class="chat" aria-label="Dalila, assistante de l'AFI">
+      <div class="chat-head">
+        <div class="avatar" aria-hidden="true">D</div>
+        <div class="chat-title">
+          <strong>Dalila</strong>
+          <small>Assistante investisseurs — AFI</small>
+        </div>
+        <label class="lang-select">
+          <span class="sr-only">Langue</span>
+          <select id="lang" title="Langue">
+            <option value="">Auto</option>
+            <option value="fr">Français</option>
+            <option value="en">English</option>
+            <option value="ar">العربية</option>
+            <option value="tn">Tounsi</option>
+            <option value="dz">Dziri</option>
+            <option value="ly">Libi</option>
+            <option value="de">Deutsch</option>
+            <option value="tr">Türkçe</option>
+          </select>
+        </label>
+        <button id="tts-toggle" class="icon-btn" type="button" aria-pressed="false" title="Lecture vocale des réponses">🔈</button>
+        <button id="chat-close" class="icon-btn only-mobile" type="button" title="Réduire">✕</button>
+      </div>
+      <div id="context" class="context" hidden></div>
+      <div id="messages" class="messages" role="log" aria-live="polite"></div>
+      <form id="composer" class="composer" autocomplete="off">
+        <button id="mic" class="icon-btn mic" type="button" title="Dicter (micro)" hidden>🎤</button>
+        <textarea id="input" rows="1" maxlength="500" dir="auto"
+                  placeholder="Votre question (toutes langues)…" aria-label="Votre question"></textarea>
+        <button id="send" class="send" type="submit" title="Envoyer">➤</button>
+      </form>
+      <div class="composer-foot">
+        <span id="counter">0 / 500</span>
+        <span>Ne saisissez pas de données personnelles. <a href="#" id="privacy-link">Confidentialité</a></span>
+      </div>
+    </aside>
+    <button id="chat-open" class="chat-fab only-mobile" type="button" aria-label="Ouvrir Dalila">💬 Dalila</button>
+  </main>
+
+  <dialog id="mic-consent" class="dialog">
+    <h3>Utiliser le micro ?</h3>
+    <p>La dictée utilise la reconnaissance vocale <strong>de votre navigateur</strong>. Selon le navigateur, l'audio peut
+      être transcrit par un service en ligne de l'éditeur du navigateur. L'AFI <strong>ne conserve aucun
+      enregistrement audio</strong> : seul le texte transcrit, visible avant envoi, est transmis.</p>
+    <p>Vous pouvez toujours écrire votre question au clavier.</p>
+    <div class="dialog-actions">
+      <button value="no" class="btn ghost" type="button" data-close="no">Non merci</button>
+      <button value="yes" class="btn" type="button" data-close="yes">J'accepte</button>
+    </div>
+  </dialog>
+
+  <dialog id="privacy" class="dialog">
+    <h3>Confidentialité</h3>
+    <ul>
+      <li>Les questions sont journalisées <strong>après masquage</strong> des données personnelles (téléphone, e-mail, CIN, RIB, noms).</li>
+      <li>Aucun enregistrement audio n'est conservé.</li>
+      <li>Les chiffres (prix, surfaces, statuts) proviennent uniquement du référentiel AFI.</li>
+      <li>Dalila ne prend aucune décision : l'AFI confirme toute disponibilité et toute éligibilité.</li>
+    </ul>
+    <div class="dialog-actions"><button class="btn" type="button" data-close="ok">Fermer</button></div>
+  </dialog>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="/static/carte/app.js"></script>
+</body>
+</html>

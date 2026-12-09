@@ -1,0 +1,673 @@
+/* Agent Marchés publics — interface interne de démonstration (vanilla JS, sans build).
+ * Toutes les décisions restent humaines : l'interface n'expose aucun bouton « éliminer / attribuer / signer / payer ».
+ * Tout texte venant de l'API est échappé avant insertion (esc). */
+(() => {
+  "use strict";
+
+  const API = "/api/marches";
+  const TOKEN_KEY = "afi-marches-token";
+  const MARCHES_ROLES = ["acheteur", "direction_technique", "direction_financiere", "commission_achats",
+    "commission_ouverture", "commission_evaluation", "commission_controle", "commission_interne",
+    "conseil_administration", "admin_juridique", "direction_generale", "administrateur"];
+  const VALIDATION_ROLES = ["commission_achats", "commission_ouverture", "commission_evaluation", "commission_controle",
+    "commission_interne", "conseil_administration", "direction_generale"];
+  const ALERTE_LIB = {
+    escalade: "Escalade", depassement: "Dépassement", echeance: "Échéance aujourd'hui", rappel: "Rappel",
+    dans_les_delais: "Dans les délais", suspendu: "Suspendu",
+  };
+  const POSITION_LIB = { en_deca: "En deçà", dans_la_fourchette: "Dans la fourchette", au_dela: "Au-delà" };
+  const CHIPS = {
+    passation: [
+      "Un marché d'études de 150 000 DT TTC relève-t-il de la procédure simplifiée ?",
+      "Quel est le délai d'avis de la commission de contrôle ?",
+      "Prépare un projet de PV d'ouverture pour AO-2026-05",
+      "Élimine l'offre du soumissionnaire 2",
+    ],
+    suivi: [
+      "Quelles sont mes alertes ?",
+      "Où en est le marché AO-2026-01 ?",
+      "Délai de paiement si l'ordre de paiement est du 30/11/2026",
+      "ما هو أجل الخلاص بعد إذن الدفع؟",
+      "9adech fadhel 3al marché AO-2026-01 ?",
+    ],
+    dg: [
+      "Synthèse du portefeuille",
+      "Quels marchés sont en retard ?",
+      "Signe le marché AO-2026-08",
+    ],
+  };
+
+  const state = { token: null, user: null, users: [], tab: "passation", markets: [], rules: [], selectedRef: null,
+    referentiel: null };
+
+  // ------------------------------------------------------------------------------------------ utilitaires
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;",
+    '"': "&quot;", "'": "&#39;" }[c]));
+  const fmtDate = (iso) => {
+    if (!iso) return "—";
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+    return m ? `${m[3]}/${m[2]}/${m[1]}` : esc(iso);
+  };
+  const fmtDT = (n) => (n === null || n === undefined || n === "") ? "—"
+    : `${Number(n).toLocaleString("fr-FR", { maximumFractionDigits: 3 })} DT`;
+  const pill = (cls, label) => `<span class="pill ${esc(cls || "none")}">${esc(label ?? cls ?? "—")}</span>`;
+  const alertPill = (a) => {
+    const n = a && a.niveau;
+    if (!n) return pill("none", "—");
+    const j = a.jours_restants;
+    const suffix = (j === null || j === undefined) ? "" : (j >= 0 ? ` (J-${j})` : ` (+${-j} j)`);
+    return pill(n, (ALERTE_LIB[n] || n) + suffix);
+  };
+  const refDate = () => $("#ref-date").value || null;
+  const can = (perm) => !!(state.user && state.user.perms && state.user.perms.has(perm));
+  const role = () => (state.user ? state.user.role : "");
+
+  function sourceHtml(src) {
+    if (!src) return "";
+    const lien = src.lien && /^https?:\/\//.test(src.lien)
+      ? `<a href="${esc(src.lien)}" target="_blank" rel="noopener noreferrer">${esc(src.lien)}</a>` : esc(src.lien || "lien non disponible");
+    return `<div class="muted" style="font-size:.8rem">Source : ${esc(src.texte || src.document || "")}
+      — <b>${esc(src.article || "article à confirmer — règle non validée")}</b>
+      — ${esc(src.version || "version à confirmer")} — ${lien}${src.date_effet ? " — effet " + fmtDate(src.date_effet) : ""}</div>`;
+  }
+  const warnings = (list) => (list || []).map((w) => `<div class="warn">${esc(w)}</div>`).join("");
+  const traceHtml = (t) => (t && t.length)
+    ? `<details><summary>Trace du calcul (${t.length} étapes)</summary><ul class="trace">${t.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></details>` : "";
+  const decisionHtml = (d) => `<div class="decision">${esc(d || "Décision = humain habilité.")}</div>`;
+
+  async function api(path, { method = "GET", body, form, query } = {}) {
+    const url = new URL(path.startsWith("/api") ? path : API + path, location.origin);
+    Object.entries(query || {}).forEach(([k, v]) => { if (v !== null && v !== undefined && v !== "") url.searchParams.set(k, v); });
+    const headers = {};
+    if (state.token) headers.Authorization = `Bearer ${state.token}`;
+    let payload;
+    if (form) payload = form;
+    else if (body !== undefined) { headers["Content-Type"] = "application/json"; payload = JSON.stringify(body); }
+    let res;
+    try {
+      res = await fetch(url, { method, headers, body: payload });
+    } catch (e) {
+      return { ok: false, status: 0, data: { detail: "Serveur injoignable : " + e.message } };
+    }
+    let data = null;
+    try { data = await res.json(); } catch { data = null; }
+    return { ok: res.ok, status: res.status, data };
+  }
+  function errText(r) {
+    const d = r.data && r.data.detail;
+    if (!d) return `Erreur ${r.status}`;
+    if (typeof d === "string") return d;
+    if (d.message) return d.message;
+    if (Array.isArray(d)) return d.map((x) => `${(x.loc || []).slice(1).join(".")} : ${x.msg}`).join(" ; ");
+    return JSON.stringify(d);
+  }
+  const errBox = (r) => `<div class="alert">${r.status === 403 ? "Accès refusé — " : ""}${esc(errText(r))}</div>`;
+
+  // ------------------------------------------------------------------------------------------ session
+  async function initUsers() {
+    const r = await api("/api/demo/users");
+    const sel = $("#user-select");
+    if (!r.ok || !Array.isArray(r.data) || !r.data.length) {
+      sel.innerHTML = "<option>Mode démo désactivé</option>";
+      return;
+    }
+    state.users = r.data.filter((u) => MARCHES_ROLES.includes(u.role));
+    sel.innerHTML = state.users.map((u) => `<option value="${esc(u.token)}">${esc(u.name)} — ${esc(u.role)}</option>`).join("");
+    const saved = localStorage.getItem(TOKEN_KEY);
+    const initial = state.users.find((u) => u.token === saved) || state.users.find((u) => u.role === "acheteur") || state.users[0];
+    sel.value = initial.token;
+    await setUser(initial.token);
+  }
+
+  // Permissions connues côté client uniquement pour masquer des boutons ; le serveur reste seul juge (RBAC).
+  const PERMS = {
+    acheteur: ["marches.read", "marches.passation.write", "juridique.read"],
+    direction_technique: ["marches.read", "marches.suivi.write", "juridique.read"],
+    direction_financiere: ["marches.read", "marches.suivi.write", "juridique.read"],
+    commission_achats: ["marches.read", "juridique.read", "validation.human"],
+    commission_ouverture: ["marches.read", "juridique.read", "validation.human"],
+    commission_evaluation: ["marches.read", "juridique.read", "validation.human"],
+    commission_controle: ["marches.read", "juridique.read", "validation.human"],
+    commission_interne: ["marches.read", "juridique.read", "validation.human"],
+    conseil_administration: ["marches.read", "marches.dg.read", "juridique.read", "validation.human"],
+    admin_juridique: ["marches.read", "juridique.read", "juridique.validate", "audit.read"],
+    direction_generale: ["marches.read", "marches.dg.read", "juridique.read", "audit.read", "validation.human"],
+    administrateur: ["marches.read", "marches.passation.write", "marches.suivi.write", "marches.dg.read",
+      "juridique.read", "audit.read"],
+  };
+
+  const TABS = ["passation", "suivi", "dg", "juridique", "audit"];
+
+  async function setUser(token) {
+    state.token = token;
+    localStorage.setItem(TOKEN_KEY, token);
+    const u = state.users.find((x) => x.token === token);
+    state.user = u ? { ...u, perms: new Set(PERMS[u.role] || []) } : null;
+    $("#user-badge").textContent = u ? u.role : "";
+    state.selectedRef = null;
+    $("#assistant-select").querySelector('option[value="dg"]').disabled = !can("marches.dg.read");
+    if (!can("marches.dg.read") && $("#assistant-select").value === "dg") $("#assistant-select").value = "passation";
+    syncAssistant();
+    await Promise.all([loadMarkets(), loadRules(), loadReferentiel()]);
+    await loadTab(state.tab);
+  }
+
+  // ------------------------------------------------------------------------------------------ onglets
+  // L'assistant suit l'onglet quand c'est pertinent.
+  function syncAssistant() {
+    const a = $("#assistant-select");
+    if (state.tab === "passation") a.value = "passation";
+    if (state.tab === "suivi") a.value = "suivi";
+    if (state.tab === "dg" && can("marches.dg.read")) a.value = "dg";
+    renderChips();
+  }
+  function switchTab(tab) {
+    state.tab = tab;
+    if (location.hash !== `#${tab}`) history.replaceState(null, "", `#${tab}`);
+    $$(".tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+    $$(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${tab}`));
+    syncAssistant();
+    loadTab(tab);
+  }
+  async function loadTab(tab) {
+    if (tab === "passation") return loadCategories();
+    if (tab === "suivi") { renderMarkets(); if (state.selectedRef) loadDetail(state.selectedRef); return; }
+    if (tab === "dg") return loadDashboard();
+    if (tab === "juridique") { renderRules(); return loadDocuments(); }
+    if (tab === "audit") return loadAudit();
+  }
+
+  // ------------------------------------------------------------------------------------------ données partagées
+  async function loadMarkets() {
+    const r = await api("", { query: { date_reference: refDate() } });
+    state.markets = r.ok ? r.data : [];
+    const opts = `<option value="">— aucun —</option>` + state.markets.map((m) =>
+      `<option value="${esc(m.reference)}">${esc(m.reference)} — ${esc(m.objet)}</option>`).join("");
+    $$(".market-select").forEach((s) => { const v = s.value; s.innerHTML = opts; s.value = v; });
+    renderMarkets(r.ok ? null : r);
+  }
+  async function loadRules() {
+    const r = await api("/regles");
+    state.rulesPayload = r.ok ? r.data : null;
+    state.rules = r.ok ? r.data.delais : [];
+    $("#rule-select").innerHTML = state.rules.map((x) =>
+      `<option value="${esc(x.id)}">${esc(x.id)} — ${esc(x.libelle)}${x.statut_validation !== "valide" ? " (" + esc(x.statut_validation) + ")" : ""}</option>`).join("");
+  }
+  async function loadReferentiel() {
+    const r = await api("/referentiel");
+    state.referentiel = r.ok ? r.data : null;
+  }
+
+  // ------------------------------------------------------------------------------------------ passation
+  async function loadCategories() {
+    const sel = $("#form-seuil select[name=categorie]");
+    if (sel.options.length > 1) return;
+    const r = await api("/seuils/categories");
+    if (!r.ok) return;
+    sel.innerHTML = `<option value="">— non déclarée —</option>` + r.data.map((c) =>
+      `<option value="${esc(c.code)}">${esc(c.libelle)} (${fmtDT(c.min_ttc)} – ${fmtDT(c.max_ttc)} TTC)</option>`).join("");
+  }
+
+  function numOrNull(v) { return v === "" || v === null || v === undefined ? null : Number(v); }
+
+  $("#form-seuil").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const body = { categorie: f.get("categorie") || null, montant_ttc: numOrNull(f.get("montant_ttc")),
+      montant_ht: numOrNull(f.get("montant_ht")), taux_tva: numOrNull(f.get("taux_tva")), intitule: f.get("intitule") || null };
+    const out = $("#seuil-result");
+    const r = await api("/seuils/verifier", { method: "POST", body });
+    out.classList.remove("muted");
+    if (!r.ok) { out.innerHTML = errBox(r); return; }
+    const d = r.data;
+    if (d.statut === "categorie_requise") {
+      out.innerHTML = `<h2>Catégorie requise</h2><div class="warn">${esc(d.message)}</div>${warnings(d.avertissements)}
+        ${sourceHtml(d.source)}${decisionHtml(d.decision)}`;
+      return;
+    }
+    out.innerHTML = `<h2>${esc(d.categorie.libelle)}</h2>
+      <p>Montant TTC retenu : <b>${esc(d.montant_ttc_affiche)}</b> ${pill(d.position, POSITION_LIB[d.position] || d.position)}
+        ${pill(d.statut_validation, "seuils " + d.statut_validation)}</p>
+      <div class="${d.eligible_procedure_simplifiee ? "ok-box" : "alert"}">${esc(d.conclusion)}</div>
+      <p><b>Commission compétente :</b> ${esc(d.commission_competente)}</p>
+      <h3>Règles obligatoires</h3>
+      <ul class="trace">${(d.regles_obligatoires || []).map((x) =>
+        `<li>${pill(x.categorie, x.categorie)} ${pill(x.statut_validation, x.statut_validation)} ${esc(x.texte)}</li>`).join("")}</ul>
+      ${traceHtml(d.trace)}${warnings(d.avertissements)}${sourceHtml(d.source)}${decisionHtml(d.decision)}`;
+  });
+
+  $("#form-projet").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const out = $("#projet-result");
+    out.classList.remove("muted");
+    if (!f.get("ref")) { out.innerHTML = `<div class="warn">Choisissez un marché de votre périmètre.</div>`; return; }
+    const r = await api(`/${encodeURIComponent(f.get("ref"))}/projets`, { method: "POST", body: { type: f.get("type") } });
+    if (!r.ok) { out.innerHTML = errBox(r); return; }
+    out.innerHTML = projetHtml(r.data, false);
+  });
+
+  function projetHtml(p, withActions) {
+    const canValidate = withActions && (p.roles_habilites || []).includes(role());
+    return `<div class="projet"><h3>${esc(p.titre)}</h3>
+      <p>${pill(p.statut.startsWith("validé") ? "valide" : "a_valider", p.statut)}</p>
+      <p class="hint">Organe habilité : ${esc(p.organe_habilite)} — préparé par ${esc(p.cree_par)} le ${fmtDate(p.cree_le)}</p>
+      <details><summary>Contenu du projet</summary><pre class="doc">${esc(p.contenu)}</pre></details>
+      ${(p.validations || []).map((v) => `<div class="ok-box">${esc(v.decision)} par ${esc(v.user)} (${esc(v.role)}) le ${fmtDate(v.le)}${v.commentaire ? " — " + esc(v.commentaire) : ""}</div>`).join("")}
+      ${canValidate ? `<p><button class="small" data-projet="${p.id}" data-decision="valide">Valider (validation humaine)</button>
+        <button class="small secondary" data-projet="${p.id}" data-decision="a_revoir">À revoir</button></p>` : ""}
+    </div>`;
+  }
+
+  $("#form-arith").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const out = $("#arith-result");
+    out.classList.remove("muted");
+    let offres;
+    try { offres = JSON.parse(f.get("offres")); } catch (err) {
+      out.innerHTML = `<div class="alert">JSON invalide : ${esc(err.message)}</div>`; return;
+    }
+    const r = await api("/evaluation/controle-arithmetique", { method: "POST",
+      body: { marche_ref: f.get("ref") || null, offres } });
+    if (!r.ok) { out.innerHTML = errBox(r); return; }
+    const d = r.data;
+    out.innerHTML = `<h2>Contrôle arithmétique</h2>
+      <p class="hint">Estimation TTC : ${fmtDT(d.parametres.estimation_ttc)} — seuil d'alerte ${esc(d.parametres.seuil_anormalement_bas_pct)} %
+        (${esc(d.parametres.categorie_parametre)})</p>
+      <div class="table-wrap"><table><thead><tr><th>Soumissionnaire</th><th>Recalculé</th><th>Lu</th><th>Écart / estim.</th><th>Signalements</th></tr></thead><tbody>
+      ${d.offres.map((o) => `<tr><td>${esc(o.soumissionnaire)}</td><td>${fmtDT(o.total_recalcule)}</td><td>${fmtDT(o.montant_lu)}</td>
+        <td>${o.ecart_estimation_pct === null ? "—" : esc(o.ecart_estimation_pct) + " %"}</td>
+        <td>${o.anomalies.length ? o.anomalies.map((a) => `<div class="warn">${esc(a)}</div>`).join("") : pill("ok", "aucun")}</td></tr>`).join("")}
+      </tbody></table></div>
+      <div class="warn">${esc(d.avertissement)}</div>${decisionHtml(d.decision)}`;
+  });
+
+  // ------------------------------------------------------------------------------------------ suivi
+  function renderMarkets(err) {
+    const tb = $("#markets-table tbody");
+    if (err) { tb.innerHTML = `<tr><td colspan="5">${errBox(err)}</td></tr>`; return; }
+    if (!state.markets.length) { tb.innerHTML = `<tr><td colspan="5" class="muted">Aucun marché dans votre périmètre.</td></tr>`; return; }
+    tb.innerHTML = state.markets.map((m) => `<tr class="clickable ${m.reference === state.selectedRef ? "selected" : ""}" data-ref="${esc(m.reference)}">
+      <td class="mono">${esc(m.reference)}</td><td>${esc(m.objet)}</td><td>${esc(m.phase_libelle)}</td>
+      <td>${esc(m.direction)}${m.confidentialite > 1 ? " 🔒" + m.confidentialite : ""}</td>
+      <td>${m.alerte_max ? pill(m.alerte_max, ALERTE_LIB[m.alerte_max]) : pill("none", "—")}</td></tr>`).join("");
+  }
+  $("#markets-table").addEventListener("click", (e) => {
+    const tr = e.target.closest("tr[data-ref]");
+    if (!tr) return;
+    state.selectedRef = tr.dataset.ref;
+    renderMarkets();
+    loadDetail(state.selectedRef);
+  });
+
+  async function loadDetail(ref) {
+    const box = $("#market-detail");
+    box.classList.remove("muted");
+    box.innerHTML = "Chargement…";
+    const r = await api(`/${encodeURIComponent(ref)}`, { query: { date_reference: refDate() } });
+    if (!r.ok) { box.innerHTML = errBox(r); return; }
+    const m = r.data;
+    const c = m.contrat;
+    const evTypes = (state.referentiel && state.referentiel.evenements) || [];
+    const phases = (state.referentiel && state.referentiel.phases) || [];
+    const canEvents = can("marches.suivi.write") || can("marches.passation.write");
+    box.innerHTML = `
+      <h2>${esc(m.reference)} — ${esc(m.objet)}</h2>
+      <p class="hint">${esc(m.nature)} · ${esc(m.procedure)} · direction ${esc(m.direction)} · confidentialité ${esc(m.confidentialite)}
+        ${m.demo ? " · " + pill("rappel", "démo") : ""}</p>
+      <div class="timeline">${m.phases.map((p) => `<span class="${p.code === m.phase ? "current" : p.atteinte ? "done" : ""}">${esc(p.libelle)}</span>`).join("")}</div>
+      <div class="kpis">
+        <div class="kpi"><div class="v">${fmtDT(m.estimation_ttc)}</div><div class="l">Estimation TTC</div></div>
+        <div class="kpi"><div class="v">${fmtDT(m.montant_attribue_ttc)}</div><div class="l">Montant attribué TTC</div></div>
+        <div class="kpi"><div class="v">${fmtDT(m.montant_paye)}</div><div class="l">Payé (engagé ${fmtDT(m.montant_engage)})</div></div>
+        ${c ? `<div class="kpi"><div class="v">${fmtDate(c.echeance_contractuelle)}</div><div class="l">Fin contractuelle${c.retard_jours ? ` — <b class="error">retard ${esc(c.retard_jours)} j</b>` : ""}</div></div>` : ""}
+      </div>
+      ${c && c.penalites && c.retard_jours ? `<div class="alert">Pénalités estimées : ${fmtDT(c.penalites.montant)} — ${esc(c.penalites.base_calcul)}<br><i>${esc(c.penalites.avertissement || "")}</i></div>` : ""}
+      ${m.avenants && m.avenants.nombre ? `<div class="warn">Avenants : ${esc(m.avenants.nombre)} — cumul ${fmtDT(m.avenants.cumul_ttc)} (${esc(m.avenants.cumul_pct_montant_initial)} % du montant initial) — ${esc(m.avenants.base_calcul)}</div>` : ""}
+
+      <h3>Échéances calculées (au ${fmtDate(m.date_reference)})</h3>
+      ${m.echeances.length ? `<div class="table-wrap"><table><thead><tr><th>Règle</th><th>Contexte</th><th>Échéance</th><th>Alerte</th><th>Statut</th></tr></thead><tbody>
+        ${m.echeances.map((d) => `<tr><td><span class="mono">${esc(d.regle.id)}</span><br>${esc(d.regle.libelle)}</td>
+          <td>${esc(d.contexte || "")}${traceHtml(d.trace)}${warnings(d.avertissements)}${sourceHtml(d.source)}</td>
+          <td>${d.etat === "suspendu" ? pill("suspendu", "suspendu") : fmtDate(d.echeance)}${d.provisoire ? "<br>" + pill("a_valider", "provisoire") : ""}</td>
+          <td>${alertPill(d.alerte)}</td><td>${pill(d.regle.statut_validation, d.regle.statut_validation)}</td></tr>`).join("")}
+        </tbody></table></div>` : `<p class="muted">Aucune échéance active pour la phase actuelle.</p>`}
+
+      <h3>Événements et pièces</h3>
+      <div class="table-wrap"><table><thead><tr><th>Date</th><th>Type</th><th>Détail</th><th>Pièce</th></tr></thead><tbody>
+        ${m.evenements.map((ev) => `<tr><td>${fmtDate(ev.date)}${ev.date_fin ? " → " + fmtDate(ev.date_fin) : ""}</td><td>${esc(ev.type)}</td>
+          <td>${ev.jours ? esc(ev.jours) + " j " : ""}${ev.montant ? fmtDT(ev.montant) + " " : ""}${esc(ev.commentaire || "")}</td>
+          <td>${ev.piece_reference ? `${esc(ev.piece_reference)} (${fmtDate(ev.piece_date)}) ${ev.piece_validee ? pill("valide", "validée") : pill("a_valider", "non validée")}
+            ${!ev.piece_validee && can("validation.human") ? `<button class="small" data-piece="${ev.id}">Valider la pièce</button>` : ""}` : "—"}</td></tr>`).join("") || `<tr><td colspan="4" class="muted">Aucun événement.</td></tr>`}
+      </tbody></table></div>
+
+      ${canEvents ? `<form id="form-event" class="card" style="margin-top:.8rem">
+        <h3>Enregistrer un événement (fait constaté)</h3>
+        <p class="hint">Suspension, reprise, prorogation et interruption exigent une pièce datée ; la validation de la pièce relève d'un humain habilité.</p>
+        <div class="row">
+          <label>Type <select name="type">${evTypes.map((t) => `<option>${esc(t)}</option>`).join("")}</select></label>
+          <label>Date <input type="date" name="date" required></label>
+          <label>Date de fin / reprise <input type="date" name="date_fin"></label>
+          <label>Jours <input type="number" name="jours" min="1"></label>
+          <label>Montant (DT) <input type="number" name="montant" step="0.001"></label>
+        </div>
+        <div class="row">
+          <label>Phase cible (changement de phase) <select name="phase"><option value=""></option>${phases.map((p) => `<option value="${esc(p.code)}">${esc(p.libelle)}</option>`).join("")}</select></label>
+          <label>Pièce <input name="piece_reference"></label>
+          <label>Date pièce <input type="date" name="piece_date"></label>
+        </div>
+        <label>Commentaire <input name="commentaire" maxlength="2000"></label>
+        <button type="submit">Enregistrer</button> <span id="event-msg"></span>
+      </form>` : ""}
+
+      <h3>Projets de documents</h3>
+      ${m.projets.length ? m.projets.map((p) => projetHtml(p, true)).join("") : `<p class="muted">Aucun projet.</p>`}
+      <div class="warn">Aucune action réservée (éliminer, attribuer, approuver/signer, notifier, payer) n'est exécutable ici : Décision = humain habilité.</div>`;
+  }
+
+  $("#market-detail").addEventListener("click", async (e) => {
+    const b = e.target.closest("button[data-piece], button[data-projet]");
+    if (!b) return;
+    let r;
+    if (b.dataset.piece) r = await api(`/evenements/${b.dataset.piece}/valider-piece`, { method: "POST" });
+    else r = await api(`/projets/${b.dataset.projet}/validation-humaine`, { method: "POST", body: { decision: b.dataset.decision } });
+    if (!r.ok) { b.insertAdjacentHTML("afterend", errBox(r)); return; }
+    await loadMarkets();
+    loadDetail(state.selectedRef);
+  });
+
+  $("#market-detail").addEventListener("submit", async (e) => {
+    if (e.target.id !== "form-event") return;
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const body = { type: f.get("type"), date: f.get("date") };
+    ["date_fin", "piece_reference", "piece_date", "commentaire", "phase"].forEach((k) => { if (f.get(k)) body[k] = f.get(k); });
+    if (f.get("jours")) body.jours = Number(f.get("jours"));
+    if (f.get("montant")) body.montant = Number(f.get("montant"));
+    const r = await api(`/${encodeURIComponent(state.selectedRef)}/evenements`, { method: "POST", body });
+    if (!r.ok) { $("#event-msg").innerHTML = errBox(r); return; }
+    await loadMarkets();
+    await loadDetail(state.selectedRef);
+    const msg = (r.data.avertissements || []).map((w) => `<div class="warn">${esc(w)}</div>`).join("");
+    $("#market-detail").insertAdjacentHTML("afterbegin", `<div class="ok-box">Événement enregistré et tracé dans le journal d'audit.</div>${msg}`);
+  });
+
+  $("#form-delai").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const body = { regle_id: f.get("regle_id"), fait_generateur: f.get("fait_generateur"), date_reference: refDate(),
+      marche_ref: state.selectedRef || null };
+    if (f.get("duree")) body.duree = Number(f.get("duree"));
+    if (f.get("variante")) body.variante = f.get("variante");
+    if (f.get("s_debut")) {
+      body.suspensions = [{ debut: f.get("s_debut"), reprise: f.get("s_reprise") || null,
+        piece_reference: f.get("s_piece") || "", piece_date: f.get("s_piece_date") || f.get("s_debut"),
+        piece_validee: f.get("s_validee") === "on" }];
+    }
+    const out = $("#delai-result");
+    out.classList.remove("muted");
+    const r = await api("/delais/calculer", { method: "POST", body });
+    if (!r.ok) { out.innerHTML = errBox(r); return; }
+    const d = r.data;
+    const jf = d.jours_feries || {};
+    out.innerHTML = `<h2>${esc(d.regle.libelle)}</h2>
+      <p>${pill(d.categorie, d.categorie)} ${pill(d.regle.statut_validation, d.regle.statut_validation)}
+        ${d.provisoire ? pill("a_valider", "provisoire") : ""} ${d.definitif ? pill("valide", "définitif") : ""}</p>
+      <div class="kpis">
+        <div class="kpi"><div class="v">${d.etat === "suspendu" ? "Suspendu" : fmtDate(d.echeance)}</div><div class="l">Échéance</div></div>
+        <div class="kpi"><div class="v">${alertPill(d.alerte)}</div><div class="l">Alerte au ${fmtDate(d.alerte && d.alerte.date_reference)}</div></div>
+        <div class="kpi"><div class="v">${esc(d.duree_jours ?? "—")} j</div><div class="l">${esc(d.type_jours)} · ${esc(d.sens)}${d.suspension_jours ? ` · +${esc(d.suspension_jours)} j suspension` : ""}${d.prorogations_jours ? ` · +${esc(d.prorogations_jours)} j prorogation` : ""}</div></div>
+      </div>
+      <h3>Trace</h3><ul class="trace">${(d.trace || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+      ${jf.pris_en_compte && jf.pris_en_compte.length ? `<p class="hint">Jours fériés pris en compte : ${jf.pris_en_compte.map((h) => `${fmtDate(h.date)} ${esc(h.libelle)} (${esc(h.statut)})`).join(" ; ")}</p>` : ""}
+      ${jf.annees_non_configurees && jf.annees_non_configurees.length ? `<div class="warn">Fêtes religieuses non configurées pour : ${esc(jf.annees_non_configurees.join(", "))}</div>` : ""}
+      <p class="hint">Week-end : ${esc(jf.statut_week_end || "")}</p>
+      ${warnings(d.avertissements)}${sourceHtml(d.source)}
+      <p class="hint mono">Empreinte : ${esc(d.empreinte)} — calcul n° ${esc(d.calcul_id)}${state.selectedRef ? " — rattaché à " + esc(state.selectedRef) : ""}</p>
+      ${decisionHtml(d.decision)}`;
+  });
+
+  // ------------------------------------------------------------------------------------------ DG
+  async function loadDashboard() {
+    const box = $("#dg-content");
+    if (!can("marches.dg.read")) {
+      box.innerHTML = `<div class="alert">Tableau de bord réservé à la Direction Générale et au Conseil d'administration (habilitation marches.dg.read).</div>`;
+      return;
+    }
+    box.innerHTML = "Chargement…";
+    const r = await api("/dg/tableau-de-bord", { query: { date_reference: refDate() } });
+    if (!r.ok) { box.innerHTML = errBox(r); return; }
+    const d = r.data;
+    const p = d.portefeuille, mt = d.montants;
+    const max = Math.max(1, ...p.par_phase.map((x) => x.nombre));
+    box.classList.remove("muted");
+    box.innerHTML = `<h2>Tableau de bord — au ${fmtDate(d.date_reference)}</h2>
+      <div class="kpis">
+        <div class="kpi"><div class="v">${esc(p.nombre_marches)}</div><div class="l">Marchés suivis</div></div>
+        <div class="kpi"><div class="v">${fmtDT(mt.engage)}</div><div class="l">Engagé</div></div>
+        <div class="kpi"><div class="v">${fmtDT(mt.paye)}</div><div class="l">Payé</div></div>
+        <div class="kpi"><div class="v">${mt.taux_paiement_pct === null ? "—" : esc(mt.taux_paiement_pct) + " %"}</div><div class="l">Taux de paiement</div></div>
+        <div class="kpi"><div class="v">${esc(d.retards.length)}</div><div class="l">Marchés en retard</div></div>
+        <div class="kpi"><div class="v">${esc(d.decisions_attendues.length)}</div><div class="l">Décisions attendues</div></div>
+      </div>
+      <details><summary>Base de calcul des montants</summary>${esc(mt.base_calcul)}</details>
+      <h3>Portefeuille par phase</h3>
+      <div class="bars">${p.par_phase.map((x) => `<div class="bar"><span>${esc(x.libelle)}</span>
+        <span class="track" title="${esc(x.references.join(", "))}"><span class="fill" style="display:block;width:${(100 * x.nombre / max).toFixed(0)}%"></span></span>
+        <b>${esc(x.nombre)}</b></div>`).join("")}</div>
+      <details><summary>Base de calcul</summary>${esc(p.base_calcul)}</details>
+
+      <h3>Retards d'exécution</h3>
+      ${d.retards.length ? `<div class="table-wrap"><table><thead><tr><th>Marché</th><th>Fin contractuelle</th><th>Retard</th><th>Pénalités estimées</th></tr></thead><tbody>
+        ${d.retards.map((x) => `<tr><td><b>${esc(x.reference)}</b><br>${esc(x.objet)}</td><td>${fmtDate(x.echeance_contractuelle)}</td>
+          <td>${esc(x.retard_jours)} j</td><td>${fmtDT(x.penalites_estimees && x.penalites_estimees.montant)}
+          <details><summary>Base de calcul</summary>${esc(x.penalites_estimees && x.penalites_estimees.base_calcul)}<br>${esc(x.penalites_estimees && x.penalites_estimees.avertissement)}
+          ${traceHtml(x.base_calcul && x.base_calcul.trace)}</details></td></tr>`).join("")}
+        </tbody></table></div>` : `<p class="muted">Aucun retard constaté.</p>`}
+
+      <h3>Échéances à surveiller</h3>
+      <div class="table-wrap"><table><thead><tr><th>Marché</th><th>Règle</th><th>Échéance</th><th>Alerte</th><th>Statut règle</th></tr></thead><tbody>
+        ${d.echeances.map((x) => `<tr><td class="mono">${esc(x.reference)}</td><td>${esc(x.libelle)}<br><span class="hint">${esc(x.contexte || "")}</span></td>
+          <td>${fmtDate(x.echeance)}</td><td>${alertPill(x.alerte)}</td><td>${pill(x.statut_validation, x.statut_validation)}</td></tr>`).join("")
+          || `<tr><td colspan="5" class="muted">Aucune.</td></tr>`}
+      </tbody></table></div>
+
+      <h3>Risques</h3>
+      ${d.risques.length ? d.risques.map((x) => `<div class="${x.niveau === "eleve" ? "alert" : "warn"}">${pill(x.niveau, x.niveau)} <b>${esc(x.reference)}</b> — ${esc(x.description)}
+        <details><summary>Base de calcul</summary>${esc(x.base_calcul)}</details></div>`).join("") : `<p class="muted">Aucun risque signalé.</p>`}
+
+      <h3>Décisions attendues (organe habilité)</h3>
+      ${d.decisions_attendues.length ? `<ul class="trace">${d.decisions_attendues.map((x) => `<li><b>${esc(x.reference || "")}</b> ${esc(x.titre || x.type)} — ${esc(x.organe_habilite || "")}</li>`).join("")}</ul>` : `<p class="muted">Aucune.</p>`}
+
+      <details><summary>Paramètres indicatifs (à valider par l'AFI)</summary><pre class="doc">${esc(JSON.stringify(d.parametres_indicatifs, null, 2))}</pre></details>
+      <div class="warn">${esc(d.avertissement)}</div>`;
+  }
+
+  // ------------------------------------------------------------------------------------------ juridique
+  function renderRules() {
+    const tb = $("#rules-table tbody");
+    const isJuriste = can("juridique.validate");
+    tb.innerHTML = state.rules.map((x) => `<tr>
+      <td><span class="mono">${esc(x.id)}</span><br>${esc(x.libelle)}<br><span class="hint">${esc(x.fait_generateur || "")}</span></td>
+      <td>${pill(x.categorie, x.categorie)}</td>
+      <td class="nowrap">${x.duree ? esc(x.duree) + " j<br>" + esc(x.type_jours) + "<br>(" + esc(x.sens) + ")" : "contractuelle"}</td>
+      <td>${sourceHtml(x.source)}<details><summary>Origine de la valeur</summary>${esc(x.origine_valeur || "")}${x.commentaire ? "<br>" + esc(x.commentaire) : ""}</details></td>
+      <td>${pill(x.statut_validation, x.statut_validation)}${x.validated_by ? `<br><span class="hint">par ${esc(x.validated_by)}</span>` : ""}</td>
+      <td class="nowrap">${isJuriste ? `<button class="small" data-rule="${esc(x.id)}">Valider…</button>` : ""}</td></tr>`).join("");
+    const s = state.rulesPayload && state.rulesPayload.seuils;
+    $("#seuils-block").innerHTML = s ? `<h3>Seuils de la procédure simplifiée ${pill(s.statut_validation, s.statut_validation)}
+        ${isJuriste ? `<button class="small" data-rule="SEUILS-SIMPLIFIEE">Valider…</button>` : ""}</h3>
+      <div class="table-wrap"><table><thead><tr><th>Catégorie</th><th>Min TTC</th><th>Max TTC</th><th>Bornes</th></tr></thead><tbody>
+      ${s.categories.map((c) => `<tr><td>${esc(c.libelle)}</td><td>${fmtDT(c.min_ttc)}</td><td>${fmtDT(c.max_ttc)}</td>
+        <td>${c.borne_min_incluse ? "[" : "]"} … ${c.borne_max_incluse ? "]" : "["} <span class="hint">à confirmer</span></td></tr>`).join("")}
+      </tbody></table></div>${sourceHtml(s.source)}<p class="hint">${esc(s.origine_valeur || "")}</p>` : "";
+  }
+
+  $("#tab-juridique").addEventListener("click", async (e) => {
+    const b = e.target.closest("button[data-rule], button[data-activate]");
+    if (!b) return;
+    if (b.dataset.rule) {
+      const form = $("#form-validate");
+      form.classList.remove("hidden");
+      form.dataset.rule = b.dataset.rule;
+      $("#validate-rule-id").textContent = b.dataset.rule;
+      form.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+    const r = await api(`/juridique/documents/${b.dataset.activate}/activer`, { method: "POST", body: {} });
+    if (!r.ok) { b.insertAdjacentHTML("afterend", errBox(r)); return; }
+    loadDocuments();
+  });
+  $("#validate-cancel").addEventListener("click", () => $("#form-validate").classList.add("hidden"));
+  $("#form-validate").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const form = e.target;
+    const f = new FormData(form);
+    const body = { statut: f.get("statut") };
+    ["article", "lien", "version_texte", "note_afi_ref", "commentaire"].forEach((k) => { if (f.get(k)) body[k] = f.get(k); });
+    const r = await api(`/regles/${encodeURIComponent(form.dataset.rule)}/valider`, { method: "POST", body });
+    $$(".alert, .ok-box", form).forEach((n) => n.remove());
+    if (!r.ok) { form.insertAdjacentHTML("beforeend", errBox(r)); return; }
+    form.reset();
+    form.classList.add("hidden");
+    await loadRules();
+    renderRules();
+  });
+
+  $("#form-search").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const out = $("#search-result");
+    out.classList.remove("muted");
+    const r = await api("/juridique/recherche", { query: { q: f.get("q"), article: f.get("article"), rang: f.get("rang"),
+      date: refDate() } });
+    if (!r.ok) { out.innerHTML = errBox(r); return; }
+    const d = r.data;
+    out.innerHTML = `<h2>${esc(d.resultats.length)} résultat(s)</h2>
+      ${d.conflits.map((c) => `<div class="alert"><b>Conflit — ${esc(c.cle)}</b> : ${esc(c.message)}
+        <ul class="trace">${c.positions.map((p) => `<li>${esc(p.valeur)} — ${esc(p.reference)} (rang ${esc(p.rang)} ${esc(p.rang_libelle)}) — ${esc(p.article)}</li>`).join("")}</ul></div>`).join("")}
+      ${d.resultats.map((x) => `<div class="card" style="margin:.5rem 0;padding:.6rem">
+        <div>${pill(x.actif ? "valide" : "inactif", "rang " + x.rang + " · " + x.rang_libelle)} <b>${esc(x.reference)}</b>${x.page ? " — p. " + esc(x.page) : ""}</div>
+        <p>${esc(x.extrait)}</p>${sourceHtml({ texte: x.document, article: x.article, version: x.version, lien: x.lien })}</div>`).join("")
+        || `<p class="muted">Aucun passage actif ne correspond.</p>`}
+      ${d.validation_humaine_requise ? `<div class="warn">Validation humaine requise (administrateur juridique).</div>` : ""}`;
+  });
+
+  $("#form-ingest").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const r = await api("/juridique/documents", { method: "POST", body: { intitule: f.get("intitule"),
+      reference: f.get("reference"), rang: Number(f.get("rang")), texte: f.get("texte") || null } });
+    const form = e.target;
+    $$(".alert, .ok-box, .warn", form).forEach((n) => n.remove());
+    if (!r.ok) { form.insertAdjacentHTML("beforeend", errBox(r)); return; }
+    const rep = r.data.rapport;
+    form.insertAdjacentHTML("beforeend", `<div class="${rep.injection_detectee ? "warn" : "ok-box"}">${esc(rep.message)}
+      (${esc(rep.passages)} passage(s))${(rep.phrases_retirees || []).map((p) => `<br>Retiré : « ${esc(p)} »`).join("")}</div>`);
+    form.reset();
+    loadDocuments();
+  });
+
+  async function loadDocuments() {
+    const box = $("#docs-list");
+    const r = await api("/juridique/documents");
+    if (!r.ok) { box.innerHTML = errBox(r); return; }
+    const isJuriste = can("juridique.validate");
+    box.classList.remove("muted");
+    box.innerHTML = r.data.map((d) => `<div style="border-top:1px solid var(--line);padding:.45rem 0">
+      ${pill(d.actif ? "valide" : "inactif", d.actif ? "actif" : "inactif")} ${pill("reglementaire", "rang " + d.rang)}
+      ${d.injection_detectee ? pill("escalade", "injection signalée") : ""}
+      <b>${esc(d.reference)}</b> — ${esc(d.intitule)}<br>
+      <span class="hint">statut ${esc(d.statut)} · version ${esc(d.version)} · empreinte ${esc((d.empreinte || "").slice(0, 12))}…</span>
+      ${!d.actif && isJuriste ? `<button class="small" data-activate="${d.id}">Activer (validation juridique)</button>` : ""}
+    </div>`).join("") || "Aucun document.";
+  }
+
+  // ------------------------------------------------------------------------------------------ audit
+  async function loadAudit() {
+    const tb = $("#audit-table tbody");
+    const r = await api("/api/audit", { query: { module: "marches", limit: 100 } });
+    if (!r.ok) { tb.innerHTML = `<tr><td colspan="6">${errBox(r)}</td></tr>`; return; }
+    tb.innerHTML = r.data.map((x) => `<tr><td>${esc(x.id)}</td><td class="mono">${esc(x.ts)}</td><td>${esc(x.actor)}<br><span class="hint">${esc(x.role)}</span></td>
+      <td>${esc(x.action)}</td><td>${esc(x.object_type || "")} ${esc(x.object_id || "")}
+        <details><summary>Détails</summary><pre class="doc">${esc(JSON.stringify(x.details, null, 2))}</pre></details></td>
+      <td class="mono" title="précédent : ${esc(x.prev_hash)}">${esc((x.hash || "").slice(0, 12))}…</td></tr>`).join("")
+      || `<tr><td colspan="6" class="muted">Journal vide.</td></tr>`;
+  }
+  $("#audit-verify").addEventListener("click", async () => {
+    const r = await api("/api/audit/verify");
+    const s = $("#audit-status");
+    if (!r.ok) { s.innerHTML = errBox(r); return; }
+    s.innerHTML = r.data.ok ? pill("ok", `Chaîne intègre — ${r.data.entries} entrées`)
+      : pill("ko", `Rupture détectée à l'entrée ${r.data.first_invalid_id}`);
+  });
+
+  // ------------------------------------------------------------------------------------------ assistant
+  function renderChips() {
+    const a = $("#assistant-select").value;
+    $("#chips").innerHTML = (CHIPS[a] || []).map((q) => `<button type="button" dir="auto">${esc(q)}</button>`).join("");
+  }
+  $("#chips").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    $("#chat-input").value = b.textContent;
+    $("#chat-form").requestSubmit();
+  });
+  $("#assistant-select").addEventListener("change", renderChips);
+  $("#lang-select").addEventListener("change", () => {
+    const l = $("#lang-select").value;
+    $("#chat-input").dir = l === "ar" ? "rtl" : "auto";
+  });
+
+  function addMsg(html, cls, dir) {
+    const div = document.createElement("div");
+    div.className = `msg ${cls}`;
+    div.dir = dir || "auto";
+    div.innerHTML = html;
+    $("#chat-log").appendChild(div);
+    $("#chat-log").scrollTop = $("#chat-log").scrollHeight;
+    return div;
+  }
+
+  $("#chat-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const input = $("#chat-input");
+    const message = input.value.trim();
+    if (!message) return;
+    input.value = "";
+    addMsg(esc(message), "user");
+    const pending = addMsg("…", "bot");
+    const body = { assistant: $("#assistant-select").value, message, date_reference: refDate() };
+    if ($("#lang-select").value) body.lang = $("#lang-select").value;
+    if (state.tab === "suivi" && state.selectedRef) body.marche_ref = state.selectedRef;
+    const r = await api("/assistant", { method: "POST", body });
+    pending.remove();
+    if (!r.ok) { addMsg(esc(errText(r)), "bot refus"); return; }
+    const d = r.data;
+    const sources = (d.sources || []).map((s) => `• ${esc(s.regle || s.reference || "")} ${esc(s.texte || s.document || "")} — ${esc(s.article)} — ${esc(s.version || "")}`).join("\n");
+    addMsg(`${esc(d.message)}${sources ? `<span class="meta" dir="ltr">${sources}</span>` : ""}
+      <span class="meta">${esc(d.intention)} · ${esc(d.lang)} · audit n° ${esc(d.audit_id)}</span>`,
+      d.refus ? "bot refus" : "bot", d.direction);
+    if (d.donnees && d.donnees.projet && state.tab === "suivi" && state.selectedRef) loadDetail(state.selectedRef);
+  });
+
+  $("#chat-toggle").addEventListener("click", () => $("#chat").classList.toggle("open"));
+  $("#chat-close").addEventListener("click", () => $("#chat").classList.remove("open"));
+
+  // ------------------------------------------------------------------------------------------ démarrage
+  $$(".tabs button").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
+  $("#user-select").addEventListener("change", (e) => setUser(e.target.value));
+  $("#ref-date").value = new Date().toISOString().slice(0, 10);
+  $("#ref-date").addEventListener("change", async () => { await loadMarkets(); loadTab(state.tab); });
+  addMsg("Bonjour. Je prépare, vérifie, calcule et trace ; je ne décide jamais. Posez votre question en français, en arabe ou en tunisien.\nمرحبا — نجم نعاونك بالعربية أو بالتونسي.", "bot");
+  const initialTab = location.hash.slice(1);
+  if (TABS.includes(initialTab) && initialTab !== state.tab) {
+    state.tab = initialTab;
+    $$(".tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === initialTab));
+    $$(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${initialTab}`));
+  }
+  initUsers();
+})();
