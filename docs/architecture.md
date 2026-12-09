@@ -47,7 +47,12 @@ côté du site Laravel 8 existant. Le site appelle `POST /carte/chatbot` et peut
 8. **Reformulation optionnelle** par le LLM, acceptée seulement si le garde-fou constate qu'aucun nombre, nom de
    zone ou balise n'a été ajouté ou modifié.
 9. **Voix** : pour un dialecte, la réponse est rendue une seconde fois en arabe standard pour la lecture vocale,
-   avec une mention qui le signale.
+   avec une mention qui le signale. La dictée et la lecture passent par le navigateur (Web Speech) ou, en mode
+   hébergé (`dalila/voice.py`), par Whisper et Piper sur le serveur de l'AFI :
+   - `POST /carte/voix/dictee` transforme l'audio en texte, que le visiteur relit avant l'envoi. L'audio est
+     décodé en mémoire, et sa durée est bornée pendant le décodage ;
+   - `POST /carte/voix/lecture` transforme le texte en WAV, par groupes de phrases ;
+   - rien n'est conservé.
 10. **Journalisation** : question anonymisée, intention, moteur utilisé et latence. Le visiteur peut donner un
     avis utile / pas utile.
 
@@ -104,12 +109,13 @@ Chaque étape est écrite au journal d'audit.
 |---|---|
 | Aucune clé dans le dépôt | `.env` ignoré par git, `.env.example` sans valeur |
 | Aucune donnée personnelle vers l'extérieur | `core/pii.py` appliqué avant toute journalisation et avant l'appel au LLM |
+| Voix sans service tiers (mode hébergé) | `dalila/voice.py` : dictée et lecture sur le serveur, audio jamais écrit ni journalisé (ni texte dicté), taille, durée et calculs simultanés bornés, format imposé par le type déclaré et codecs audio courants seulement, consentement propre au mode |
 | Contenu externe = donnée | `core/safety.py` : retrait des phrases à forme d'instruction (multilingue), du contenu masqué et des commentaires HTML ; encadrement `<untrusted>` pour le LLM |
 | Sources uniquement configurées | Seules les URL enregistrées par un administrateur sont lues : protection SSRF (adresses internes refusées), 5 Mo au maximum, délai de 15 s |
 | Traçabilité | `audit_journal` en ajout seul, chaîne SHA-256, déclencheurs SQL bloquant UPDATE et DELETE |
 | Authentification forte | `core/oidc.py` : SSO OpenID Connect de l'AFI (code d'autorisation + PKCE, `state` lié au navigateur, `nonce`), jeton d'identité vérifié localement (JWKS, algorithmes asymétriques), MFA exigée (`amr`/`acr`), rôles issus des groupes sans rôle par défaut |
 | Sessions | `core/sessions.py` : cookie `HttpOnly; Secure; SameSite=Lax`, empreinte seule en base, durée maximale et inactivité, jeton anti-CSRF exigé pour toute modification |
-| HTTPS | `core/http_security.py` : HSTS, CSP stricte (aucun script en ligne), `nosniff`, `frame-ancestors 'none'`, `no-store` sur l'API ; TLS terminé par nginx (`deploy/`) |
+| HTTPS | `core/http_security.py` : HSTS, CSP stricte (aucun script en ligne ; audio limité à `'self'` et `blob:`), `nosniff`, `frame-ancestors 'none'`, `no-store` sur l'API et la voix ; TLS terminé par nginx (`deploy/`) |
 | Configuration sûre | Démarrage refusé si les jetons de démonstration restent actifs hors mode démo, si le SSO n'est pas en HTTPS ou si un rôle est inconnu |
 | Sauvegardes | `core/backup.py` : image cohérente, chiffrée et authentifiée (Fernet), manifeste SHA-256, chaîne d'audit recalculée, ancres hors archive, restauration dans une base vide uniquement |
 | Décisions humaines | Aucune décision d'attribution, de paiement ou de signature n'est automatisée ; une validation humaine est enregistrée sur chaque projet |

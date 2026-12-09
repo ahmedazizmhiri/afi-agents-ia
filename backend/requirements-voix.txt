@@ -1,0 +1,15 @@
+# Optionnel : voix hébergée de Dalila (AFI_VOICE_MODE=heberge).
+# À installer en plus de requirements.txt :  pip install -r requirements-voix.txt
+# Tout tourne sur le CPU du serveur de l'AFI ; aucun appel à un service externe.
+# Versions vérifiées : faster-whisper 1.2.1, ctranslate2 4.9, av 19.0, piper-tts 1.9, onnxruntime 1.32.
+#
+# Reconnaissance vocale : Whisper via CTranslate2 (MIT)
+faster-whisper>=1.1
+# Décodage des enregistrements du navigateur (WebM/Opus, Ogg, MP4, WAV). Dalila utilise
+# son propre décodeur PyAV, borné en durée pendant le décodage : celui de faster-whisper
+# n'est pas compatible avec av 19.
+av>=12
+numpy>=1.24
+# Synthèse vocale : Piper (GPL-3.0, utilisé côté serveur sans redistribution, voir
+# docs/licences-et-couts.md)
+piper-tts>=1.3

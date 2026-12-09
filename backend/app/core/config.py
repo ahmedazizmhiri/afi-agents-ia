@@ -64,6 +64,14 @@ class Settings:
     allow_insecure_http: bool  # essais locaux du SSO sans HTTPS uniquement
     session_hours: float  # durée maximale d'une session
     session_idle_minutes: float  # déconnexion après inactivité
+    # Voix de Dalila : "navigateur" (API Web Speech) | "heberge" (moteurs installés sur les serveurs de l'AFI)
+    voice_mode: str
+    stt_model: str  # dossier d'un modèle faster-whisper (vide : dictée désactivée)
+    stt_compute: str  # int8 (processeur), float16 (GPU)…
+    tts_voices: str  # « fr=/chemin/fr_FR-siwis-medium.onnx;ar=… » (vide : lecture désactivée)
+    voice_max_seconds: float
+    voice_max_bytes: int
+    voice_workers: int  # traitements vocaux simultanés ; au-delà, réponse 503 (le visiteur peut écrire)
     # Sauvegardes
     backup_dir: Path
     backup_keep: int
@@ -75,6 +83,7 @@ class Settings:
 
 
 AUTH_MODES = {"demo", "oidc"}
+VOICE_MODES = {"navigateur", "heberge"}
 
 
 def check_settings(s: Settings) -> list[str]:
@@ -94,6 +103,10 @@ def check_settings(s: Settings) -> list[str]:
         problems.append("AFI_SESSION_HOURS et AFI_SESSION_IDLE_MINUTES doivent être positifs.")
     if s.backup_keep < 1:
         problems.append("AFI_BACKUP_KEEP doit valoir au moins 1.")
+    if s.voice_mode not in VOICE_MODES:
+        problems.append(f"AFI_VOICE_MODE={s.voice_mode!r} inconnu (valeurs : navigateur, heberge).")
+    if not (1 <= s.voice_max_seconds <= 120) or s.voice_max_bytes < 10_000 or s.voice_workers < 1:
+        problems.append("Limites vocales invalides (AFI_VOICE_MAX_SECONDS 1–120, AFI_VOICE_MAX_BYTES, AFI_VOICE_WORKERS ≥ 1).")
     return problems
 
 
@@ -119,6 +132,13 @@ def get_settings() -> Settings:
         allow_insecure_http=_bool("AFI_ALLOW_INSECURE_HTTP", False),
         session_hours=float(os.environ.get("AFI_SESSION_HOURS", "8")),
         session_idle_minutes=float(os.environ.get("AFI_SESSION_IDLE_MINUTES", "30")),
+        voice_mode=os.environ.get("AFI_VOICE_MODE", "navigateur").strip().lower(),
+        stt_model=os.environ.get("AFI_STT_MODEL", "").strip(),
+        stt_compute=os.environ.get("AFI_STT_COMPUTE", "int8").strip(),
+        tts_voices=os.environ.get("AFI_TTS_VOIX", "").strip(),
+        voice_max_seconds=float(os.environ.get("AFI_VOICE_MAX_SECONDS", "30")),
+        voice_max_bytes=int(os.environ.get("AFI_VOICE_MAX_BYTES", "1500000")),
+        voice_workers=int(os.environ.get("AFI_VOICE_WORKERS", "2")),
         backup_dir=Path(os.environ.get("AFI_BACKUP_DIR", VAR_DIR / "sauvegardes")),
         backup_keep=int(os.environ.get("AFI_BACKUP_KEEP", "14")),
         backup_key=os.environ.get("AFI_BACKUP_KEY", "").strip(),

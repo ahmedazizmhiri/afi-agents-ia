@@ -24,13 +24,25 @@
    (`amr`, `acr` ou accès conditionnel). Voir [exploitation.md](exploitation.md).
 6. **Exploitation** : nom de domaine et certificat, emplacement de la copie hors site des sauvegardes,
    conservation de la clé de sauvegarde.
+7. **Voix hébergée**, si elle est retenue :
+   - choix du mode (navigateur ou serveur de l'AFI) et mémoire du serveur ;
+   - quelques enregistrements réels, recueillis avec consentement, pour évaluer la dictée en français, en
+     arabe et en dialectes ;
+   - validation de la licence de chaque voix.
 
 ## Limites actuelles
 
-- **Voix** : la dictée et la lecture utilisent l'API Web Speech du navigateur. Selon le navigateur, l'audio peut
-  être transcrit par un service en ligne de l'éditeur, et l'écran de consentement l'indique. Pour une conformité
-  stricte (aucune donnée vers l'extérieur), il faut héberger un moteur de reconnaissance vocale (par exemple
-  Whisper) et un moteur de synthèse vocale arabe sur l'infrastructure de l'AFI.
+- **Voix** : par défaut, la dictée et la lecture utilisent l'API Web Speech du navigateur. Selon le navigateur,
+  l'audio peut alors être transcrit par un service en ligne de l'éditeur, et l'écran de consentement l'indique.
+  Le mode hébergé (`AFI_VOICE_MODE=heberge`, Whisper et Piper sur le serveur de l'AFI) supprime ce transfert.
+  Il a ses propres limites :
+  - la dictée a été évaluée seulement sur des voix de synthèse, et les dialectes ne l'ont pas été ;
+  - la dictée reste approximative sur certains noms propres, et le visiteur relit le texte avant l'envoi ;
+  - la lecture en arabe utilise une voix d'arabe classique au ton de livre audio, et il n'y a pas de voix
+    dialectale ;
+  - aucune voix turque n'a de licence ouverte, et la licence de chaque voix reste à valider ;
+  - chaque worker uvicorn charge ses propres modèles, soit environ 0,9 Go de mémoire.
+  Voir [exploitation.md](exploitation.md).
 - **Dialectes à l'écrit** : algérien et libyen ont des gabarits partiels (repli sur le français ou le tunisien
   selon l'écriture). L'allemand et le turc ont des gabarits partiels, avec repli sur l'anglais.
 - **Fiches de connaissance et procédures** : rédigées en français. Une note le signale quand le visiteur écrit
@@ -55,6 +67,6 @@
 |---|---|
 | P0 | Import d'afi.sql et des fiches officielles, `AFI_DEMO_MODE=false`, validation juridique des règles |
 | P0 | Raccordement au fournisseur d'identité de l'AFI, mise en service HTTPS et des sauvegardes (voir [exploitation.md](exploitation.md)) |
-| P1 | Reconnaissance et synthèse vocales hébergées ; relecture native des dialectes ; gabarits complets dz, ly, de, tr |
+| P1 | Évaluation de la voix hébergée avec de vrais enregistrements (dialectes compris) et choix du modèle ; relecture native des dialectes ; gabarits complets dz, ly, de, tr |
 | P2 | Connecteur TUNEPS, OCR, alertes par e-mail pour les échéances des marchés |
 | P2 | Géométries des lots et des zones (polygones), filtres sur la carte |

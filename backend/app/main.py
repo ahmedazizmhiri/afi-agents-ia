@@ -17,6 +17,7 @@ from .core.auth_api import router as auth_router
 from .core.config import FRONTEND_DIR, ConfigError, check_settings, get_settings
 from .core.http_security import SecurityHeaders
 from .dalila import seed as dalila_seed
+from .dalila import voice
 from .dalila.api import carte_router, router as dalila_router
 from .marches import seed as marches_seed
 from .marches.api import router as marches_router
@@ -30,6 +31,7 @@ def bootstrap() -> None:
     with db.session() as s:
         dalila_seed.seed(s)
         marches_seed.seed(s)
+    voice.warm_up()
 
 
 @asynccontextmanager
@@ -44,6 +46,7 @@ def check_configuration() -> None:
     problems = check_settings(settings)
     if settings.auth_mode == "oidc":
         problems += oidc.check_config(settings)
+    problems += voice.check_config(settings)
     if problems:
         raise ConfigError("Configuration refusée :\n- " + "\n- ".join(problems))
 

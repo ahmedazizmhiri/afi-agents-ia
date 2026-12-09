@@ -1,7 +1,8 @@
 # Critères de recette et tests associés
 
-Pour lancer les tests : `cd backend && .venv\Scripts\python -m pytest -q`. Résultat : 154 tests, durée inférieure
-à 15 secondes, sans LLM ni réseau.
+Pour lancer les tests : `cd backend && .venv\Scripts\python -m pytest -q`. Résultat : 167 tests, durée inférieure
+à 15 secondes, sans LLM ni réseau. Le test d'aller-retour avec les vrais modèles vocaux est ignoré, sauf si
+`AFI_TEST_MODELES_VOIX` désigne le dossier produit par `python -m app.dalila.voice telecharger`.
 
 ## Dalila
 
@@ -42,6 +43,35 @@ Fichier : `test_dalila_supervision.py`.
 | Lancer les contrôles ne publie jamais rien | `test_apercu_des_controles_sans_publication` |
 | Fiche d'une source, désactivation, relecture, versions conservées, journalisation | `test_source_detail_activation_et_relecture` |
 | Statistiques par langue et par dialecte | `test_statistiques_par_langue` |
+
+## Voix hébergée de Dalila
+
+Le fichier est `test_dalila_voix.py` (13 tests). Les moteurs de dictée et de lecture y sont simulés ; le décodage
+de l'audio, lui, est réel.
+
+| Critère | Test |
+|---|---|
+| Mode navigateur par défaut : routes vocales désactivées (404) | `test_mode_navigateur_par_defaut` |
+| Configuration publiée au navigateur (mode, langues lues, durée maximale) | `test_configuration_publiee` |
+| Dictée sans conservation : aucun fichier écrit, dialecte transcrit par le modèle arabe, noms du référentiel en indices | `test_dictee_hebergee_sans_conservation` |
+| Limites : type de contenu (415), taille et durée (413), audio illisible (400), audio trop court | `test_limites_de_la_dictee` |
+| Un fichier très compressé ne peut pas dépasser la durée permise : refus pendant le décodage | `test_decodage_compresse_borne_pendant_le_decodage` |
+| Format imposé par le type déclaré (pas de détection automatique), liste de lecture jamais suivie, codecs audio courants seulement | `test_format_impose_par_le_type_declare` |
+| Silence : réponse vide immédiate, sans calcul de reconnaissance | `test_silence_sans_calcul_de_reconnaissance` |
+| Calculs simultanés bornés : « service occupé » (503), invitation à écrire | `test_service_occupe` |
+| Lecture : balises remplacées par leur libellé, mise en cache, langue sans voix signalée (404) | `test_lecture_hebergee` |
+| Texte lu borné ; éléments de liste lus comme des phrases | `test_texte_a_lire_borne` |
+| Démarrage refusé si un modèle, une voix ou un module manque | `test_configuration_verifiee_au_demarrage` |
+| CSP : audio autorisé depuis l'application et `blob:` seulement (`media-src 'self' blob:`) | `test_csp_autorise_la_lecture_audio` |
+| Aller-retour lecture → dictée avec les vrais modèles (si fournis) | `test_aller_retour_avec_les_vrais_modeles` |
+
+Le parcours a aussi été vérifié dans Chrome, avec un faux micro qui diffuse une phrase lue par Piper :
+
+- consentement propre au mode hébergé ;
+- enregistrement, transcription, puis texte placé dans la zone de saisie pour relecture ;
+- lecture de la réponse par groupes de phrases : son au bout de 0,5 s, groupes suivants préparés pendant la
+  lecture, et arrêt immédiat quand la lecture est coupée ;
+- aucune violation de CSP, aucun débordement à 390 px.
 
 ## Marchés publics
 

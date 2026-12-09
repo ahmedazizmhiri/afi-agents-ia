@@ -24,7 +24,9 @@
   sessionStorage.setItem("dalila_session", sessionId);
 
   const state = { history: [], zoneId: null, zones: new Map(), lotLayer: null, lotMarkers: new Map(), tts: false,
-                  micAllowed: localStorage.getItem("dalila_mic") === "yes", busy: false };
+                  micAllowed: false, busy: false,
+                  // Voix : "navigateur" (Web Speech) ou "heberge" (dictée et lecture sur les serveurs de l'AFI)
+                  voice: { mode: "navigateur", dictee: false, lecture: [], duree_max_s: 30 }, audio: null, speakSeq: 0 };
 
   // ---------------------------------------------------------------------------------------------------
   // Carte
@@ -206,11 +208,99 @@
 
   function speakable(text) {
     return text.replace(/\[\[(ZONE|LOT):\d+:([^\]]+)\]\]/g, "$2").replace(/\[\[(CHOIX|PDF):[^\]]*\]\]/g, "")
-               .replace(/[•ℹ️✅⛔⚠️📄]/gu, "").replace(/\s+/g, " ").trim();
+               .replace(/[•ℹ️✅⛔⚠️📄]/gu, "").replace(/[^\S\n]+/g, " ").replace(/ *\n\s*/g, "\n").trim();
+  }
+
+  function setVoiceStatus(text) {
+    const box = $("#voice-status");
+    box.textContent = text || "";
+    box.hidden = !text;
+    clearTimeout(setVoiceStatus.timer);
+    if (text) setVoiceStatus.timer = setTimeout(() => { box.hidden = true; }, 9000);
+  }
+
+  function stopSpeaking() {
+    state.speakSeq += 1;
+    if (state.audio) { state.audio.pause(); state.audio = null; }
+    if ("speechSynthesis" in window) speechSynthesis.cancel();
+  }
+
+  // Lecture par une voix installée sur le serveur de l'AFI (aucun service tiers).
+  // La réponse est lue par morceaux de quelques phrases : le premier, court, est prêt en une à deux
+  // secondes et le serveur prépare le suivant pendant la lecture (au lieu de synthétiser tout d'un bloc).
+  function speechChunks(text) {
+    // Phrases et lignes (les éléments de liste n'ont souvent pas de point final)
+    const pieces = [];
+    for (const sentence of text.match(/[^.!?؟…\n]+(?:[.!?؟…]+["»)]*)?\s*/g) || [text]) {
+      let rest = sentence;
+      while (rest.length > 280) { // très longue phrase : coupée à une virgule, sinon à un espace
+        let cut = Math.max(rest.lastIndexOf(", ", 280), rest.lastIndexOf("; ", 280), rest.lastIndexOf("، ", 280));
+        if (cut < 100) cut = rest.lastIndexOf(" ", 280);
+        if (cut <= 0) cut = 280;
+        pieces.push(rest.slice(0, cut + 1));
+        rest = rest.slice(cut + 1);
+      }
+      pieces.push(rest);
+    }
+    const chunks = [];
+    let current = "";
+    for (const piece of pieces) {
+      const limit = chunks.length ? 280 : 140;
+      if (current.trim() && (current + piece).length > limit) { chunks.push(current.trim()); current = ""; }
+      current += piece;
+    }
+    if (current.trim()) chunks.push(current.trim());
+    return chunks;
+  }
+
+  async function fetchSpeech(text, lang) {
+    const res = await fetch("/carte/voix/lecture", { method: "POST", headers: { "Content-Type": "application/json" },
+                                                     body: JSON.stringify({ texte: text, langue: lang }) });
+    if (!res.ok) throw new Error(String(res.status));
+    return URL.createObjectURL(await res.blob());
+  }
+
+  function playSpeech(url) {
+    return new Promise((resolve, reject) => {
+      const audio = new Audio(url);
+      state.audio = audio;
+      audio.addEventListener("ended", resolve, { once: true });
+      audio.addEventListener("pause", resolve, { once: true }); // arrêt par stopSpeaking()
+      audio.addEventListener("error", () => reject(new Error("audio")), { once: true });
+      audio.play().catch(reject);
+    });
+  }
+
+  async function speakHosted(text, lang) {
+    stopSpeaking();
+    const seq = state.speakSeq;
+    const key = (lang || "fr").slice(0, 2).toLowerCase();
+    if (!state.voice.lecture.includes(key)) { setVoiceStatus("Lecture vocale indisponible dans cette langue."); return; }
+    const chunks = speechChunks(text);
+    const urls = [];
+    let next = fetchSpeech(chunks[0], lang);
+    try {
+      for (let i = 0; i < chunks.length; i += 1) {
+        const url = await next;
+        urls.push(url);
+        next = i + 1 < chunks.length ? fetchSpeech(chunks[i + 1], lang) : null;
+        next?.catch(() => {}); // erreur traitée au tour suivant
+        if (seq !== state.speakSeq) break; // une réponse plus récente, ou lecture coupée
+        await playSpeech(url);
+        if (seq !== state.speakSeq) break;
+      }
+    } catch {
+      if (seq === state.speakSeq) setVoiceStatus("Lecture vocale momentanément indisponible.");
+    } finally {
+      next?.then((url) => URL.revokeObjectURL(url), () => {});
+      urls.forEach((url) => URL.revokeObjectURL(url));
+    }
   }
 
   function speak(tts) {
-    if (!state.tts || !("speechSynthesis" in window) || !tts?.text) return;
+    if (!state.tts || !tts?.text) return;
+    if (state.voice.mode === "heberge") { speakHosted(speakable(tts.text), tts.lang); return; }
+    if (!("speechSynthesis" in window)) return;
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(speakable(tts.text));
     u.lang = tts.lang || "fr-FR";
@@ -303,44 +393,131 @@
       state.tts = !state.tts;
       e.currentTarget.setAttribute("aria-pressed", String(state.tts));
       e.currentTarget.textContent = state.tts ? "🔊" : "🔈";
-      if (!state.tts && "speechSynthesis" in window) speechSynthesis.cancel();
+      if (!state.tts) stopSpeaking();
     });
     $("#privacy-link").addEventListener("click", (e) => { e.preventDefault(); $("#privacy").showModal(); });
     document.querySelectorAll("dialog [data-close]").forEach((b) =>
       b.addEventListener("click", () => b.closest("dialog").close(b.dataset.close)));
   }
 
-  // Dictée : API Web Speech du navigateur, après consentement explicite ; aucun audio n'est envoyé à l'AFI.
+  // Dictée, après consentement explicite. Deux moteurs :
+  // - navigateur : API Web Speech (l'audio peut être transcrit par l'éditeur du navigateur) ;
+  // - hébergé : enregistrement envoyé au serveur de l'AFI, transcrit en mémoire puis effacé.
+  async function loadVoice() {
+    try {
+      const res = await fetch("/carte/voix");
+      if (res.ok) state.voice = await res.json();
+    } catch { /* mode navigateur par défaut */ }
+  }
+
   function initMic() {
-    const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!Rec) return;
+    let engine = null;
+    if (state.voice.mode === "heberge") {
+      if (state.voice.dictee && navigator.mediaDevices?.getUserMedia && window.MediaRecorder) engine = hostedRecorder();
+      $("#mic-consent-browser").hidden = true;
+      $("#mic-consent-hosted").hidden = false;
+    } else {
+      const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (Rec) engine = browserRecognizer(Rec);
+    }
+    if (!engine) return;
+    // Consentement propre au mode : accepter la transcription par les serveurs de l'AFI ne vaut pas
+    // accord pour celle du navigateur (qui peut passer par un service tiers), et inversement.
+    const consentKey = `dalila_mic_${state.voice.mode}`;
+    state.micAllowed = localStorage.getItem(consentKey) === "yes";
     const btn = $("#mic");
     btn.hidden = false;
-    const LANGS = { fr: "fr-FR", en: "en-US", ar: "ar-TN", tn: "ar-TN", dz: "ar-DZ", ly: "ar-LY", de: "de-DE", tr: "tr-TR" };
-    let rec = null;
-    const start = () => {
-      rec = new Rec();
-      rec.lang = LANGS[$("#lang").value] || document.documentElement.lang || "fr-FR";
-      rec.interimResults = true;
-      rec.onresult = (e) => {
-        $("#input").value = Array.from(e.results).map((r) => r[0].transcript).join(" ").slice(0, MAX_CHARS);
-        $("#input").dispatchEvent(new Event("input"));
-      };
-      rec.onend = () => btn.classList.remove("listening");
-      rec.onerror = () => btn.classList.remove("listening");
-      btn.classList.add("listening");
-      rec.start();
-    };
     btn.addEventListener("click", () => {
-      if (btn.classList.contains("listening")) { rec?.stop(); return; }
-      if (state.micAllowed) { start(); return; }
+      if (btn.classList.contains("busy")) return;
+      if (btn.classList.contains("listening")) { engine.stop(); return; }
+      if (state.micAllowed) { engine.start(btn); return; }
       const dlg = $("#mic-consent");
       dlg.addEventListener("close", function onClose() {
         dlg.removeEventListener("close", onClose);
-        if (dlg.returnValue === "yes") { state.micAllowed = true; localStorage.setItem("dalila_mic", "yes"); start(); }
+        if (dlg.returnValue === "yes") { state.micAllowed = true; localStorage.setItem(consentKey, "yes"); engine.start(btn); }
       });
       dlg.showModal();
     });
+  }
+
+  function browserRecognizer(Rec) {
+    const LANGS = { fr: "fr-FR", en: "en-US", ar: "ar-TN", tn: "ar-TN", dz: "ar-DZ", ly: "ar-LY", de: "de-DE", tr: "tr-TR" };
+    let rec = null;
+    return {
+      start(btn) {
+        rec = new Rec();
+        rec.lang = LANGS[$("#lang").value] || document.documentElement.lang || "fr-FR";
+        rec.interimResults = true;
+        rec.onresult = (e) => {
+          $("#input").value = Array.from(e.results).map((r) => r[0].transcript).join(" ").slice(0, MAX_CHARS);
+          $("#input").dispatchEvent(new Event("input"));
+        };
+        rec.onend = () => btn.classList.remove("listening");
+        rec.onerror = () => btn.classList.remove("listening");
+        btn.classList.add("listening");
+        rec.start();
+      },
+      stop() { rec?.stop(); },
+    };
+  }
+
+  function hostedRecorder() {
+    const TYPES = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4", "audio/webm"];
+    let rec = null;
+    let timer = null;
+    return {
+      async start(btn) {
+        let stream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+        } catch {
+          setVoiceStatus("Micro inaccessible : autorisez-le dans le navigateur, ou écrivez votre question.");
+          return;
+        }
+        const mimeType = TYPES.find((t) => MediaRecorder.isTypeSupported(t));
+        rec = new MediaRecorder(stream, mimeType ? { mimeType, audioBitsPerSecond: 32000 } : undefined);
+        const chunks = [];
+        rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+        rec.onstop = () => {
+          clearTimeout(timer);
+          stream.getTracks().forEach((t) => t.stop());
+          btn.classList.remove("listening");
+          const type = (rec.mimeType || mimeType || "audio/webm").split(";")[0];
+          transcribeHosted(new Blob(chunks, { type }), btn);
+        };
+        stopSpeaking();
+        rec.start();
+        btn.classList.add("listening");
+        setVoiceStatus(`Je vous écoute… Touchez 🎤 pour terminer (${state.voice.duree_max_s} s au maximum).`);
+        timer = setTimeout(() => { if (rec.state !== "inactive") rec.stop(); }, (state.voice.duree_max_s - 0.5) * 1000);
+      },
+      stop() { if (rec && rec.state !== "inactive") rec.stop(); },
+    };
+  }
+
+  async function transcribeHosted(blob, btn) {
+    btn.classList.add("busy");
+    setVoiceStatus("Transcription en cours…");
+    const lang = $("#lang").value;
+    try {
+      const res = await fetch(`/carte/voix/dictee${lang ? `?lang=${encodeURIComponent(lang)}` : ""}`,
+                              { method: "POST", headers: { "Content-Type": blob.type || "audio/webm" }, body: blob });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setVoiceStatus(typeof data.detail === "string" ? data.detail : "Transcription impossible. Écrivez votre question.");
+        return;
+      }
+      if (!data.texte) { setVoiceStatus("Je n'ai rien entendu. Réessayez, ou écrivez votre question."); return; }
+      const input = $("#input");
+      input.value = data.texte.slice(0, MAX_CHARS);
+      input.dispatchEvent(new Event("input"));
+      input.focus();
+      setVoiceStatus("Relisez le texte, corrigez-le si besoin, puis envoyez.");
+    } catch {
+      setVoiceStatus("Service vocal injoignable. Écrivez votre question.");
+    } finally {
+      btn.classList.remove("busy");
+    }
   }
 
   // Mobile : panneau de chat
@@ -359,7 +536,7 @@
 
   initMap();
   initComposer();
-  initMic();
+  loadVoice().finally(initMic);
   loadZones().catch(() => { $("#map-fallback").hidden = false; });
   greet().catch(() => {});
 })();

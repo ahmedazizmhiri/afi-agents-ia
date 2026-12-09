@@ -70,8 +70,9 @@ cd backend
 .venv\Scripts\python -m pytest -q        # Windows (Linux : .venv/bin/python)
 ```
 
-154 tests : 55 pour Dalila, 67 pour Marchés publics et 32 pour la sécurité d'exploitation (SSO, HTTPS,
-sauvegardes). Voir [docs/recette.md](docs/recette.md), qui fait le lien
+167 tests : 55 pour Dalila, 13 pour sa voix hébergée, 67 pour Marchés publics et 32 pour la sécurité
+d'exploitation (SSO, HTTPS, sauvegardes). Le test d'aller-retour avec les vrais modèles vocaux ne s'exécute que
+si `AFI_TEST_MODELES_VOIX` désigne leur dossier. Voir [docs/recette.md](docs/recette.md), qui fait le lien
 entre chaque critère de recette du cahier de conception et le test qui le vérifie.
 
 ### Supervision de Dalila
@@ -94,7 +95,7 @@ masquer ce qui n'est pas permis.
 
 ### Mise en production
 
-[docs/exploitation.md](docs/exploitation.md) décrit les trois éléments de sécurité d'exploitation :
+[docs/exploitation.md](docs/exploitation.md) décrit les éléments d'exploitation :
 
 - **HTTPS** derrière nginx, avec les en-têtes de sécurité posés par l'application : HSTS, politique de sécurité
   du contenu (CSP) stricte, Leaflet chargé avec contrôle d'intégrité.
@@ -103,6 +104,9 @@ masquer ce qui n'est pas permis.
   jeton anti-CSRF.
 - **Sauvegardes** quotidiennes chiffrées de la base et du journal d'audit, vérifiables, restaurables dans une
   base vide, avec contrôle du journal par des ancres.
+- **Voix hébergée** de Dalila, facultative : dictée (Whisper) et lecture (Piper) sur le serveur de l'AFI, sans
+  service tiers et sans conservation de l'audio. Elle s'installe avec `requirements-voix.txt` et des modèles
+  téléchargés une fois.
 
 Les fichiers de déploiement sont dans `deploy/` : configuration nginx, service systemd et minuterie de
 sauvegarde.
@@ -129,8 +133,10 @@ sauvegarde.
 - **Langues** : détection du dialecte et de l'arabizi, et alternance de langues dans un même message. La réponse
   est donnée dans la langue et l'écriture du visiteur. L'arabe s'affiche de droite à gauche. Les noms de zones ne
   sont jamais traduits.
-- **Voix** : dictée et lecture vocale par le navigateur, après consentement. Aucun audio n'est conservé. Un
-  dialecte sans voix disponible est lu en arabe standard, et l'interface le signale.
+- **Voix** : dictée et lecture vocale, après consentement, au choix par le navigateur (par défaut) ou sur le
+  serveur de l'AFI (`AFI_VOICE_MODE=heberge`, sans service tiers). Aucun audio n'est conservé. Le texte dicté
+  est relu par l'investisseur avant l'envoi. Un dialecte sans voix disponible est lu en arabe standard, et
+  l'interface le signale.
 - **Ontologie** OWL 2 / RDF (Turtle, SPARQL 1.1 en lecture seule) en 9 familles de concepts, avec des synonymes
   étiquetés par langue (`aeb-Latn` pour le tunisien en arabizi, `arq` pour l'algérien, `ayl` pour le libyen…).
 - **Apprentissage contrôlé** : seuls des synonymes sont appris, jamais un prix, une disponibilité ou une règle.
@@ -176,6 +182,9 @@ Copier `backend/.env.example` vers `backend/.env` puis l'adapter. Le fichier `.e
 | `AFI_OIDC_*` | — | Fournisseur d'identité, correspondance des groupes et exigence de MFA ([exploitation](docs/exploitation.md)) |
 | `AFI_SESSION_HOURS` / `AFI_SESSION_IDLE_MINUTES` | `8` / `30` | Durée maximale de session et déconnexion après inactivité |
 | `AFI_BACKUP_DIR` / `AFI_BACKUP_KEEP` / `AFI_BACKUP_KEY` | `backend/var/sauvegardes` / `14` / — | Sauvegardes chiffrées |
+| `AFI_VOICE_MODE` | `navigateur` | `navigateur` (Web Speech) ou `heberge` (dictée et lecture sur le serveur de l'AFI) |
+| `AFI_STT_MODEL` / `AFI_TTS_VOIX` | — | Dossier du modèle Whisper ; voix Piper par langue (`fr=…onnx;ar=…onnx`) ([exploitation](docs/exploitation.md)) |
+| `AFI_VOICE_MAX_SECONDS` / `AFI_VOICE_MAX_BYTES` / `AFI_VOICE_WORKERS` | `30` / `1500000` / `2` | Durée et taille d'une dictée ; calculs vocaux simultanés par worker |
 
 Quand le LLM est activé, le serveur bascule automatiquement sur un modèle de secours en cas de surcharge
 (`fallbacks: "default"`). Les questions sont **anonymisées avant tout envoi**, et le contenu des sources externes
@@ -185,7 +194,8 @@ est transmis encadré comme document non fiable.
 
 - [docs/architecture.md](docs/architecture.md) — composants, flux d'une question, sécurité
 - [docs/donnees-et-import.md](docs/donnees-et-import.md) — schéma, remplacement des données de démo par afi.sql
-- [docs/exploitation.md](docs/exploitation.md) — HTTPS, SSO/MFA, sauvegarde et restauration, liste de contrôle
+- [docs/exploitation.md](docs/exploitation.md) — HTTPS, SSO/MFA, sauvegarde et restauration, voix hébergée,
+  liste de contrôle
 - [docs/recette.md](docs/recette.md) — critères de recette et tests associés
 - [docs/limites-et-backlog.md](docs/limites-et-backlog.md) — limites connues, points à valider par l'AFI, suite
 - [docs/licences-et-couts.md](docs/licences-et-couts.md) — dépendances, licences, coûts d'exploitation

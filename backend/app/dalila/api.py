@@ -2,6 +2,7 @@
 
 - `POST /carte/chatbot` : contrat du cahier de conception (entrée message/history/lang/contexte ; sortie
   message/log_id/source/action, balises [[ZONE]], [[LOT]], [[CHOIX]], [[PDF]]) ;
+- `/carte/voix` : voix hébergée (dictée et lecture sur les serveurs de l'AFI, voir `voice.py`) ;
 - `/api/dalila/...` : données de la carte, avis, rapports PDF, ontologie, supervision de l'apprentissage
   et des sources (réservées aux agents AFI).
 """
@@ -11,16 +12,18 @@ import math
 from collections import Counter
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from ..core.config import FRONTEND_DIR
+from ..core import db as core_db
+from ..core.config import FRONTEND_DIR, get_settings
 from ..core.db import get_db
 from ..core.rbac import User, require
-from . import agent, learning, ontology, sources, study, tools
+from . import agent, learning, ontology, sources, study, tools, voice
 from .models import ChatbotLog, ChatbotSource, LearningCandidate, Lot, Zone
 
 carte_router = APIRouter(tags=["Dalila — carte"])
@@ -64,6 +67,61 @@ def chatbot(body: ChatIn, db: Session = Depends(get_db)) -> dict:
     contexte = {k: v for k, v in body.contexte.items() if k in {"session_id", "zone_id", "lot_id", "page"}}
     history = [h.model_dump() for h in body.history]
     return agent.respond(db, body.message, history, body.lang, contexte)
+
+
+# ---------------------------------------------------------------------------------------------------------
+# Voix hébergée (AFI_VOICE_MODE=heberge) : aucun audio conservé
+# ---------------------------------------------------------------------------------------------------------
+@carte_router.get("/carte/voix")
+def voix_config() -> dict:
+    """Mode vocal du serveur, pour que la carte choisisse entre la voix du navigateur et la voix hébergée."""
+    return voice.status()
+
+
+@carte_router.post("/carte/voix/dictee")
+async def voix_dictee(request: Request, lang: str | None = Query(default=None, max_length=8)) -> dict:
+    """Corps : l'enregistrement brut (audio/webm, audio/ogg, audio/mp4, audio/wav…). Réponse : le texte, que le
+    visiteur relit avant d'envoyer sa question."""
+    try:
+        voice.require_hosted("dictee")
+    except voice.VoiceError as err:
+        raise HTTPException(err.status, err.message) from err
+    ctype = request.headers.get("content-type", "").split(";")[0].strip().lower()
+    if ctype not in voice.AUDIO_TYPES:
+        raise HTTPException(415, "Format audio non pris en charge.")
+    limit = get_settings().voice_max_bytes
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > limit:
+        raise HTTPException(413, "Enregistrement trop volumineux.")
+    body = bytearray()
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > limit:
+            raise HTTPException(413, "Enregistrement trop volumineux.")
+
+    def work() -> dict:
+        with core_db.session() as db:
+            return voice.transcribe(bytes(body), lang, db, ctype)
+
+    try:
+        return await run_in_threadpool(work)
+    except voice.VoiceError as err:
+        raise HTTPException(err.status, err.message) from err
+
+
+class LectureIn(BaseModel):
+    texte: str = Field(min_length=1, max_length=6000)
+    langue: str = Field(min_length=2, max_length=10)
+
+
+@carte_router.post("/carte/voix/lecture")
+def voix_lecture(body: LectureIn) -> Response:
+    """Lecture d'une réponse de Dalila par une voix installée sur le serveur (WAV)."""
+    try:
+        wav = voice.synthesize(body.texte, body.langue)
+    except voice.VoiceError as err:
+        raise HTTPException(err.status, err.message) from err
+    return Response(wav, media_type="audio/wav")
 
 
 def _page(folder: str, title: str) -> Response:

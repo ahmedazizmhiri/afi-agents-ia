@@ -20,7 +20,7 @@ CSP = "; ".join([
     "img-src 'self' data: https://tile.openstreetmap.org https://unpkg.com",
     "font-src 'self'",
     "connect-src 'self'",
-    "media-src 'self'",
+    "media-src 'self' blob:",  # lecture des réponses par la voix hébergée
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -29,7 +29,7 @@ CSP = "; ".join([
 HSTS = "max-age=31536000"
 # La documentation OpenAPI (mode démo seulement) charge ses propres scripts : pas de CSP sur ces pages.
 CSP_EXEMPT = ("/docs", "/redoc")
-NO_STORE_PREFIXES = ("/api/", "/auth/", "/carte/chatbot")
+NO_STORE_PREFIXES = ("/api/", "/auth/", "/carte/chatbot", "/carte/voix")
 
 
 class SecurityHeaders:
