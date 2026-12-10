@@ -18,7 +18,15 @@ from .lexicon import COMMODITES, COMMON_WORDS, GOUVERNORATS, INTENTS, PROXIMITE_
 
 _AR_PREFIXES = ("وبال", "فال", "بال", "وال", "لل", "ال", "و", "ب", "ف", "ل", "ك")
 _ELISION = re.compile(r"^(l|d|qu|j|s|n|m|t)'")
-_LOT_REF = re.compile(r"\b([a-z]{3}-[a-z]-l\d{2})\b", re.IGNORECASE)
+# Références de lots : démo (« SFX-A-L01 ») et référentiel AFI, code de zone + numéro (« 900001-20 », « 90001-42:2 »,
+# « 900003-A12 »)
+_LOT_REF = re.compile(r"\b([a-z]{3}-[a-z]-l\d{2}|\d{5,7}[a-z]?-[0-9a-z][0-9a-z:.\-]{0,24})", re.IGNORECASE)
+# Mots qui ne suffisent pas à désigner une zone quand on retire le nom du gouvernorat (« Kef Extension »)
+_ZONE_STOP = {"extension", "extention", "ext", "tranche", "route", "rte", "zone", "zi", "demo", "nord", "sud", "est",
+              "ouest", "centre", "el", "de", "la", "توسعة", "القسط", "الاول", "الأول", "طريق", "المنطقة", "الصناعية"}
+_ROMAIN = {"i": "1", "ii": "2", "iii": "3", "iv": "4", "v": "5"}
+# Numéro de lot dans une zone : « lot 20 », « lot n° 12 », « lot numéro 4B » (texte normalisé)
+_LOT_NUM = re.compile(r"\blots?\s+(?:n\s*|no\s+|numero\s+|num\s+)?(\d{1,4}[a-z]?)\b")
 
 
 @dataclass
@@ -62,7 +70,12 @@ class PhraseIndex:
                 out.append(head)
         return out
 
-    def find(self, text: str, fuzzy_kinds: tuple[str, ...] = ("gov", "secteur")) -> tuple[list[Match], list[str]]:
+    @staticmethod
+    def skeleton(token: str) -> str:
+        """Squelette consonantique (« salmene », « selmane » → « slmn ») : variantes de transcription des noms de lieux."""
+        return re.sub(r"[aeiouy]", "", re.sub(r"(.)\1+", r"\1", token))
+
+    def find(self, text: str, fuzzy_kinds: tuple[str, ...] = ("gov", "secteur", "zone")) -> tuple[list[Match], list[str]]:
         toks = [t for t in re.split(r"[\s,;:!?()\"«»]+", normalize(text)) if t]
         toks = [t.strip(".") for t in toks if t.strip(".")]
         matches: list[Match] = []
@@ -85,10 +98,18 @@ class PhraseIndex:
                 i += 1
         # Tolérance aux fautes de frappe sur les noms de lieux et de secteurs (mots isolés ≥ 5 lettres)
         singles = {p: v for p, v in self.entries.items() if " " not in p and any(k in fuzzy_kinds for k, _ in v)}
+        skeletons: dict[str, set[str]] = {}
+        if "zone" in fuzzy_kinds:
+            for p, v in singles.items():
+                if re.fullmatch(r"[a-z]+", p) and all(k == "zone" for k, _ in v):
+                    skeletons.setdefault(self.skeleton(p), set()).add(p)
         still: list[str] = []
         for tok in unmatched:
-            if len(tok) >= 5 and not tok.isdigit():
+            if len(tok) >= 5 and not tok.isdigit() and tok not in COMMON_WORDS:
                 close = difflib.get_close_matches(tok, singles.keys(), n=1, cutoff=0.85)
+                if not close and re.fullmatch(r"[a-z]+", tok):
+                    same = skeletons.get(self.skeleton(tok), set())
+                    close = sorted(same) if len(same) == 1 and len(self.skeleton(tok)) >= 4 else []
                 if close:
                     matches.extend(Match(k, key, close[0], fuzzy=True) for k, key in singles[close[0]] if k in fuzzy_kinds)
                     continue
@@ -96,9 +117,57 @@ class PhraseIndex:
         return matches, still
 
 
-def build_index(zones: list[tuple[int, str]] | None = None,
+def _zone_variants(name: str, gov_phrases: list[str]) -> tuple[set[str], set[str]]:
+    """Formes d'un nom de zone : (formes qualifiées « zi X », « zone industrielle de X »… ; formes nues « X »)."""
+    base = normalize(name)
+    if not base:
+        return set(), set()
+    arabe = bool(re.match(r"[\u0600-\u06ff]", base))
+    core = re.sub(r"^(zone industrielle|zi|zone|المنطقة الصناعية|منطقة)\s+(de\s+|du\s+|d')?", "", base)
+    demo = core.startswith("demo ")
+    short = core[5:] if demo else core
+    cores = {short}
+    toks = short.split()
+    if toks and toks[-1] in _ROMAIN:  # « Sousse I » ↔ « Sousse 1 »
+        cores.add(" ".join([*toks[:-1], _ROMAIN[toks[-1]]]))
+    elif toks and toks[-1] in _ROMAIN.values():
+        cores.add(" ".join([*toks[:-1], next(r for r, d in _ROMAIN.items() if d == toks[-1])]))
+    qualified = {base} if base != core else set()  # le nom lui-même n'est « qualifié » que s'il commence par ZI/zone
+    for c in cores:
+        if arabe:
+            qualified |= {f"المنطقة الصناعية {c}", f"منطقة {c}"}
+        else:
+            qualified |= {f"zi {c}", f"zone {c}", f"zone industrielle {c}", f"zone industrielle de {c}", f"zone industrielle d'{c}"}
+            if demo:
+                qualified.add(f"zone demo {c}")
+    if toks and toks[-1].isdigit() and len(toks) > 1:  # « Zitouna 2 » ↔ « zitouna2 »
+        cores.add("".join(toks[-2:]) if len(toks) == 2 else " ".join([*toks[:-2], toks[-2] + toks[-1]]))
+    if len(toks) >= 2 and toks[0] in {"el", "al"} and len(" ".join(toks[1:])) >= 4:  # « El Agba » → « Agba »
+        cores.add(" ".join(toks[1:]))
+    bare = {core} if demo else set(cores)
+    # Nom composé d'un gouvernorat : « Beja Ennakhla » → « ennakhla », « Waha Sidi Bouzid » → « waha »
+    for gp in gov_phrases:
+        if short.startswith(gp + " "):
+            rest = short[len(gp) + 1:]
+        elif short.endswith(" " + gp):
+            rest = short[:-len(gp) - 1]
+        else:
+            continue
+        if any(len(t) >= 4 and t not in _ZONE_STOP and not t.isdigit() for t in rest.split()):
+            bare.add(rest)
+        break
+    # « Sousse I » nu se confond avec l'anglais « … in Sousse I want … »
+    bare = {b for b in bare if not b.endswith(" i")}
+    return qualified, bare
+
+
+def build_index(zones: list[tuple] | None = None,
                 learned: list[tuple[str, str, str]] | None = None) -> PhraseIndex:
-    """Construit l'index à partir des lexiques, des zones de la base et des synonymes publiés (ontologie)."""
+    """Construit l'index à partir des lexiques, des zones de la base et des synonymes publiés (ontologie).
+
+    `zones` : tuples (id, nom) ou (id, nom, nom_ar). Une forme nue de nom de zone qui désigne déjà autre chose
+    (un gouvernorat, une commodité…) n'est pas indexée : « Kasserine » reste le gouvernorat, « ZI Kasserine » la zone.
+    """
     idx = PhraseIndex()
     for code, fr, ar, en, *_rest, variants in GOUVERNORATS:
         for v in (fr, ar, en, *variants):
@@ -117,12 +186,15 @@ def build_index(zones: list[tuple[int, str]] | None = None,
             idx.add(w, "service", code)
     for w in PROXIMITE_MOTS:
         idx.add(w, "prox", "near")
-    for zone_id, name in zones or []:
-        base = normalize(name)
-        idx.add(base, "zone", str(zone_id))
-        short = base.replace("zi demo ", "")
-        for v in (base.replace("zi ", "", 1), f"zone {short}", f"zi {short}", f"zone demo {short}"):
-            idx.add(v, "zone", str(zone_id))
+    gov_phrases = sorted({p for p, v in idx.entries.items() if any(k == "gov" for k, _ in v)}, key=len, reverse=True)
+    for zone_id, *names in zones or []:
+        for name in names:
+            qualified, bare = _zone_variants(name or "", gov_phrases)
+            for v in qualified:
+                idx.add(v, "zone", str(zone_id))
+            for v in bare:
+                if all(k == "zone" for k, _ in idx.entries.get(v, [])):
+                    idx.add(v, "zone", str(zone_id))
     for concept, label, _lang in learned or []:
         kind, _, key = concept.partition(":")
         if kind in {"gov", "commodite", "secteur", "intent", "service"} and key:
@@ -181,6 +253,8 @@ class Parsed:
     service: str | None = None
     statut: str | None = None
     tri: str | None = None
+    zdr: bool = False  # lot dans une zone de développement régional (« zone subventionnée »)
+    lot_numeros: list[str] = field(default_factory=list)  # « lot 20 » cité avec une zone
     demande_fiche: bool = False  # « fiche de la ZI… » : la fiche est voulue même après une recherche
     hypotheses: list[str] = field(default_factory=list)  # ex. « malyoun = 1 000 DT »
     ambiguites: list[str] = field(default_factory=list)
@@ -191,7 +265,7 @@ class Parsed:
 
     def has_search_criteria(self) -> bool:
         return bool(self.gouvernorats or self.zones or self.surface_min or self.surface_max or self.budget_max
-                    or self.prix_m2_max or self.proximites or self.secteurs or self.statut)
+                    or self.prix_m2_max or self.proximites or self.secteurs or self.statut or self.zdr)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -281,11 +355,23 @@ _QUESTION_WORDS = {normalize(w) for w in ("quel", "quelle", "quels", "quelles", 
                                           "welche", "welcher", "welches", "hangi", "hangisi")}
 
 
+def _sans_references(text: str, matches: list[Match]) -> str:
+    """Texte sans les nombres qui appartiennent à un nom : référence de lot (« 900001-20 »), zone (« Sousse 2 »),
+    numéro de lot cité avec une zone (« lot 20 de la zone X »)."""
+    norm = _LOT_REF.sub(" ", normalize(text))
+    if any(m.kind == "zone" for m in matches):
+        norm = _LOT_NUM.sub(" ", norm)
+    for m in matches:
+        if m.kind == "zone" and re.search(r"\d", m.phrase):
+            norm = re.sub(r"(?<!\w)" + re.escape(m.phrase) + r"(?!\w)", " ", norm)
+    return norm
+
+
 def parse(text: str, lang: str, index: PhraseIndex) -> Parsed:
     p = Parsed()
     matches, unmatched = index.find(text)
-    used_numbers = _extract_numbers(text, lang, p)
-    p.lots = [m.upper() for m in _LOT_REF.findall(text)]
+    used_numbers = _extract_numbers(_sans_references(text, matches), lang, p)
+    p.lots = list(dict.fromkeys(m.rstrip(".:-").upper() for m in _LOT_REF.findall(text)))
 
     intent_hits: Counter[str] = Counter()
     for m in matches:
@@ -312,6 +398,9 @@ def parse(text: str, lang: str, index: PhraseIndex) -> Parsed:
         intent_hits["incentives"] = 0
         intent_hits["help"] += 1
     p.demande_fiche = bool(intent_hits["zone_info"] and p.zones)
+    p.zdr = bool(intent_hits.pop("zdr", 0))
+    if p.zones:
+        p.lot_numeros = list(dict.fromkeys(n.upper() for n in _LOT_NUM.findall(normalize(text))))
 
     if intent_hits["cheapest"]:
         p.tri = "prix"
@@ -319,7 +408,7 @@ def parse(text: str, lang: str, index: PhraseIndex) -> Parsed:
         p.statut = "enchere"
 
     intents: list[str] = []
-    for meta in ("cancel", "status", "help", "contact"):
+    for meta in ("cancel", "status", "help", "contact", "about"):
         if intent_hits[meta]:
             intents.append(meta)
     if intent_hits["procedure"] or (p.service and p.service != "ENCH") or (p.service == "ENCH" and intent_hits["how"]):
@@ -350,6 +439,20 @@ def parse(text: str, lang: str, index: PhraseIndex) -> Parsed:
         intents.remove("help")
     if intent_hits["why"]:
         intents.append("why")
+    # « Zones disponibles ? » : la liste des zones (sans critère de lot ; avec un gouvernorat, celles du gouvernorat)
+    if intent_hits["zones_list"] and not any((p.surface_min, p.surface_max, p.budget_max, p.prix_m2_max, p.proximites,
+                                               p.statut, p.zones)):
+        intents = [i for i in intents if i not in ("search", "zone_info")] + ["zones_list"]
+    # « lot 900001-20 », « fiche du lot … » : le mot « lot » n'est pas une recherche quand une référence est citée seule
+    if (p.lots and intents == ["search"] and not p.has_search_criteria()
+            and not (intent_hits["cheapest"] or intent_hits["near"])):
+        intents.remove("search")
+    # « lot 20 kef nord » : un numéro de lot avec sa zone désigne ce lot
+    if p.lot_numeros and set(intents) <= {"search", "zone_info"} and not any(
+            (p.surface_min, p.surface_max, p.budget_max, p.prix_m2_max, p.proximites, p.statut)):
+        intents = [i for i in intents if i not in ("search", "zone_info")]
+    if not intents and p.lot_numeros:
+        intents.append("lot_info")
     if not intents and p.lots:
         intents.append("lot_info")
     if not intents and intent_hits["greeting"]:
@@ -359,7 +462,7 @@ def parse(text: str, lang: str, index: PhraseIndex) -> Parsed:
     if not intents:
         intents.append("unknown")
     # Ordonner : intentions principales d'abord, au plus deux (enchaînement de plusieurs actions)
-    order = {k: i for i, k in enumerate(("cancel", "help", "contact", "status", *PRIMARY, "why", "zone_info", "lot_info",
+    order = {k: i for i, k in enumerate(("cancel", "help", "contact", "status", "about", *PRIMARY, "zones_list", "why", "zone_info", "lot_info",
                                          "greeting", "thanks", "unknown"))}
     p.intents = sorted(dict.fromkeys(intents), key=lambda k: order.get(k, 99))
 

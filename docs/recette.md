@@ -37,6 +37,26 @@ Pour lancer les tests : `cd backend && .venv\Scripts\python -m pytest -q`. Résu
 | Étude de projet en 10 questions, rapport PDF, pas de traversée de chemin | `test_etude_de_projet_10_questions_et_pdf`, `test_etude_annulable` |
 | Accès réservés (sources, apprentissage) | `test_sources_reservees_aux_agents`, `test_apprentissage_reserve_aux_agents_afi` |
 
+### Import du référentiel AFI
+
+Sur un export fictif (`tests/data/afi_mini.sql`) qui reproduit la structure d'afi.sql
+(`tests/test_dalila_import.py`) :
+
+| Critère | Test |
+|---|---|
+| Lecture de l'export phpMyAdmin sans MariaDB (échappements, NULL, blocs multiples) | `test_sqldump_lit_valeurs_et_echappements` |
+| Statut des lots, références, noms, contours hors Tunisie écartés | `test_statut_lot` (8 cas), `test_reference_nom_et_contour` |
+| Compteurs et anomalies du rapport d'import | `test_import_compteurs_et_anomalies` |
+| Zones, lots, contours et capacités des réseaux | `test_import_zones_lots_et_reseaux` |
+| Ni acquéreurs, ni projets, ni questions des visiteurs dans la base importée | `test_import_ne_reprend_aucune_donnee_personnelle` |
+| Procédures tirées des fiches de l'AFI ; champ absent laissé vide | `test_import_procedures_connaissances_sources` |
+| Réponses sans mention de démonstration ; liste des zones ; « zone subventionnée » | `test_dalila_reponses_sans_mention_demo`, `test_dalila_zone_subventionnee` |
+| Zone homonyme d'un gouvernorat : le gouvernorat reste compris | `test_dalila_lieu_homonyme_du_gouvernorat`, `test_noms_de_zones` (12 cas) |
+| Cahier des charges absent : rien n'est présumé ; avantages par zone sans taux inventé, source TIA | `test_dalila_fiche_compatibilite_avantages` |
+| Lot vendu sans prix ; lot cité par son numéro dans la zone ; lot introuvable | `test_dalila_lots_par_reference_et_numero`, `test_references_et_numeros_de_lots` |
+| Contact et présentation de l'AFI tirés de la base de connaissances | `test_dalila_connaissances_reelles` |
+| Carte : contours, statuts, lot vendu sans prix ni fiche | `test_api_carte_contours_et_statuts`, `test_api_carte_demo_signalee` |
+
 ### Supervision de Dalila
 
 Fichier : `test_dalila_supervision.py`.

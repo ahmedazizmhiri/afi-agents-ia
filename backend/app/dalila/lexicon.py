@@ -69,7 +69,7 @@ PROXIMITE_MOTS = ["proche", "pres", "a cote", "a proximite", "proximite", "pas l
 # Secteurs d'activité : code -> (libellé fr, synonymes)
 # ---------------------------------------------------------------------------------------------------------
 SECTEURS = {
-    "agroalimentaire": ("Agroalimentaire", ["agroalimentaire", "agro alimentaire", "agro-alimentaire", "agro", "alimentaire", "food", "food processing", "agri-food", "agrifood", "conserverie", "huilerie", "huile d'olive", "biscuiterie", "laiterie", "dairy", "olive oil", "صناعات غذائية", "غذائي", "غذائية", "تعليب", "زيت زيتون", "ghidhaeya", "ghidha2i", "ghidha2iya", "makla", "lebensmittel", "nahrungsmittel", "gida", "gıda", "zeytinyagi"]),
+    "agroalimentaire": ("Agroalimentaire", ["agroalimentaire", "agro alimentaire", "agro-alimentaire", "agro", "alimentaire", "food", "food processing", "agri-food", "agrifood", "conserverie", "poisson", "poissons", "produits de la mer", "سمك", "الأسماك", "7out", "huilerie", "huile d'olive", "biscuiterie", "laiterie", "dairy", "olive oil", "صناعات غذائية", "غذائي", "غذائية", "تعليب", "زيت زيتون", "ghidhaeya", "ghidha2i", "ghidha2iya", "makla", "lebensmittel", "nahrungsmittel", "gida", "gıda", "zeytinyagi"]),
     "textile": ("Textile et habillement", ["textile", "confection", "habillement", "couture", "vetements", "clothing", "garment", "garments", "apparel", "نسيج", "ملابس", "خياطة", "khiata", "khyata", "hwayej", "textil", "bekleidung", "tekstil", "konfeksiyon", "giyim"]),
     "mecanique": ("Industries mécaniques", ["mecanique", "pieces auto", "pieces automobiles", "automobile", "automotive", "car parts", "auto parts", "mecanique generale", "ميكانيك", "قطع غيار", "pieces de rechange", "kfz", "autoteile", "maschinenbau", "otomotiv", "yedek parca", "makine"]),
     "electrique": ("Industries électriques et électroniques", ["electronique", "electrique", "cablage", "cables", "composants", "electronics", "electrical", "wiring", "الكترونيك", "كهربائية", "كوابل", "elektronik", "elektrik", "kablo"]),
@@ -103,7 +103,7 @@ INTENTS = {
                 "9aren", "a9ren", "9arenli", "chkoun a7sen", "chnowa el far9", "far9", "a7sen", "a7san", "khir",
                 "vergleich", "vergleichen", "unterschied", "besser",
                 "karsilastir", "kiyasla", "fark", "hangisi"],
-    "procedure": ["procedure", "procedures", "demarche", "demarches", "dossier", "pieces", "documents", "papiers", "formalites", "etapes",
+    "procedure": ["procedure", "procedures", "lwra9", "el wra9", "wra9", "lawra9", "الوراق", "lwra9 lazmin", "demarche", "demarches", "dossier", "pieces", "documents", "papiers", "formalites", "etapes",
                   "procedure", "steps", "documents", "paperwork", "requirements", "how to apply",
                   "اجراءات", "اجراء", "وثائق", "ملف", "خطوات", "الاوراق",
                   "ewra9", "wra9", "lwra9", "dossier", "chnowa lazem", "chnia lazem", "kifech na3mel", "kifeh na3mel", "kifach ndir", "kifash ndir", "demarche",
@@ -133,7 +133,7 @@ INTENTS = {
               "dirasa", "etude", "dirasset", "nadhem machrou3i",
               "projektstudie", "machbarkeit", "studie",
               "proje calismasi", "fizibilite", "etut"],
-    "auction": ["enchere", "encheres", "vente aux encheres", "adjudication", "auction", "auctions", "بتة", "بتات", "مزاد", "batta", "lbatta", "versteigerung", "auktion", "ihale", "acik artirma", "muzayede"],
+    "auction": ["enchere", "encheres", "enchers", "encher", "vente aux encheres", "vente aux enchers", "adjudication", "auction", "auctions", "بتة", "بتات", "مزاد", "batta", "lbatta", "versteigerung", "auktion", "ihale", "acik artirma", "muzayede"],
     "greeting": ["bonjour", "salut", "bonsoir", "hello", "hi", "hey", "good morning", "salam", "aslema", "3aslema", "asslema", "ahla", "ahlan", "marhba", "مرحبا", "السلام عليكم", "سلام", "عسلامة", "اهلا", "hallo", "guten tag", "servus", "merhaba", "selam", "wesh", "sbah el khir", "saba7 el khir"],
     "thanks": ["merci", "thanks", "thank you", "شكرا", "يعطيك الصحة", "ya3tik saha", "y3aychek", "aychek", "barak allahou fik", "sa77a", "danke", "tesekkurler", "sagol"],
     "contact": ["parler a un agent", "parler a quelqu'un", "conseiller", "humain", "telephone", "rendez-vous", "contacter l'afi", "contact",
@@ -148,6 +148,24 @@ INTENTS = {
              "chnowa tnajem ta3mel", "chnia tnajem", "3aweni", "3awenni", "3awnini", "sa3edni", "sa3dini",
              "hilfe", "was kannst du", "ne yapabilirsin", "yardim", "yardim et"],
     # Demande explicite de la fiche d'une zone nommée (sinon une zone citée seule donne aussi sa fiche)
+    # Liste des zones qui proposent des lots (bouton « Zones disponibles ? » de l'ancien assistant de l'AFI)
+    # Présentation de l'AFI (« c'est quoi l'AFI ? ») : fiche validée de la base de connaissances si elle existe
+    "about": ["c'est quoi l'afi", "cest quoi l'afi", "c'est quoi afi", "cest quoi afi", "cest qoui afi", "c koi l'afi",
+              "qu'est ce que l'afi", "qu'est-ce que l'afi", "presentation de l'afi", "presentation afi", "what is afi",
+              "what is the afi", "what does afi do", "ما هي الوكالة العقارية الصناعية", "شنوة الوكالة العقارية الصناعية",
+              "chnowa l'afi", "chnia l'afi", "was ist die afi", "was ist afi", "afi nedir"],
+    # Lot dans une zone de développement régional (« zone subventionnée ») : critère de recherche, pas une intention
+    "zdr": ["zone subventionnee", "zones subventionnees", "zone subventionne", "zone subventionner", "zones subventions",
+            "zone subvention", "lot subventionne", "lot subventionner", "lots subventionnes", "terrain subventionne",
+            "terrain subvention", "terain subvention", "zone de developpement regional", "zones de developpement regional",
+            "regional development zone", "regional development area", "منطقة تنمية جهوية", "مناطق التنمية الجهوية",
+            "منطقة مدعمة", "zone mda3ma", "regionalfordergebiet", "bolgesel kalkinma bolgesi"],
+    "zones_list": ["zones disponibles", "prix des lots", "prix lots", "les prix des lots", "prix des terrains",
+                   "اسعار المقاسم", "اسعار المقسم", "lot prices", "plot prices", "zone disponible", "zones dispo", "les zones disponibles", "liste des zones",
+                   "liste zones", "zones industrielles disponibles", "available zones", "available industrial zones",
+                   "list of zones", "zones list", "المناطق المتاحة", "المناطق المتوفرة", "المناطق الصناعية المتاحة",
+                   "قائمة المناطق", "zones mawjoudin", "les zones mawjoudin", "verfugbare zonen", "liste der zonen",
+                   "mevcut bolgeler", "bolge listesi"],
     "zone_info": ["fiche", "fiche de la zone", "fiche zone", "infos", "informations", "informations sur", "renseignements",
                   "presentation", "details", "parle-moi de", "parle moi de",
                   "tell me about", "information about", "details about", "overview",
@@ -164,8 +182,8 @@ INTENTS = {
 # Services AFI (8 procédures obligatoires) : code -> synonymes
 # ---------------------------------------------------------------------------------------------------------
 SERVICES = {
-    "ACQ": ["acquisition", "acquerir", "achat d'un lot", "acheter un lot", "buy a plot", "acquire", "acquisition of a plot", "اقتناء", "شراء مقسم", "chra", "nchri lot", "erwerb", "grundstuckserwerb", "satin alma", "edinim"],
-    "ENCH": ["vente aux encheres", "enchere", "encheres", "adjudication", "auction", "بتة", "مزاد", "batta", "versteigerung", "ihale", "acik artirma"],
+    "ACQ": ["acquisition", "acquerir", "achat d'un lot", "acheter un lot", "buy a plot", "acquire", "acquisition of a plot", "اقتناء", "شراء مقسم", "chra", "nchri lot", "na5ou ma9sem", "nechri ma9sem", "nchri ma9sem", "chri ma9sem", "na5ou lot", "erwerb", "grundstuckserwerb", "satin alma", "edinim"],
+    "ENCH": ["vente aux encheres", "vente aux enchers", "enchere", "encheres", "adjudication", "auction", "بتة", "مزاد", "batta", "versteigerung", "ihale", "acik artirma"],
     "ATT_FONC": ["attestation de situation fonciere", "situation fonciere", "land status certificate", "شهادة في الوضعية العقارية", "الوضعية العقارية", "chhada 3a9aria", "grundbuchauszug", "tapu durum belgesi"],
     "ATT_HYPO": ["attestation d'insertion d'hypotheque", "insertion d'hypotheque", "hypotheque", "mortgage registration", "mortgage", "رهن", "ترسيم رهن", "rahn", "hypothek", "ipotek"],
     "ATT_MAIN": ["mainlevee", "attestation de mainlevee", "levee d'hypotheque", "mortgage release", "release of mortgage", "رفع الرهن", "رفع اليد", "raf3 rahn", "loschung", "ipotek kaldirma", "fek"],

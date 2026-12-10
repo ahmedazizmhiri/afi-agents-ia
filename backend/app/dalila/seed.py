@@ -2,7 +2,7 @@
 
 ⚠ Les zones « ZI Démo … », leurs lots, prix, distances, groupes de développement régional et taux d'aide sont
 FICTIFS. Ils servent uniquement à démontrer le fonctionnement en l'absence de la base afi.sql dans ce dépôt
-public. En production, le référentiel terrain est alimenté par la base AFI (voir docs/donnees.md).
+public. Le référentiel réel est chargé depuis afi.sql par `python -m app.dalila.import_afi` (docs/donnees-et-import.md).
 Les gouvernorats (noms, coordonnées approximatives des chefs-lieux) et les organismes sont des données publiques.
 """
 from __future__ import annotations
@@ -135,28 +135,38 @@ def _demo_source(db: Session) -> ChatbotSource:
 
 
 def seed(db: Session) -> None:
+    """Base vide : données publiques (gouvernorats, commodités, organismes) puis référentiel de démonstration."""
     if db.execute(select(func.count()).select_from(Gouvernorat)).scalar_one() > 0:
         return
-    rng = random.Random(2026)
+    seed_base(db, groupes_zdr=GROUPES_ZDR_DEMO)
+    seed_demo(db)
+    db.commit()
 
-    govs: dict[str, Gouvernorat] = {}
+
+def seed_base(db: Session, groupes_zdr: dict[str, int] | None = None) -> None:
+    """Données publiques communes à la démonstration et au référentiel réel (sans zones ni lots)."""
+    groupes_zdr = groupes_zdr or {}
     for i, (code, fr, ar, en, lat, lon, _variants) in enumerate(GOUVERNORATS, start=1):
-        g = Gouvernorat(id=i, code=code, nom_fr=fr, nom_ar=ar, nom_en=en, lat=lat, lon=lon, groupe_zdr=GROUPES_ZDR_DEMO.get(code))
-        db.add(g)
-        govs[code] = g
-
-    commodites: dict[str, Commodite] = {}
+        db.add(Gouvernorat(id=i, code=code, nom_fr=fr, nom_ar=ar, nom_en=en, lat=lat, lon=lon,
+                           groupe_zdr=groupes_zdr.get(code)))
     for i, (code, (label, _syns)) in enumerate(COMMODITES.items(), start=1):
-        c = Commodite(id=i, code=code, libelle_fr=label)
-        db.add(c)
-        commodites[code] = c
-
-    activites: dict[str, Activite] = {}
+        db.add(Commodite(id=i, code=code, libelle_fr=label))
     for i, (code, label, secteur, nuisance, sensible) in enumerate(ACTIVITES, start=1):
-        a = Activite(id=i, code=code, libelle_fr=label, secteur=secteur, nuisance=nuisance, sensible=sensible)
-        db.add(a)
-        activites[code] = a
+        db.add(Activite(id=i, code=code, libelle_fr=label, secteur=secteur, nuisance=nuisance, sensible=sensible))
+    for code, nom, mission, secteurs, themes, url in ORGANISMES:
+        db.add(Organisme(code=code, nom=nom, mission_fr=mission, secteurs_json=json.dumps(secteurs),
+                         themes_json=json.dumps(themes, ensure_ascii=False), url=url))
+    for url, titre, active in SOURCES:
+        db.add(ChatbotSource(url=url, titre=titre, type="url", active=active))
     db.flush()
+
+
+def seed_demo(db: Session) -> None:
+    """Référentiel FICTIF : zones « ZI Démo … », lots, procédures et fiches de connaissance de démonstration."""
+    rng = random.Random(2026)
+    govs = {g.code: g for g in db.execute(select(Gouvernorat)).scalars()}
+    commodites = {c.code: c for c in db.execute(select(Commodite)).scalars()}
+    activites = {a.code: a for a in db.execute(select(Activite)).scalars()}
 
     lot_id = 1
     for zid, (zcode, name, gov, (dlat, dlon), ha, base_price, secteurs, interdites, dist) in enumerate(ZONES, start=1):
@@ -200,12 +210,6 @@ def seed(db: Session) -> None:
                          frais=frais, lieu_depot=lieu, source="Données de démonstration — à remplacer par la fiche officielle AFI",
                          lien=None, maj=DEMO_MAJ, demo=demo))
 
-    for code, nom, mission, secteurs, themes, url in ORGANISMES:
-        db.add(Organisme(code=code, nom=nom, mission_fr=mission, secteurs_json=json.dumps(secteurs),
-                         themes_json=json.dumps(themes, ensure_ascii=False), url=url))
-
-    for url, titre, active in SOURCES:
-        db.add(ChatbotSource(url=url, titre=titre, type="url", active=active))
     demo_src = _demo_source(db)
 
     connaissances = [
@@ -218,4 +222,4 @@ def seed(db: Session) -> None:
     ]
     for theme, mots, reponse in connaissances:
         db.add(ChatbotConnaissance(theme=theme, mots_cles=mots, langue="fr", reponse=reponse, source_id=demo_src.id, valide=True))
-    db.commit()
+    db.flush()

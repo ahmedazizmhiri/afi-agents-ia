@@ -188,7 +188,8 @@ def build_graph(db: Session) -> Graph:
         g.add((u, RDF.type, AFI.Activite))
         g.add((u, SKOS.prefLabel, Literal(act.libelle_fr, lang="fr")))
         g.add((u, AFI.releveDuSecteur, AFI[f"secteur_{act.secteur}"]))
-    zones = db.execute(select(Zone).options(selectinload(Zone.gouvernorat),
+    # Zones publiées seulement (l'export Turtle est public ; une zone non publiée reste interne à l'AFI)
+    zones = db.execute(select(Zone).where(Zone.visible.is_(True)).options(selectinload(Zone.gouvernorat),
                                             selectinload(Zone.commodites).selectinload(ZoneCommodite.commodite),
                                             selectinload(Zone.activites).selectinload(ZoneActivite.activite))).scalars()
     for z in zones:
@@ -207,7 +208,7 @@ def build_graph(db: Session) -> Graph:
                 secteurs.add(za.activite.secteur)
         for s in secteurs:
             g.add((u, AFI.autoriseSecteur, AFI[f"secteur_{s}"]))
-    for lot in db.execute(select(Lot)).scalars():
+    for lot in db.execute(select(Lot).join(Zone).where(Zone.visible.is_(True))).scalars():
         u = AFI[f"lot_{lot.id}"]
         g.add((u, RDF.type, AFI.Lot))
         g.add((u, SKOS.prefLabel, Literal(lot.reference)))

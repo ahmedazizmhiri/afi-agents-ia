@@ -28,21 +28,114 @@ Marchés publics : `marches`, `marches_evenements`, `marches_projets`, `marches_
 
 Transverse : `audit_journal`.
 
-## Remplacer la démo par les données réelles
+## Importer le référentiel réel (afi.sql)
 
-Le fichier **afi.sql**, les fichiers Excel de suivi et les cahiers des charges **ne doivent jamais être versionnés**.
-Le `.gitignore` exclut `*.sql`, `*.xlsx` et `data/private/`. Les placer dans `backend/data/private/`.
+Le fichier **afi.sql**, les fichiers Excel de suivi, les cahiers des charges et le plan prévisionnel **ne doivent
+jamais être versionnés**. Le `.gitignore` exclut `*.sql`, `*.xlsx` et tout dossier `data/private/`. Les placer dans
+`backend/data/private/`.
 
-1. Restaurer afi.sql dans MariaDB et renseigner `AFI_DATABASE_URL=mysql+pymysql://…`.
-2. Écrire les vues ou le script de correspondance entre les tables d'afi.sql et les tables ci-dessus. Le plus
-   important : `zones` (nom officiel, coordonnées, gouvernorat), `lots` (référence, superficie, prix au m²,
-   statut), `zone_activites` (cahier des charges) et `procedures_afi` (fiches officielles, avec source et lien).
-3. Passer `AFI_DEMO_MODE=false`. Les mentions de démonstration disparaissent, et la source citée devient
-   « Référentiel AFI ».
-4. Enregistrer les sources officielles (pages et PDF de l'AFI, de l'APII, de la FIPA) avec
-   `POST /api/dalila/sources`, puis planifier `python -m app.dalila.sources` chaque semaine (cron ou tâche
-   Windows).
-5. Lancer `pytest` : les tests d'exactitude comparent chaque chiffre affiché à la base, quelle qu'elle soit.
+L'import lit directement l'export phpMyAdmin, sans serveur MariaDB (`app/core/sqldump.py` lit les instructions
+`CREATE TABLE` et `INSERT` ; rien n'est exécuté) :
 
-Les coordonnées des lots ne figurent pas dans la démo : la carte les place de façon **indicative** autour du
-centre de la zone et le dit. Si afi.sql contient des géométries de lots, les exposer dans `GET /api/dalila/zones/{id}/lots`.
+```bash
+cd backend
+python -m app.dalila.import_afi data/private/afi.sql                       # base définie par AFI_DATABASE_URL
+python -m app.dalila.import_afi data/private/afi.sql --base sqlite:///var/afi_reel.db   # base d'essai
+```
+
+L'import remplace le référentiel de Dalila (zones, lots, commodités, procédures, fiches de connaissance, sources) et
+garde le reste (journaux, apprentissage, marchés). Il écrit un rapport dans `var/import_afi_rapport.json` :
+compteurs, anomalies à vérifier et hypothèses de correspondance. Redémarrer ensuite le serveur.
+
+Il n'est plus nécessaire de passer `AFI_DEMO_MODE=false` pour retirer les mentions de démonstration : elles
+dépendent de la provenance des données (`zones.demo`). `AFI_DEMO_MODE` ne règle plus que l'authentification de
+démonstration et la documentation interactive de l'API.
+
+### Ce qui est repris
+
+| Table d'afi.sql | Devient | Règle |
+|---|---|---|
+| `zones` | `zones` | Nom (casse homogène), nom arabe, gouvernorat (`gouv_id`), coordonnées, superficie, prix unitaire, appartenance au développement régional (`zone_devReg`). Publiée si `zone_show = 1` et coordonnées en Tunisie |
+| `lots` | `lots` | Référence `code_zone-numéro`, numéro, superficie, prix au m² de la zone, statut (voir plus bas) |
+| `lots_kml` | `zones.geometrie`, `lots.geometrie` | Contours GeoJSON ; un numéro de lot vide désigne le contour de la zone |
+| `zone_commodites` | `zone_commodites` | Distances (aéroport, port, gare, autoroute) et capacités des réseaux (électricité, eau, gaz, téléphone) |
+| `chatbot_connaissances` | `chatbot_connaissances`, `procedures_afi` | Fiches actives ; les fiches de procédure alimentent les 8 procédures (conditions, pièces, frais, lieu de dépôt, source et lien) |
+| `chatbot_sources` | `chatbot_sources` | Pages web publiques (une par URL), avec leur contenu pour les extraits cités |
+
+### Ce qui n'est pas repris
+
+- **Acquéreurs et projets** (`LOT_PROMOTEUR`, `LOT_PROJET`, références de contrat) : ils servent seulement à
+  savoir qu'un lot est vendu.
+- **Questions des visiteurs** (`chatbot_logs`) et besoins exprimés (`chatbot_besoins`) : données personnelles.
+- Groupements de maintenance (GMG), statut foncier (OTC) et services de proximité (`zone_services`) : non
+  utilisés par Dalila pour l'instant.
+
+### Correspondances à confirmer par l'AFI
+
+Ces codes ne sont pas documentés dans l'export. Ils ont été déduits des données. Le décompte des lots disponibles
+qui en résulte est identique à celui de l'ancien assistant de l'AFI.
+
+| Champ | Lecture retenue |
+|---|---|
+| `zones.gouv_id` | 1 Tunis, 2 Ariana, 3 Ben Arous, 4 Manouba, puis l'ordre alphabétique (5 Béja … 24 Zaghouan) |
+| `LOT_ETAPE`, `LOT_NATURE` | Étape 1 et nature 1 (lot industriel) : « disponible » ; étape 2 : « réservé » (attribué sans contrat) ; étapes 3-4, acquéreur ou contrat : « vendu » ; le reste : « indisponible » |
+| Étape 1 avec acquéreur inscrit | 140 lots proposés à la vente portent un nom d'acquéreur : ils restent « disponibles » (lots repris et remis en vente ?) |
+| `zones.prixunitaire` | Prix au m² de tous les lots de la zone ; 0 = non communiqué ; une valeur de 1 000 DT/m² ou plus est écartée et signalée |
+| `zone_commodites.com_id` | 1 aéroport, 2 port, 3 gare, 4 autoroute, 6 électricité (kVA/ha), 7 eau (m³/j/ha), 8 gaz (bar), 11 téléphone (paires) |
+| `zone_devReg` | 1 = zone de développement régional |
+
+### Avantages à l'investissement
+
+Le référentiel indique, pour chaque zone, si elle relève du développement régional. Dalila le dit, zone par zone,
+avec la source publique de TIA (« Zones industrielles et parcs technologiques »). **Elle ne calcule plus d'aide
+chiffrée** sur les données réelles : l'ancien assistant appliquait une aide de 85 % plafonnée à 1 000 000 DT et
+des frais de piquetage, mais aucune source de ces chiffres n'a été trouvée dans l'export. Le taux et le plafond
+officiels, avec leur texte de référence, restent à fournir par l'AFI ou l'APII.
+
+### Résultat sur l'export reçu (décembre 2026)
+
+| Élément | Nombre |
+|---|---|
+| Zones | 185, dont 50 publiées |
+| Lots | 6 443 : 894 disponibles, 280 réservés, 4 792 vendus, 477 indisponibles |
+| Lots avec contour | 4 199 ; seules 3 des 50 zones publiées ont un contour de zone |
+| Procédures renseignées par les fiches de l'AFI | 8 |
+| Fiches de connaissance, sources | 85, 150 |
+| Anomalies signalées | 5 : un prix unitaire invraisemblable, 21 lots rattachés à 4 zones absentes de la table `zones` |
+
+Les cahiers des charges (activités autorisées par zone) ne sont pas dans l'export. Dalila répond donc que les
+activités autorisées sont « à confirmer auprès de l'AFI », au lieu de supposer qu'une activité est permise ou
+interdite.
+
+### Rejeu des questions réelles
+
+Les 214 questions de `chatbot_logs` ont été rejouées **en local** sur le référentiel importé (les questions
+elles-mêmes ne quittent pas le poste et ne sont pas dans le dépôt). Résultat :
+
+| | Questions | Comprises |
+|---|---|---|
+| Français | 187 | 156 |
+| Arabe | 24 | 24 |
+| Tunisien | 3 | 3 |
+| **Total** | **214** | **183 (85,5 %)** |
+
+Les questions restantes sont surtout hors sujet ou des réponses isolées à l'ancien formulaire (tranche d'emplois,
+« peu importe »). Ce rejeu a conduit à ajouter : la liste des zones (boutons « Zones disponibles ? » et « Prix des
+lots ? » de l'ancien assistant), la recherche en « zone subventionnée », la présentation de l'AFI, le numéro de lot
+cité avec le nom de sa zone et la tolérance aux transcriptions approximatives des noms de zones.
+
+### Tests
+
+`tests/data/afi_mini.sql` est un export **fictif** (codes de zone 9000xx, noms et acquéreurs inventés) qui
+reproduit la structure de la base de l'AFI. `tests/test_dalila_import.py` vérifie la lecture de l'export, les
+correspondances, l'absence de données personnelles après import, les réponses de Dalila et l'API de la carte sur
+ces données.
+
+### Après l'import
+
+1. Faire confirmer par l'AFI les correspondances ci-dessus et traiter les anomalies du rapport.
+2. Ajouter les cahiers des charges des zones (table `zone_activites`) pour que Dalila puisse dire si une activité
+   est autorisée.
+3. Enregistrer d'autres sources officielles (AFI, APII, FIPA) avec `POST /api/dalila/sources`, puis planifier
+   `python -m app.dalila.sources` chaque semaine (cron ou tâche Windows).
+4. Lancer `pytest` : les tests d'exactitude comparent chaque chiffre affiché à la base.

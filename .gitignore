@@ -6,9 +6,11 @@
 *.key
 
 # Real AFI data stays local (afi.sql, Excel de suivi, cahiers des charges, contrats)
-data/private/
+**/data/private/
 *.sql
 !backend/app/**/schema*.sql
+# Export FICTIF des tests (structure d'afi.sql, aucune donnée réelle)
+!backend/tests/data/*.sql
 *.xlsx
 *.xls
 *.doc

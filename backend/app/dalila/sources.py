@@ -200,38 +200,79 @@ def status(db: Session) -> list[dict]:
 # ---------------------------------------------------------------------------------------------------------
 # Recherche dans les connaissances validées et les extraits de sources
 # ---------------------------------------------------------------------------------------------------------
+# Mots trop généraux pour désigner une fiche ou une source à eux seuls
+_VIDES = {"plus", "moins", "tres", "bien", "faire", "veux", "voudrais", "avoir", "peux", "pouvez", "est-ce", "quoi"}
+
+
 def _keywords(text: str) -> set[str]:
-    return {w for w in re.findall(r"[\w']+", normalize(text)) if len(w) >= 4 and w not in COMMON_WORDS}
+    return {w for w in re.findall(r"[\w']+", normalize(text)) if len(w) >= 4 and w not in COMMON_WORDS and w not in _VIDES}
 
 
-def find_knowledge(db: Session, text: str) -> dict | None:
-    """Réponse validée (fiche de connaissance) la plus pertinente, ou None."""
+def find_knowledge(db: Session, text: str, theme_contient: str | None = None) -> dict | None:
+    """Réponse validée (fiche de connaissance) la plus pertinente, ou None.
+
+    Score : mots significatifs communs entre la question et les mots-clés de la fiche, pondérés par leur rareté
+    dans la base (un mot présent dans toutes les fiches, comme « zone », ne suffit pas). Il faut au moins deux mots
+    communs couvrant un tiers de la question, ou un mot propre à une seule fiche couvrant la moitié de la question
+    (« fonds propres » oui ; « nombre » seul dans une longue question sur autre chose, non).
+    """
     words = _keywords(text)
     if not words:
         return None
-    best, best_score = None, 0
+    fiches = []
     for k in db.execute(select(ChatbotConnaissance).where(ChatbotConnaissance.valide.is_(True))).scalars():
-        keys = {normalize(x.strip()) for x in k.mots_cles.split(",") if x.strip()}
-        score = len(words & keys)
+        if theme_contient and theme_contient not in normalize(k.theme + " " + k.mots_cles):
+            continue
+        keys: set[str] = set()
+        for phrase in k.mots_cles.split(","):
+            keys |= _keywords(phrase)
+        fiches.append((k, keys))
+    df: dict[str, int] = {}
+    for _k, keys in fiches:
+        for w in keys:
+            df[w] = df.get(w, 0) + 1
+    best, best_score = None, 0.0
+    for k, keys in fiches:
+        common = words & keys
+        coverage = len(common) / len(words)
+        if not common or (len(common) < 2 and (df[next(iter(common))] > 1 or coverage < 0.5)) or coverage < 0.3:
+            continue
+        score = sum(1 / df[w] for w in common) + len(common)
         if score > best_score:
             best, best_score = k, score
     if best is None:
         return None
     src = best.source
-    return {"theme": best.theme, "reponse": best.reponse, "langue": best.langue,
-            "source_titre": src.titre if src else "AFI", "source_url": None if not src or src.url.startswith("demo://") else src.url}
+    demo = bool(src and src.url.startswith("demo://"))
+    url = None if not src or demo or not src.url.startswith("http") else src.url
+    return {"theme": best.theme, "reponse": best.reponse, "langue": best.langue, "demo": demo,
+            "source_titre": src.titre if src else "AFI", "source_url": url}
 
 
 def find_excerpt(db: Session, text: str, min_hits: int = 2) -> dict | None:
-    """Extrait (citation courte) d'une source configurée contenant les mots de la question."""
+    """Extrait (citation courte) d'une source configurée contenant les mots de la question.
+
+    Seuls comptent les mots spécifiques : un mot présent dans plus d'un dixième des sources (« projet »,
+    « Tunisie »…) ne désigne aucune d'elles. Il faut au moins `min_hits` mots spécifiques dans la même phrase.
+    """
     words = _keywords(text)
     if len(words) < min_hits:
         return None
+    sources = [(src, normalize(src.contenu or "")) for src in db.execute(
+        select(ChatbotSource).where(ChatbotSource.contenu.is_not(None), ChatbotSource.active.is_(True))).scalars()]
+    if not sources:
+        return None
+    tokens = [set(re.findall(r"[\w']+", norm)) for _src, norm in sources]
+    generic = {w for w in words if sum(w in t for t in tokens) > max(3, len(sources) // 10)}
+    specific = words - generic
+    if len(specific) < min_hits:
+        return None
     best, best_score = None, 0
-    for src in db.execute(select(ChatbotSource).where(ChatbotSource.contenu.is_not(None),
-                                                      ChatbotSource.active.is_(True))).scalars():
+    for (src, _norm), toks in zip(sources, tokens):
+        if len(specific & toks) < min_hits:
+            continue
         for sentence in re.split(r"(?<=[.!?؟])\s+", src.contenu or ""):
-            score = len(words & set(re.findall(r"[\w']+", normalize(sentence))))
+            score = len(specific & set(re.findall(r"[\w']+", normalize(sentence))))
             if score >= min_hits and score > best_score and 30 <= len(sentence) <= 600:
                 best, best_score = (src, sentence.strip()), score
     if best is None:

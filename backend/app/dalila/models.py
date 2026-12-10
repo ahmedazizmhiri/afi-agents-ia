@@ -1,7 +1,7 @@
 """Modèle de données Dalila — compatible avec la structure décrite dans le cadrage (chatbot_*, référentiel terrain).
 
 Les tables `chatbot_*` reprennent les noms de la base AFI ; le référentiel terrain est volontairement simple et
-peut être alimenté depuis afi.sql (voir scripts/import_afi_sql.md).
+est alimenté depuis afi.sql par `python -m app.dalila.import_afi` (voir docs/donnees-et-import.md).
 """
 from __future__ import annotations
 
@@ -43,6 +43,11 @@ class Zone(Base):
     cahier_charges_url: Mapped[str | None] = mapped_column(String(300), nullable=True)
     visible: Mapped[bool] = mapped_column(Boolean, default=True)
     demo: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Données du référentiel AFI (afi.sql) ; vides pour les zones de démonstration
+    code_afi: Mapped[str | None] = mapped_column(String(20), nullable=True, index=True)
+    nom_ar: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    dev_regional: Mapped[bool | None] = mapped_column(Boolean, nullable=True)  # zone de développement régional
+    geometrie: Mapped[str | None] = mapped_column(Text, nullable=True)  # GeoJSON (Polygon/MultiPolygon), contour
 
     gouvernorat: Mapped[Gouvernorat] = relationship()
     lots: Mapped[list["Lot"]] = relationship(back_populates="zone")
@@ -63,6 +68,7 @@ class ZoneCommodite(Base):
     commodite_id: Mapped[int] = mapped_column(ForeignKey("commodites.id"), primary_key=True)
     distance_km: Mapped[float | None] = mapped_column(Float, nullable=True)
     disponible: Mapped[bool] = mapped_column(Boolean, default=True)
+    detail: Mapped[str | None] = mapped_column(String(80), nullable=True)  # « 100 kVA/ha », « aéroport Tunis-Carthage »
 
     zone: Mapped[Zone] = relationship(back_populates="commodites")
     commodite: Mapped[Commodite] = relationship()
@@ -95,11 +101,13 @@ class Lot(Base):
     reference: Mapped[str] = mapped_column(String(40), unique=True)
     superficie_m2: Mapped[float] = mapped_column(Float)
     prix_m2: Mapped[float | None] = mapped_column(Float, nullable=True)
-    statut: Mapped[str] = mapped_column(String(20))  # disponible | reserve | enchere | vendu
+    statut: Mapped[str] = mapped_column(String(20))  # disponible | reserve | enchere | vendu | indisponible
     activite_id: Mapped[int | None] = mapped_column(ForeignKey("activites.id"), nullable=True)  # occupant
     mise_a_prix: Mapped[float | None] = mapped_column(Float, nullable=True)
     date_limite_depot: Mapped[date | None] = mapped_column(Date, nullable=True)
     maj: Mapped[date | None] = mapped_column(Date, nullable=True)
+    numero: Mapped[str | None] = mapped_column(String(60), nullable=True)  # numéro du lot dans la zone (AFI)
+    geometrie: Mapped[str | None] = mapped_column(Text, nullable=True)  # GeoJSON Polygon du lot (lots_kml)
 
     zone: Mapped[Zone] = relationship(back_populates="lots")
     activite: Mapped[Activite | None] = relationship()

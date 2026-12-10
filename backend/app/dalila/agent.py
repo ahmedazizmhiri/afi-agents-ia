@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..core import pii
@@ -34,9 +34,11 @@ _index_cache: dict[str, Any] = {"version": None, "index": None}
 
 
 def get_index(db: Session) -> PhraseIndex:
-    version = ontology.current_version(db)
+    # Clé : version des libellés publiés + état des zones publiées (un import du référentiel change l'index)
+    zones_sig = db.execute(select(func.count(Zone.id), func.max(Zone.id)).where(Zone.visible.is_(True))).one()
+    version = (ontology.current_version(db), tuple(zones_sig))
     if _index_cache["index"] is None or _index_cache["version"] != version:
-        zones = [(z.id, z.nom) for z in db.execute(select(Zone).where(Zone.visible.is_(True))).scalars()]
+        zones = [(z.id, z.nom, z.nom_ar) for z in db.execute(select(Zone).where(Zone.visible.is_(True))).scalars()]
         _index_cache["index"] = build_index(zones, ontology.learned_labels(db))
         _index_cache["version"] = version
     return _index_cache["index"]
@@ -103,6 +105,8 @@ def _criteria_text(v: str, c: dict) -> str:
         parts.append(t(v, "crit_secteur", v=i18n.secteur(v, s)))
     if c.get("statut") == "enchere":
         parts.append(t(v, "crit_enchere"))
+    if c.get("zdr"):
+        parts.append(t(v, "crit_zdr"))
     return f" ({i18n.sep(v).join(parts)})" if parts else ""
 
 
@@ -123,7 +127,7 @@ def _reason(v: str, code: str, p: dict) -> str:
         params = {"prix": fmt_num(p["prix"], v, 1), "max": fmt_num(p["max"], v, 1)}
     elif code == "proximite":
         params = {"commodite": _com(v, p["commodite"]), "km": fmt_num(p["km"], v, 1)}
-    elif code == "autorise":
+    elif code in ("autorise", "autorise_inconnu"):
         params = {"secteur": i18n.secteur(v, p["secteur"])}
     elif code == "enchere":
         params = {"mise_a_prix": fmt_num(p["mise_a_prix"]), "date": _date(p["date"])}
@@ -179,9 +183,36 @@ def render_block(v: str, b: Block) -> list[str]:
         return lines
     if b.kind == "zone_sheet":
         z: tools.ZoneFact = d
-        return [t(v, "zone_sheet", zone=f"[[ZONE:{z.id}:{z.nom}]]", gov=_zone_gov(v, z), dispo=z.lots_disponibles,
-                  ench=z.lots_enchere, pmin=fmt_num(z.prix_m2_min, v, 1), pmoy=fmt_num(z.prix_m2_moyen, v, 1),
-                  dist=_dist_text(v, z.distances))]
+        lines = [t(v, "zone_sheet", zone=f"[[ZONE:{z.id}:{z.nom}]]", gov=_zone_gov(v, z), dispo=z.lots_disponibles,
+                   ench=z.lots_enchere, pmin=fmt_num(z.prix_m2_min, v, 1), pmoy=fmt_num(z.prix_m2_moyen, v, 1),
+                   dist=_dist_text(v, z.distances))]
+        if z.dev_regional is not None:
+            lines.append(t(v, "zone_zdr_yes" if z.dev_regional else "zone_zdr_no"))
+        if z.capacites:
+            items = i18n.comma(v).join(f"{_com(v, code)} {cap}" for code, cap in z.capacites.items())
+            lines.append(t(v, "zone_reseaux", liste=items))
+        return lines
+    if b.kind == "zones_list":
+        zones: list[tools.ZoneFact] = d["zones"]
+        if not zones:
+            return [t(v, "zones_list_none")]
+        if d["gouvernorats"]:
+            govs = i18n.comma(v).join(i18n.gouvernorat(v, g) for g in d["gouvernorats"])
+            lines = [t(v, "zones_list_intro_gov", gov=govs, n=len(zones))]
+            for z in zones:
+                lines.append(t(v, "zones_list_line", zone=f"[[ZONE:{z.id}:{z.nom}]]", dispo=z.lots_disponibles,
+                               pmin=fmt_num(z.prix_m2_min, v, 1)))
+            return lines
+        lines = [t(v, "zones_list_intro", n=len(zones), lots=sum(z.lots_disponibles for z in zones))]
+        par_gov: dict[str, list[tools.ZoneFact]] = {}
+        for z in zones:  # déjà triées : gouvernorats les mieux pourvus d'abord
+            par_gov.setdefault(z.gouvernorat_code, []).append(z)
+        for code, items in par_gov.items():
+            lines.append(t(v, "zones_list_gov_line", gov=_zone_gov(v, items[0]), zones=i18n.comma(v).join(
+                f"[[ZONE:{z.id}:{z.nom}]] ({z.lots_disponibles}"
+                + (f" — {fmt_num(z.prix_m2_min, v, 1)} DT/m²)" if z.prix_m2_min is not None else ")") for z in items)))
+        lines.append(t(v, "zones_list_hint"))
+        return lines
     if b.kind == "compare_zones":
         lines = [t(v, "compare_intro")]
         for z in d:
@@ -190,7 +221,7 @@ def render_block(v: str, b: Block) -> list[str]:
                            pmoy=fmt_num(z.prix_m2_moyen, v, 1), dist=_dist_text(v, z.distances)))
         return lines
     if b.kind == "compare_lots":
-        lines = [t(v, "compare_intro")]
+        lines = [t(v, "compare_intro")] if len(d) > 1 else []  # un seul lot : sa fiche, pas une comparaison
         for f in d:
             lines.extend(_lot_line(v, f, with_reasons=False))
             lines.append("   " + _dist_text(v, f.distances))
@@ -200,7 +231,7 @@ def render_block(v: str, b: Block) -> list[str]:
         lines = []
         for r in res.resultats:
             zone = f"[[ZONE:{r.zone_id}:{r.zone_nom}]]"
-            key = "compat_ok" if r.statut == "autorisee" else "compat_ko"
+            key = {"autorisee": "compat_ok", "interdite": "compat_ko"}.get(r.statut, "compat_unknown")
             lines.append(t(v, key, secteur=i18n.secteur(v, r.secteur), zone=zone))
             if r.statut == "autorisee" and r.voisins_nuisants:
                 lines.append(t(v, "compat_neighbors", zone=zone, voisins=", ".join(r.voisins_nuisants)))
@@ -216,7 +247,15 @@ def render_block(v: str, b: Block) -> list[str]:
     if b.kind == "incentives":
         lines = []
         for inc in d:
-            if inc.groupe_zdr:
+            if inc.par_zone:
+                gov = _zone_gov(v, inc)
+                if inc.zones_zdr:
+                    lines.append(t(v, "incent_zone_yes", gov=gov, zones=i18n.comma(v).join(
+                        f"[[ZONE:{zid}:{nom}]]" for zid, nom in inc.zones_zdr)))
+                if inc.zones_hors_zdr:
+                    lines.append(t(v, "incent_zone_no", gov=gov, zones=i18n.comma(v).join(
+                        f"[[ZONE:{zid}:{nom}]]" for zid, nom in inc.zones_hors_zdr)))
+            elif inc.groupe_zdr:
                 lines.append(t(v, "incent_line", gov=_zone_gov(v, inc), groupe=inc.groupe_zdr))
                 if inc.exemple_lot and inc.cout_net is not None:
                     f = inc.exemple_lot
@@ -225,7 +264,7 @@ def render_block(v: str, b: Block) -> list[str]:
             else:
                 lines.append(t(v, "incent_none", gov=_zone_gov(v, inc)))
         if d:
-            lines.append(t(v, "incent_disclaimer", source=d[0].source))
+            lines.append(t(v, "incent_zone_note" if d[0].par_zone else "incent_disclaimer", source=d[0].source))
         return lines
     if b.kind == "orientation":
         lines = [t(v, "orient_intro")]
@@ -312,6 +351,7 @@ def _merge_with_memory(p: Parsed, last: dict | None) -> Parsed:
     for key in ("surface_min", "surface_max", "surface_cible", "budget_max", "prix_m2_max", "statut"):
         if getattr(p, key) is None and last.get(key) is not None:
             setattr(p, key, last[key])
+    p.zdr = p.zdr or bool(last.get("zdr"))
     # Le lieu forme un tout : un nouveau gouvernorat ou une nouvelle zone remplace l'ancien lieu en entier
     place_given = bool(p.gouvernorats or p.zones)
     for key in ("gouvernorats", "zones", "proximites", "secteurs"):
@@ -351,8 +391,24 @@ def decide(db: Session, p: Parsed, state: dict, contexte: dict, lang: LangResult
             plan.choices = ["choice_search", "choice_proc", "choice_incent", "choice_study"]
             plan.action = "accueil"
         elif intent == "contact":
-            plan.blocks.append(Block("text", {"key": "contact"}))
+            # Coordonnées validées par l'AFI (base de connaissances) si elles existent, sinon renvoi vers le site
+            known = sources.find_knowledge(db, "contacter agence telephone adresse siege", theme_contient="contact")
+            if known and not known.get("demo"):
+                plan.blocks.append(Block("knowledge", known))
+                plan.sources.append({"titre": known["source_titre"], "lien": known["source_url"]})
+            else:
+                plan.blocks.append(Block("text", {"key": "contact"}))
             plan.action = "contact"
+        elif intent == "about":
+            known = sources.find_knowledge(db, "qu'est-ce que l'afi presentation creation tutelle agence fonciere industrielle",
+                                           theme_contient="qu'est-ce")
+            if known and not known.get("demo"):
+                plan.blocks.append(Block("knowledge", known))
+                plan.sources.append({"titre": known["source_titre"], "lien": known["source_url"]})
+            else:
+                plan.blocks.append(Block("text", {"key": "about"}))
+            plan.choices = ["choice_search", "choice_proc", "choice_contact"]
+            plan.action = "information"
         elif intent == "status":
             plan.blocks.append(Block("text", {"key": "status_requests"}))
             plan.action = "orientation"
@@ -384,6 +440,12 @@ def decide(db: Session, p: Parsed, state: dict, contexte: dict, lang: LangResult
             state["last_lots"] = [f.reference for f in res.lots]
             if res.lots:
                 plan.choices = ["choice_cheapest", "choice_incent", "choice_proc"]
+            elif res.criteres.get("statut") == "enchere" and "procedure" not in intents:
+                # Aucune enchère en cours : on explique comment se déroulent les ventes aux enchères de l'AFI
+                fact = tools.procedure(db, "ENCH")
+                if fact:
+                    plan.blocks.append(Block("procedure", fact))
+                    plan.sources.append({"titre": fact.source, "lien": fact.lien})
         elif intent == "why":
             refs = state.get("last_lots") or []
             if refs and state.get("last_criteria"):
@@ -428,9 +490,12 @@ def decide(db: Session, p: Parsed, state: dict, contexte: dict, lang: LangResult
                 plan.blocks.append(Block("text", {"key": "incent_need_place"}))
                 plan.action = "clarification"
                 continue
-            plan.blocks.append(Block("incentives", tools.incentives(db, p.gouvernorats, p.zones)))
+            facts = tools.incentives(db, p.gouvernorats, p.zones)
+            plan.blocks.append(Block("incentives", facts))
             plan.action = "avantages"
-            plan.sources.append({"titre": tools.INCITATIONS_SOURCE, "lien": None})
+            real = next((f for f in facts if f.par_zone), None)
+            plan.sources.append({"titre": real.source, "lien": real.lien} if real else
+                                {"titre": tools.INCITATIONS_SOURCE, "lien": None})
         elif intent == "orientation":
             plan.blocks.append(Block("orientation", tools.orientation(db, p.secteurs, etranger=bool(study.FOREIGN.search(normalize(message))))))
             plan.action = "orientation"
@@ -450,14 +515,23 @@ def decide(db: Session, p: Parsed, state: dict, contexte: dict, lang: LangResult
             plan.blocks.append(Block("text", {"key": "study_intro"}))
             plan.blocks.append(Block("study_question", step))
             plan.action = "etude"
+        elif intent == "zones_list":
+            plan.blocks.append(Block("zones_list", {"gouvernorats": list(p.gouvernorats),
+                                                    "zones": tools.zones_with_lots(db, p.gouvernorats)}))
+            plan.choices = ["choice_search", "choice_incent", "choice_proc"]
+            plan.action = "liste_zones"
         elif intent == "zone_info":
             for z in tools.zones_for(db, p.zones):
                 plan.blocks.append(Block("zone_sheet", tools.zone_fact(db, z)))
             plan.action = "fiche_zone"
             plan.choices = ["choice_incent", "choice_proc"]
         elif intent == "lot_info":
-            facts = tools.lots_by_refs(db, p.lots)
-            plan.blocks.append(Block("compare_lots", facts))
+            facts = tools.lots_by_refs(db, p.lots) + tools.lots_by_numeros(db, p.zones, p.lot_numeros)
+            if facts:
+                plan.blocks.append(Block("compare_lots", facts))
+            else:
+                plan.blocks.append(Block("text", {"key": "lot_not_found"}))
+                plan.choices = ["choice_search"]
             plan.action = "fiche_lot"
         else:  # unknown : fiche de connaissance validée, puis extrait de source configurée, sinon aveu
             known = sources.find_knowledge(db, message) if message else None
@@ -476,7 +550,7 @@ def decide(db: Session, p: Parsed, state: dict, contexte: dict, lang: LangResult
         plan.blocks.append(Block("text", {"key": "unknown"}))
         plan.action, plan.compris = "inconnu", False
     if plan.action in {"recherche", "comparaison", "compatibilite", "avantages", "fiche_zone", "fiche_lot"}:
-        plan.sources.insert(0, {"titre": DATA_SOURCE_DEMO if get_settings().demo_mode else DATA_SOURCE, "lien": None})
+        plan.sources.insert(0, {"titre": DATA_SOURCE_DEMO if tools.donnees_demo(db) else DATA_SOURCE, "lien": None})
     return plan
 
 
@@ -518,7 +592,7 @@ def respond(db: Session, message: str, history: list[dict] | None = None, lang_h
             if outcome["done"]:
                 state.pop("study_id", None)
                 plan = Plan(blocks=[Block("study_done", outcome)], action="etude",
-                            sources=[{"titre": DATA_SOURCE_DEMO if settings.demo_mode else DATA_SOURCE, "lien": None}])
+                            sources=[{"titre": DATA_SOURCE_DEMO if tools.donnees_demo(db) else DATA_SOURCE, "lien": None}])
             else:
                 plan = Plan(blocks=[Block("study_question", outcome["step"])], action="etude")
         return _finish(db, row, state, plan, lang, scrubbed, message, moteur, started, session_id)
@@ -544,7 +618,8 @@ def _finish(db: Session, row: ChatbotSession, state: dict, plan: Plan, lang: Lan
             raw_message: str, moteur: str, started: float, session_id: str, provider: LLMProvider | None = None) -> dict:
     settings = get_settings()
     v = lang.variant
-    text = render(plan, v, settings.demo_mode)
+    demo = tools.donnees_demo(db)
+    text = render(plan, v, demo)
 
     # Reformulation optionnelle par LLM, acceptée seulement si le garde-fou factuel valide le résultat
     if provider and settings.llm_reformulate and provider.available() and plan.compris:
@@ -557,7 +632,7 @@ def _finish(db: Session, row: ChatbotSession, state: dict, plan: Plan, lang: Lan
 
     tts_text, tts_lang, tts_notice = text, TTS_LANG.get(lang.lang, "ar-SA"), None
     if lang.lang in {"tn", "dz", "ly"}:
-        tts_text = render(plan, "ar", settings.demo_mode)
+        tts_text = render(plan, "ar", demo)
         tts_lang, tts_notice = "ar-SA", t(v, "voice_notice")
 
     state["lang"] = {"lang": lang.lang, "script": lang.script, "confidence": lang.confidence}
@@ -580,7 +655,7 @@ def _finish(db: Session, row: ChatbotSession, state: dict, plan: Plan, lang: Lan
         "variant": v,
         "direction": "rtl" if lang.rtl else "ltr",
         "tts": {"text": tts_text, "lang": tts_lang, "notice": tts_notice},
-        "demo": settings.demo_mode,
+        "demo": demo,
         "moteur": moteur,
         "latence_ms": log.latence_ms,
     }

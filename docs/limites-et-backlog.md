@@ -2,8 +2,12 @@
 
 ## À fournir ou valider par l'AFI
 
-1. **Données réelles** : afi.sql, fichiers Excel de suivi, cahiers des charges des zones, fiches officielles des
-   8 procédures (pièces, frais, lieu de dépôt, liens).
+1. **Données réelles** : afi.sql est importé (voir [donnees-et-import.md](donnees-et-import.md)). Restent à
+   fournir ou confirmer :
+   - les correspondances de codes déduites des données (gouvernorats, étapes et nature des lots, commodités) ;
+   - les cahiers des charges des zones (activités autorisées) ;
+   - les contours des zones publiées (3 sur 50 en ont un) ;
+   - les pièces et le lieu de dépôt des procédures que la base de connaissances ne détaille pas.
 2. **Incitations** : taux et plafonds par groupe de développement régional, avec les textes de référence (APII).
 3. **Marchés publics**, détail dans le rapport du module :
    - articles, versions et liens de chaque règle de délai et de seuil, ainsi que le titre et la date exacts du
@@ -56,7 +60,9 @@
   dans une autre langue.
 - **Rapport PDF** : produit en français, en anglais ou en arabe. Les secteurs sont traduits ; les activités
   voisines restent en français.
-- **Positions des lots** : indicatives, la démo n'a pas de géométrie.
+- **Positions des lots** : les contours du plan de lotissement de l'AFI sont affichés quand l'export en contient
+  (4 199 lots). Les autres lots proposés sont placés de façon indicative autour du centre de la zone, et la carte
+  le dit.
 - **Authentification** : le SSO OpenID Connect avec MFA est prêt, mais il n'a été éprouvé qu'avec un
   fournisseur de test. Il reste à le raccorder à l'IdP de l'AFI. Un agent garde un seul rôle (le premier trouvé
   dans la table de correspondance), et un changement de groupe s'applique à la connexion suivante. La
@@ -72,8 +78,8 @@
 
 | Priorité | Élément |
 |---|---|
-| P0 | Import d'afi.sql et des fiches officielles, `AFI_DEMO_MODE=false`, validation juridique des règles |
+| P0 | Confirmation des correspondances d'afi.sql par l'AFI, cahiers des charges des zones, validation juridique des règles |
 | P0 | Raccordement au fournisseur d'identité de l'AFI, mise en service HTTPS et des sauvegardes (voir [exploitation.md](exploitation.md)) |
 | P1 | Évaluation de la voix hébergée avec de vrais enregistrements (dialectes compris) et choix du modèle ; relecture native des gabarits dialectaux et des libellés traduits |
 | P2 | Connecteur TUNEPS, OCR, alertes par e-mail pour les échéances des marchés |
-| P2 | Géométries des lots et des zones (polygones), filtres sur la carte |
+| P1 | Filtres sur la carte (secteur, prix, surface, statut) |

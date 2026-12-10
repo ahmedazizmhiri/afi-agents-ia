@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import json
 import math
 from collections import Counter
 from typing import Any, Literal
@@ -17,7 +18,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from ..core import db as core_db
 from ..core.config import FRONTEND_DIR, get_settings
@@ -173,18 +174,34 @@ def etude_pdf(filename: str) -> FileResponse:
 # ---------------------------------------------------------------------------------------------------------
 # Données de la carte (GeoJSON)
 # ---------------------------------------------------------------------------------------------------------
-def _lot_position(zone: Zone, index: int) -> tuple[float, float]:
-    """Position indicative d'un lot autour du centre de sa zone (la base démo n'a pas de géométrie de lots)."""
+def _lot_position(zone: Zone, index: int, total: int) -> tuple[float, float]:
+    """Position indicative d'un lot sans contour autour du centre de sa zone, dans un disque d'environ 450 m
+    quel que soit le nombre de lots (une zone du référentiel peut en compter plusieurs centaines)."""
     angle = index * 2.399963  # angle d'or : répartition régulière
-    radius = 0.0025 * math.sqrt(index + 1)
+    radius = min(0.0025, 0.004 / math.sqrt(max(total, 1))) * math.sqrt(index + 1)
     return zone.lon + radius * math.cos(angle), zone.lat + radius * math.sin(angle)
+
+
+def _geometrie(raw: str | None) -> dict | None:
+    """Géométrie GeoJSON stockée (contour officiel issu du référentiel AFI), None si absente ou illisible."""
+    if not raw:
+        return None
+    try:
+        geom = json.loads(raw)
+    except ValueError:
+        return None
+    return geom if isinstance(geom, dict) and geom.get("type") in {"Polygon", "MultiPolygon"} else None
 
 
 @router.get("/zones")
 def zones_geojson(db: Session = Depends(get_db)) -> dict:
     features = []
-    for zone in db.execute(select(Zone).where(Zone.visible.is_(True)).order_by(Zone.id)).scalars():
+    zones = db.execute(select(Zone).where(Zone.visible.is_(True)).order_by(Zone.id)
+                       .options(selectinload(Zone.lots), selectinload(Zone.gouvernorat),
+                                selectinload(Zone.commodites), selectinload(Zone.activites))).scalars()
+    for zone in zones:
         f = tools.zone_fact(db, zone)
+        proposes = [lot for lot in zone.lots if lot.statut in tools.SEARCHABLE_STATUSES]
         features.append({
             "type": "Feature",
             "geometry": {"type": "Point", "coordinates": [zone.lon, zone.lat]},
@@ -192,42 +209,58 @@ def zones_geojson(db: Session = Depends(get_db)) -> dict:
                 "id": zone.id, "nom": zone.nom, "gouvernorat": f.gouvernorat, "gouvernorat_code": f.gouvernorat_code,
                 "superficie_ha": zone.superficie_ha, "lots_disponibles": f.lots_disponibles,
                 "lots_enchere": f.lots_enchere, "prix_m2_min": f.prix_m2_min, "groupe_zdr": f.groupe_zdr,
+                "dev_regional": zone.dev_regional, "capacites": f.capacites,
                 "secteurs_autorises": [tools.secteur_label(s) for s in f.secteurs_autorises],
+                "secteurs_codes": list(f.secteurs_autorises), "secteurs_connus": f.secteurs_connus,
+                "surface_min": min((lot.superficie_m2 for lot in proposes), default=None),
+                "surface_max": max((lot.superficie_m2 for lot in proposes), default=None),
                 "distances": f.distances, "cahier_charges_url": zone.cahier_charges_url, "demo": zone.demo,
+                "contour": _geometrie(zone.geometrie),
             },
         })
-    return {"type": "FeatureCollection", "features": features}
+    return {"type": "FeatureCollection", "features": features, "demo": tools.donnees_demo(db)}
 
 
 @router.get("/zones/{zone_id}/lots")
 def zone_lots(zone_id: int, db: Session = Depends(get_db)) -> dict:
+    """Lots d'une zone. Contour réel quand le référentiel en fournit un, sinon position indicative.
+
+    Un lot vendu ou indisponible n'est montré que s'il a un contour (pour lire le plan de la zone), sans prix.
+    """
     zone = db.get(Zone, zone_id)
     if zone is None or not zone.visible:
         raise HTTPException(404, "Zone introuvable")
     features = []
     lots = sorted(zone.lots, key=lambda lot: lot.reference)
-    for i, lot in enumerate(lots):
-        if lot.statut == "vendu":
+    proposes = {*tools.SEARCHABLE_STATUSES, "reserve"}
+    sans_contour = [lot for lot in lots if not lot.geometrie and lot.statut in proposes]
+    rang = {lot.id: i for i, lot in enumerate(sans_contour)}
+    for lot in lots:
+        geom = _geometrie(lot.geometrie)
+        propose = lot.statut in proposes
+        if geom is None and not propose:
             continue
-        lon, lat = _lot_position(zone, i)
-        features.append({
-            "type": "Feature",
-            "geometry": {"type": "Point", "coordinates": [lon, lat]},
-            "properties": {
-                "id": lot.id, "reference": lot.reference, "superficie_m2": lot.superficie_m2, "prix_m2": lot.prix_m2,
+        if geom is None:
+            lon, lat = _lot_position(zone, rang.get(lot.id, 0), len(sans_contour))
+            geom = {"type": "Point", "coordinates": [lon, lat]}
+        props: dict[str, Any] = {"id": lot.id, "reference": lot.reference, "superficie_m2": lot.superficie_m2,
+                                 "statut": lot.statut, "position_indicative": geom["type"] == "Point"}
+        if propose:
+            props |= {
+                "prix_m2": lot.prix_m2,
                 "prix_total": round(lot.superficie_m2 * lot.prix_m2) if lot.prix_m2 is not None else None,
-                "statut": lot.statut, "mise_a_prix": lot.mise_a_prix,
+                "mise_a_prix": lot.mise_a_prix,
                 "date_limite_depot": lot.date_limite_depot.isoformat() if lot.date_limite_depot else None,
-                "position_indicative": True,
-            },
-        })
-    return {"type": "FeatureCollection", "features": features, "zone": {"id": zone.id, "nom": zone.nom}}
+            }
+        features.append({"type": "Feature", "geometry": geom, "properties": props})
+    return {"type": "FeatureCollection", "features": features,
+            "zone": {"id": zone.id, "nom": zone.nom, "contour": _geometrie(zone.geometrie)}}
 
 
 @router.get("/lots/{lot_id}")
 def lot_detail(lot_id: int, db: Session = Depends(get_db)) -> dict:
     lot = db.get(Lot, lot_id)
-    if lot is None or lot.statut == "vendu" or not lot.zone.visible:
+    if lot is None or lot.statut not in (*tools.SEARCHABLE_STATUSES, "reserve") or not lot.zone.visible:
         raise HTTPException(404, "Lot introuvable")
     fact = tools.lots_by_refs(db, [lot.reference])[0]
     return {"lot": fact.__dict__ | {"date_limite_depot": fact.date_limite_depot.isoformat() if fact.date_limite_depot else None},

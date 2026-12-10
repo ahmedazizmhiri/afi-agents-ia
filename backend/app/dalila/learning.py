@@ -171,7 +171,7 @@ def regression_cases() -> list[dict[str, Any]]:
 
 
 def regression_score(db: Session, extra: list[tuple[str, str, str]] | None = None) -> float:
-    zones = [(z.id, z.nom) for z in db.execute(select(Zone)).scalars()]
+    zones = [(z.id, z.nom, z.nom_ar) for z in db.execute(select(Zone)).scalars()]
     index = build_index(zones, learned_labels(db) + list(extra or []))
     cases = regression_cases()
     ok = 0

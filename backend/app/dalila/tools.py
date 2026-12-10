@@ -9,7 +9,7 @@ import json
 from dataclasses import dataclass, field
 from datetime import date
 
-from sqlalchemy import select
+from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session, selectinload
 
 from .lexicon import PROXIMITE_KM, SECTEURS
@@ -26,6 +26,16 @@ INCITATIONS_DEMO = {
     2: {"taux_terrain": 0.30},
 }
 INCITATIONS_SOURCE = "Paramètres de démonstration — à valider auprès de l'APII et des textes en vigueur"
+# Référentiel réel : l'appartenance d'une zone au développement régional est connue (afi.sql) ; les taux dépendent du
+# groupe de la délégation et sont fixés par les textes (APII). Source publique de la règle générale :
+INCITATIONS_SOURCE_REELLE = ("TIA — Zones industrielles et parcs technologiques",
+                             "https://tia.gov.tn/fr/pourquoi-la-tunisie/zones-industrielles-et-parcs-technologiques/")
+CAPACITES = ("electricite", "eau", "gaz", "telecom")
+
+
+def donnees_demo(db: Session) -> bool:
+    """Vrai si le référentiel affiché est celui de démonstration (zones fictives), faux pour les données de l'AFI."""
+    return bool(db.execute(select(exists().where(Zone.demo.is_(True), Zone.visible.is_(True)))).scalar())
 
 
 @dataclass
@@ -63,6 +73,9 @@ class ZoneFact:
     services: list[str]
     secteurs_autorises: list[str]
     demo: bool
+    dev_regional: bool | None = None
+    capacites: dict[str, str] = field(default_factory=dict)  # électricité, eau, gaz, téléphone (afi.sql)
+    secteurs_connus: bool = True  # faux : cahier des charges de la zone absent de la base
 
 
 @dataclass
@@ -82,24 +95,35 @@ def _distances(zone: Zone) -> dict[str, float | None]:
 
 
 def _lot_fact(lot: Lot) -> LotFact:
-    total = round(lot.superficie_m2 * lot.prix_m2) if lot.prix_m2 is not None else None
+    # Prix affiché seulement pour un lot proposé : celui d'un lot vendu serait le tarif actuel, pas son prix de vente.
+    prix = lot.prix_m2 if lot.statut in (*SEARCHABLE_STATUSES, "reserve") else None
+    total = round(lot.superficie_m2 * prix) if prix is not None else None
     return LotFact(
         id=lot.id, reference=lot.reference, zone_id=lot.zone_id, zone_nom=lot.zone.nom,
         gouvernorat=lot.zone.gouvernorat.nom_fr, gouvernorat_code=lot.zone.gouvernorat.code,
-        surface=lot.superficie_m2, prix_m2=lot.prix_m2, prix_total=total, statut=lot.statut,
+        surface=lot.superficie_m2, prix_m2=prix, prix_total=total, statut=lot.statut,
         mise_a_prix=lot.mise_a_prix, date_limite_depot=lot.date_limite_depot, distances=_distances(lot.zone),
     )
 
 
-def _load_lots(db: Session) -> list[Lot]:
-    stmt = (select(Lot).join(Zone).where(Zone.visible.is_(True))
+def _load_lots(db: Session, statuts: tuple[str, ...] | None = None, refs: list[str] | None = None) -> list[Lot]:
+    """Lots des zones publiées (filtrés en base : le référentiel réel compte des milliers de lots vendus)."""
+    stmt = select(Lot).join(Zone).where(Zone.visible.is_(True))
+    if statuts is not None:
+        stmt = stmt.where(Lot.statut.in_(statuts))
+    if refs is not None:
+        stmt = stmt.where(Lot.reference.in_(refs))
+    stmt = (stmt
             .options(selectinload(Lot.zone).selectinload(Zone.gouvernorat),
                      selectinload(Lot.zone).selectinload(Zone.commodites).selectinload(ZoneCommodite.commodite),
                      selectinload(Lot.zone).selectinload(Zone.activites).selectinload(ZoneActivite.activite)))
     return list(db.execute(stmt).scalars())
 
 
-def zone_allows(zone: Zone, secteur: str) -> bool:
+def zone_allows(zone: Zone, secteur: str) -> bool | None:
+    """Vrai/faux selon le cahier des charges de la zone ; None s'il n'est pas dans la base (rien n'est présumé)."""
+    if not zone.activites:
+        return None
     return any(za.activite.secteur == secteur and za.statut == "autorisee" for za in zone.activites)
 
 
@@ -108,7 +132,7 @@ def _criteria(p: Parsed) -> dict:
         "gouvernorats": list(p.gouvernorats), "zones": list(p.zones), "surface_min": p.surface_min,
         "surface_max": p.surface_max, "surface_cible": p.surface_cible, "budget_max": p.budget_max,
         "prix_m2_max": p.prix_m2_max, "proximites": list(p.proximites), "secteurs": list(p.secteurs),
-        "statut": p.statut, "tri": p.tri,
+        "statut": p.statut, "tri": p.tri, "zdr": p.zdr,
     }
 
 
@@ -117,6 +141,8 @@ def _matches(lot: Lot, c: dict) -> bool:
     if lot.statut not in statuses:
         return False
     if c["zones"] and lot.zone_id not in c["zones"]:
+        return False
+    if c.get("zdr") and not (lot.zone.dev_regional or (lot.zone.dev_regional is None and lot.zone.gouvernorat.groupe_zdr)):
         return False
     if c["gouvernorats"] and lot.zone.gouvernorat.code not in c["gouvernorats"]:
         return False
@@ -136,7 +162,7 @@ def _matches(lot: Lot, c: dict) -> bool:
             if km is None or km > PROXIMITE_KM[code]:
                 return False
     for secteur in c["secteurs"]:
-        if not zone_allows(lot.zone, secteur):
+        if zone_allows(lot.zone, secteur) is False:
             return False
     return True
 
@@ -168,8 +194,11 @@ def _reasons(fact: LotFact, lot: Lot, c: dict, cheapest_id: int | None) -> list[
         if km is not None:
             r.append(("proximite", {"commodite": code, "km": km}))
     for secteur in c["secteurs"]:
-        r.append(("autorise", {"secteur": secteur}))
-    if lot.zone.gouvernorat.groupe_zdr:
+        known = zone_allows(lot.zone, secteur)
+        r.append(("autorise" if known else "autorise_inconnu", {"secteur": secteur}))
+    if lot.zone.dev_regional:
+        r.append(("zdr_zone", {}))
+    elif lot.zone.gouvernorat.groupe_zdr:
         r.append(("zdr", {"groupe": lot.zone.gouvernorat.groupe_zdr}))
     if cheapest_id == fact.id:
         r.append(("moins_cher", {}))
@@ -179,7 +208,7 @@ def _reasons(fact: LotFact, lot: Lot, c: dict, cheapest_id: int | None) -> list[
 
 
 def search_lots(db: Session, p: Parsed, limit: int = 5) -> SearchResult:
-    lots = _load_lots(db)
+    lots = _load_lots(db, statuts=(*SEARCHABLE_STATUSES, "reserve"))
     crit = _criteria(p)
     relaxed: list[str] = []
     found = [lot for lot in lots if _matches(lot, crit)]
@@ -189,7 +218,11 @@ def search_lots(db: Session, p: Parsed, limit: int = 5) -> SearchResult:
                                    "prix_m2_max": c["prix_m2_max"] * 1.25 if c["prix_m2_max"] else None}),
              ("surface", lambda c: {**c, "surface_min": c["surface_min"] * 0.5 if c["surface_min"] else None,
                                     "surface_max": c["surface_max"] * 2 if c["surface_max"] else None}),
+             # Zone citée sans lot correspondant : d'abord les autres zones de son gouvernorat, puis tout le pays
+             ("zone", lambda c: {**c, "zones": [], "gouvernorats": sorted(set(c["gouvernorats"]) | zone_govs)}),
              ("lieu", lambda c: {**c, "gouvernorats": [], "zones": []})]
+    zone_govs = set(db.execute(select(Gouvernorat.code).join(Zone, Zone.gouvernorat_id == Gouvernorat.id)
+                               .where(Zone.id.in_(crit["zones"]))).scalars()) if crit["zones"] else set()
     relaxed_crit = dict(crit)
     for name, fn in steps:
         if found:
@@ -199,6 +232,8 @@ def search_lots(db: Session, p: Parsed, limit: int = 5) -> SearchResult:
         if name == "budget" and not (crit["budget_max"] or crit["prix_m2_max"]):
             continue
         if name == "surface" and not (crit["surface_min"] or crit["surface_max"]):
+            continue
+        if name == "zone" and not zone_govs:
             continue
         if name == "lieu" and not (crit["gouvernorats"] or crit["zones"]):
             continue
@@ -222,6 +257,8 @@ def zone_fact(db: Session, zone: Zone) -> ZoneFact:
     surfaces = [lot.superficie_m2 for lot in lots if lot.statut in SEARCHABLE_STATUSES]
     secteurs = sorted({za.activite.secteur for za in zone.activites if za.statut == "autorisee"})
     services = sorted(zc.commodite.code for zc in zone.commodites if zc.disponible and zc.distance_km == 0)
+    capacites = {zc.commodite.code: zc.detail for zc in zone.commodites
+                 if zc.commodite.code in CAPACITES and zc.disponible and zc.detail}
     return ZoneFact(
         id=zone.id, nom=zone.nom, gouvernorat=zone.gouvernorat.nom_fr, gouvernorat_code=zone.gouvernorat.code,
         groupe_zdr=zone.gouvernorat.groupe_zdr, lots_disponibles=len(dispo),
@@ -230,6 +267,8 @@ def zone_fact(db: Session, zone: Zone) -> ZoneFact:
         prix_m2_moyen=round(sum(pricable) / len(pricable), 1) if pricable else None,
         surface_min=min(surfaces) if surfaces else None, surface_max=max(surfaces) if surfaces else None,
         distances=_distances(zone), services=services, secteurs_autorises=secteurs, demo=zone.demo,
+        dev_regional=zone.dev_regional, capacites={k: capacites[k] for k in CAPACITES if k in capacites},
+        secteurs_connus=bool(zone.activites),
     )
 
 
@@ -238,6 +277,13 @@ def _zones_query():
         selectinload(Zone.gouvernorat), selectinload(Zone.lots),
         selectinload(Zone.commodites).selectinload(ZoneCommodite.commodite),
         selectinload(Zone.activites).selectinload(ZoneActivite.activite))
+
+
+def zones_with_lots(db: Session, gov_codes: list[str] | None = None) -> list[ZoneFact]:
+    """Zones publiées qui proposent au moins un lot (disponible ou en enchère), les mieux pourvues d'abord."""
+    facts = [zone_fact(db, z) for z in zones_for(db, None, gov_codes or None)]
+    facts = [f for f in facts if f.lots_disponibles or f.lots_enchere]
+    return sorted(facts, key=lambda f: (-(f.lots_disponibles + f.lots_enchere), f.nom))
 
 
 def zones_for(db: Session, zone_ids: list[int] | None = None, gov_codes: list[str] | None = None) -> list[Zone]:
@@ -253,8 +299,17 @@ def compare_zones(db: Session, zone_ids: list[int] | None, gov_codes: list[str] 
     return [zone_fact(db, z) for z in zones_for(db, zone_ids, gov_codes)]
 
 
+def lots_by_numeros(db: Session, zone_ids: list[int], numeros: list[str]) -> list[LotFact]:
+    """Lots désignés par leur numéro dans une zone (« lot 20 » de la zone citée)."""
+    if not zone_ids or not numeros:
+        return []
+    refs = list(db.execute(select(Lot.reference).where(Lot.zone_id.in_(zone_ids),
+                                                       func.upper(Lot.numero).in_(numeros))).scalars())
+    return lots_by_refs(db, refs)
+
+
 def lots_by_refs(db: Session, refs: list[str]) -> list[LotFact]:
-    lots = [lot for lot in _load_lots(db) if lot.reference in refs]
+    lots = _load_lots(db, refs=list(refs)) if refs else []
     return [_lot_fact(lot) for lot in lots]
 
 
@@ -266,7 +321,7 @@ class CompatFact:
     zone_id: int
     zone_nom: str
     secteur: str
-    statut: str  # autorisee | interdite
+    statut: str  # autorisee | interdite | inconnu (cahier des charges absent de la base)
     voisins_nuisants: list[str] = field(default_factory=list)
     voisins_sensibles: list[str] = field(default_factory=list)
 
@@ -285,7 +340,8 @@ def compatibility(db: Session, secteurs: list[str], zone_ids: list[int] | None, 
     for zone in zones:
         occupants = [lot.activite for lot in zone.lots if lot.activite is not None]
         for secteur in secteurs:
-            statut = "autorisee" if zone_allows(zone, secteur) else "interdite"
+            known = zone_allows(zone, secteur)
+            statut = "inconnu" if known is None else "autorisee" if known else "interdite"
             fact = CompatFact(zone_id=zone.id, zone_nom=zone.nom, secteur=secteur, statut=statut)
             if secteur in sensitive_sector:
                 fact.voisins_nuisants = sorted({a.libelle_fr for a in occupants if a.nuisance >= 3})
@@ -299,7 +355,7 @@ def compatibility(db: Session, secteurs: list[str], zone_ids: list[int] | None, 
         for zone in zones_for(db):
             if zone.id in {r.zone_id for r in results}:
                 continue
-            if not all(zone_allows(zone, s) for s in secteurs):
+            if not all(zone_allows(zone, s) is True for s in secteurs):
                 continue
             occupants = [lot.activite for lot in zone.lots if lot.activite is not None]
             if any(s in sensitive_sector for s in secteurs) and any(a.nuisance >= 3 for a in occupants):
@@ -325,6 +381,11 @@ class IncentiveFact:
     exemple_lot: LotFact | None
     cout_net: float | None
     source: str
+    # Référentiel réel : zones publiées du lieu, selon qu'elles relèvent ou non du développement régional
+    zones_zdr: list[tuple[int, str]] = field(default_factory=list)
+    zones_hors_zdr: list[tuple[int, str]] = field(default_factory=list)
+    par_zone: bool = False
+    lien: str | None = None
 
 
 def incentives(db: Session, gov_codes: list[str], zone_ids: list[int]) -> list[IncentiveFact]:
@@ -334,8 +395,17 @@ def incentives(db: Session, gov_codes: list[str], zone_ids: list[int]) -> list[I
         govs = list(db.execute(select(Gouvernorat).where(Gouvernorat.code.in_(gov_codes))).scalars())
     out = []
     for g in govs:
+        zones = [z for z in zones_for(db, zone_ids or None, None if zone_ids else [g.code])
+                 if z.gouvernorat_id == g.id and z.dev_regional is not None]
+        if zones:  # données de l'AFI : appartenance de chaque zone au développement régional, sans taux inventé
+            out.append(IncentiveFact(
+                gouvernorat=g.nom_fr, gouvernorat_code=g.code, groupe_zdr=None, taux=None, exemple_lot=None,
+                cout_net=None, source=INCITATIONS_SOURCE_REELLE[0], lien=INCITATIONS_SOURCE_REELLE[1], par_zone=True,
+                zones_zdr=[(z.id, z.nom) for z in zones if z.dev_regional],
+                zones_hors_zdr=[(z.id, z.nom) for z in zones if not z.dev_regional]))
+            continue
         taux = INCITATIONS_DEMO.get(g.groupe_zdr or 0, {}).get("taux_terrain")
-        candidates = [lot for lot in _load_lots(db) if lot.zone.gouvernorat_id == g.id and lot.statut == "disponible"
+        candidates = [lot for lot in _load_lots(db, statuts=("disponible",)) if lot.zone.gouvernorat_id == g.id
                       and lot.prix_m2 is not None and (not zone_ids or lot.zone_id in zone_ids)]
         example = min(candidates, key=lambda lot: lot.superficie_m2 * lot.prix_m2) if candidates else None
         ex_fact = _lot_fact(example) if example else None

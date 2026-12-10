@@ -35,7 +35,9 @@ body { display: flex; flex-direction: column; background: var(--afi-pale); }
 .dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; border: 2px solid #fff; }
 .dot.dispo { background: var(--afi-green); }
 .dot.enchere { background: var(--afi-orange); }
-.dot.reserve { background: var(--grey); }
+.dot.reserve { background: var(--afi-blue); }
+.dot.vendu { background: #5b6875; }
+.dot.indisponible { background: #b8c2cc; }
 
 .demo-banner {
   background: var(--afi-yellow); color: var(--afi-navy); text-align: center; font-size: 13px; padding: 5px 10px;
@@ -136,7 +138,9 @@ body { display: flex; flex-direction: column; background: var(--afi-pale); }
 .badge { display: inline-block; padding: 0 6px; border-radius: 8px; font-size: 11px; color: #fff; }
 .badge.disponible { background: var(--afi-green); }
 .badge.enchere { background: var(--afi-orange); }
-.badge.reserve { background: var(--grey); }
+.badge.reserve { background: var(--afi-blue); }
+.badge.vendu { background: #5b6875; }
+.badge.indisponible { background: #b8c2cc; color: var(--text); }
 .lot-highlight { animation: pulse 1.2s ease-in-out 3; }
 @keyframes pulse { 50% { opacity: .35; } }
 

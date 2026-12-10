@@ -132,6 +132,7 @@ def analyse(db: Session, reponses: dict) -> dict[str, Any]:
         "orientation": tools.orientation(db, secteurs, etranger=bool(_get(reponses, 10, "etranger", False))),
         "procedure": tools.procedure(db, "ACQ"),
         "hypotheses": list(_get(reponses, 4, "hypotheses", [])),
+        "demo": tools.donnees_demo(db),
     }
 
 
@@ -164,16 +165,21 @@ L = {
         "lot": "{ref} — {zone} ({gov}) : {surface} m², {prix} DT/m², total {total} DT, statut {statut}.",
         "why": "Pourquoi : {why}",
         "ok": "{secteur} autorisé dans {zone}.", "ko": "{secteur} NON autorisé dans {zone}.",
+        "unk": "{secteur} dans {zone} : cahier des charges non disponible dans les données, à confirmer auprès de l'AFI.",
         "neigh": "Voisinage à forte nuisance dans {zone} : {v}.", "neigh_s": "Activités sensibles voisines dans {zone} : {v}.",
         "inc": "{gov} : groupe de développement régional {g} ; aide terrain estimée {taux} %.",
         "inc_ex": "Exemple lot {lot} : {total} DT → coût net estimé {net} DT.",
         "inc_none": "{gov} : pas de groupe de développement régional dans les données.",
         "inc_note": "Estimation indicative ; l'APII confirme l'éligibilité et les montants.",
+        "inc_zone_yes": "{gov} : zones de développement régional — {zones}.",
+        "inc_zone_no": "{gov} : zones hors développement régional — {zones}.",
+        "inc_zone_note": "Les avantages dépendent de la zone et du projet ; l'APII confirme l'éligibilité et les montants.",
         "conditions": "Conditions", "pieces": "Pièces", "frais": "Frais", "lieu": "Lieu de dépôt", "source": "Source", "lien": "Lien",
         "src_data": "Données zones et lots : {src}.", "date": "Date", "ref": "Référence de l'étude",
         "statut": {"disponible": "disponible", "reserve": "réservé", "enchere": "enchère"},
         "reasons": {"lieu": "lieu demandé", "surface": "surface adaptée", "budget": "dans le budget", "prix_m2": "prix/m² respecté",
                     "proximite": "proche {c} ({km} km)", "autorise": "activité autorisée", "zdr": "zone de développement régional",
+                    "zdr_zone": "zone de développement régional", "autorise_inconnu": "activités autorisées à confirmer",
                     "moins_cher": "le moins cher", "enchere": "vente aux enchères"},
     },
     "en": {
@@ -190,16 +196,21 @@ L = {
         "lot": "{ref} — {zone} ({gov}): {surface} m², {prix} DT/m², total {total} DT, status {statut}.",
         "why": "Why: {why}",
         "ok": "{secteur} allowed in {zone}.", "ko": "{secteur} NOT allowed in {zone}.",
+        "unk": "{secteur} in {zone}: specifications not available in the data, to be confirmed with AFI.",
         "neigh": "High-nuisance neighbours in {zone}: {v}.", "neigh_s": "Sensitive neighbours in {zone}: {v}.",
         "inc": "{gov}: regional development group {g}; estimated land aid {taux} %.",
         "inc_ex": "Example plot {lot}: {total} DT → estimated net cost {net} DT.",
         "inc_none": "{gov}: no regional development group in the data.",
         "inc_note": "Indicative estimate; APII confirms eligibility and amounts.",
+        "inc_zone_yes": "{gov}: regional development areas — {zones}.",
+        "inc_zone_no": "{gov}: outside regional development areas — {zones}.",
+        "inc_zone_note": "Incentives depend on the area and the project; APII confirms eligibility and amounts.",
         "conditions": "Conditions", "pieces": "Documents", "frais": "Fees", "lieu": "Where to file", "source": "Source", "lien": "Link",
         "src_data": "Zone and plot data: {src}.", "date": "Date", "ref": "Study reference",
         "statut": {"disponible": "available", "reserve": "reserved", "enchere": "auction"},
         "reasons": {"lieu": "requested location", "surface": "suitable size", "budget": "within budget", "prix_m2": "price/m² met",
                     "proximite": "near {c} ({km} km)", "autorise": "activity allowed", "zdr": "regional development area",
+                    "zdr_zone": "regional development area", "autorise_inconnu": "allowed activities to be confirmed",
                     "moins_cher": "cheapest", "enchere": "auction sale"},
     },
     "ar": {
@@ -216,16 +227,21 @@ L = {
         "lot": "{ref} — {zone} ({gov}): {surface} م²، {prix} د/م²، الجملة {total} د، الحالة: {statut}.",
         "why": "السبب: {why}",
         "ok": "{secteur} مسموح به في {zone}.", "ko": "{secteur} غير مسموح به في {zone}.",
+        "unk": "{secteur} في {zone}: كراس الشروط غير متوفر في البيانات، يجب التأكد لدى الوكالة.",
         "neigh": "جوار ذو إزعاج مرتفع في {zone}: {v}.", "neigh_s": "أنشطة حساسة مجاورة في {zone}: {v}.",
         "inc": "{gov}: مجموعة التنمية الجهوية {g}؛ منحة تقديرية على الأرض {taux} %.",
         "inc_ex": "مثال المقسم {lot}: {total} د ← الكلفة الصافية التقديرية {net} د.",
         "inc_none": "{gov}: لا توجد مجموعة تنمية جهوية في البيانات.",
         "inc_note": "تقدير أولي؛ وكالة النهوض بالصناعة والتجديد تؤكد الأهلية والمبالغ.",
+        "inc_zone_yes": "{gov}: مناطق تنمية جهوية — {zones}.",
+        "inc_zone_no": "{gov}: مناطق خارج التنمية الجهوية — {zones}.",
+        "inc_zone_note": "الامتيازات مرتبطة بالمنطقة وبالمشروع؛ وكالة النهوض بالصناعة والتجديد تؤكد الأهلية والمبالغ.",
         "conditions": "الشروط", "pieces": "الوثائق", "frais": "المعاليم", "lieu": "مكان الإيداع", "source": "المصدر", "lien": "الرابط",
         "src_data": "بيانات المناطق والمقاسم: {src}.", "date": "التاريخ", "ref": "مرجع الدراسة",
         "statut": {"disponible": "متاح", "reserve": "محجوز", "enchere": "بتة"},
         "reasons": {"lieu": "المكان المطلوب", "surface": "مساحة مناسبة", "budget": "في حدود الميزانية", "prix_m2": "سعر المتر مناسب",
                     "proximite": "قريب من {c} ({km} كم)", "autorise": "النشاط مسموح", "zdr": "منطقة تنمية جهوية",
+                    "zdr_zone": "منطقة تنمية جهوية", "autorise_inconnu": "الأنشطة المسموح بها للتأكيد",
                     "moins_cher": "الأرخص", "enchere": "بيع بالبتة"},
     },
 }
@@ -357,13 +373,14 @@ def write_pdf(path: Path, etude: ChatbotEtude, reponses: dict, analysis: dict) -
     settings = get_settings()
     lang = pdf_lang(etude.langue)
     tx = L[lang]
-    pdf = _Report(lang, settings.demo_mode)
+    demo = bool(analysis.get("demo", settings.demo_mode))
+    pdf = _Report(lang, demo)
     pdf.add_page()
     pdf.h1(tx["title"])
     pdf.para(tx["sub"], 10, color=(80, 80, 80))
     pdf.para(f"{tx['date']} : {_now().strftime('%d/%m/%Y')} — {tx['ref']} : E-{etude.id:05d}", 9, color=(80, 80, 80))
     pdf.ln(2)
-    if settings.demo_mode:
+    if demo:
         pdf.banner(tx["demo"])
 
     # 1. Projet
@@ -409,9 +426,9 @@ def write_pdf(path: Path, etude: ChatbotEtude, reponses: dict, analysis: dict) -
     if compat and compat.resultats:
         pdf.h2(tx["compat"])
         for r in compat.resultats:
-            key = "ok" if r.statut == "autorisee" else "ko"
+            key = {"autorisee": "ok", "interdite": "ko"}.get(r.statut, "unk")
             pdf.para(tx[key].format(secteur=i18n.secteur(lang, r.secteur), zone=r.zone_nom), 10,
-                     color=(0, 143, 57) if key == "ok" else (232, 80, 30))
+                     color={"ok": (0, 143, 57), "ko": (232, 80, 30)}.get(key, (80, 80, 80)))
             if r.voisins_nuisants:
                 pdf.para(tx["neigh"].format(zone=r.zone_nom, v=", ".join(r.voisins_nuisants)), 9, color=(232, 80, 30))
             if r.voisins_sensibles:
@@ -422,14 +439,21 @@ def write_pdf(path: Path, etude: ChatbotEtude, reponses: dict, analysis: dict) -
         pdf.h2(tx["avantages"])
         for inc in analysis["avantages"]:
             gov = _gov_name(inc.gouvernorat_code, lang)
-            if inc.groupe_zdr and inc.taux:
+            if inc.par_zone:
+                if inc.zones_zdr:
+                    pdf.para(tx["inc_zone_yes"].format(gov=gov, zones=", ".join(n for _i, n in inc.zones_zdr)), 10)
+                if inc.zones_hors_zdr:
+                    pdf.para(tx["inc_zone_no"].format(gov=gov, zones=", ".join(n for _i, n in inc.zones_hors_zdr)), 10)
+            elif inc.groupe_zdr and inc.taux:
                 pdf.para(tx["inc"].format(gov=gov, g=inc.groupe_zdr, taux=_n(inc.taux * 100, lang)), 10)
                 if inc.exemple_lot and inc.cout_net is not None:
                     pdf.para(tx["inc_ex"].format(lot=inc.exemple_lot.reference, total=_n(inc.exemple_lot.prix_total, lang),
                                                  net=_n(inc.cout_net, lang)), 9, color=(60, 60, 60))
             else:
                 pdf.para(tx["inc_none"].format(gov=gov), 10)
-        pdf.para(tx["inc_note"] + f" ({analysis['avantages'][0].source})", 8.5, color=(100, 100, 100))
+        first = analysis["avantages"][0]
+        note = tx["inc_zone_note"] if first.par_zone else tx["inc_note"]
+        pdf.para(note + f" ({first.source})" + (f" — {first.lien}" if first.lien else ""), 8.5, color=(100, 100, 100))
 
     # 5. Orientation
     if analysis["orientation"]:
@@ -451,7 +475,7 @@ def write_pdf(path: Path, etude: ChatbotEtude, reponses: dict, analysis: dict) -
 
     # Sources
     pdf.h2(tx["sources"])
-    src = "Référentiel AFI — données de démonstration (fictives)" if settings.demo_mode else "Référentiel AFI (base zones/lots)"
+    src = "Référentiel AFI — données de démonstration (fictives)" if demo else "Référentiel AFI (base zones/lots)"
     pdf.para(tx["src_data"].format(src=src), 8.5, color=(100, 100, 100))
     for h in analysis.get("hypotheses") or []:
         pdf.para(f"• {h}", 8.5, color=(100, 100, 100))

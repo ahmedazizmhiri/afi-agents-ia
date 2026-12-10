@@ -17,7 +17,11 @@
     return node;
   };
   const fmt = (n, lang) => (n == null ? "—" : Math.round(n).toLocaleString("fr-FR").replace(/[  ,]/g, " "));
-  const STATUT = { disponible: "Disponible", reserve: "Réservé", enchere: "Enchère" };
+  const STATUT = { disponible: "Disponible", reserve: "Réservé", enchere: "Enchère", vendu: "Vendu", indisponible: "Indisponible" };
+  // Couleur + libellé (badge, infobulle) : le statut n'est jamais porté par la seule couleur.
+  const STATUT_COULEUR = { disponible: "#008F39", enchere: "#E8501E", reserve: "#195A8D", vendu: "#5b6875", indisponible: "#b8c2cc" };
+  const PROPOSE = new Set(["disponible", "enchere", "reserve"]);
+  const RESEAU = { electricite: "Électricité", eau: "Eau", gaz: "Gaz", telecom: "Téléphone" };
 
   const sessionId = sessionStorage.getItem("dalila_session") || (crypto.randomUUID ? crypto.randomUUID() :
     String(Date.now()) + Math.random().toString(16).slice(2));
@@ -43,10 +47,15 @@
   function zonePopup(p) {
     const box = el("div", { class: "popup" },
       el("h4", { text: p.nom }),
-      el("div", { class: "muted", text: `${p.gouvernorat}${p.groupe_zdr ? " — développement régional, groupe " + p.groupe_zdr : ""}` }),
+      el("div", { class: "muted", text: p.gouvernorat + (p.dev_regional ? " — zone de développement régional"
+        : p.groupe_zdr ? " — développement régional, groupe " + p.groupe_zdr : "") }),
       el("div", { class: "row", text: `Lots disponibles : ${p.lots_disponibles} · aux enchères : ${p.lots_enchere}` }),
       el("div", { class: "row", text: `Prix à partir de : ${p.prix_m2_min != null ? fmt(p.prix_m2_min) + " DT/m²" : "—"}` }),
-      p.secteurs_autorises.length ? el("div", { class: "row muted", text: "Activités : " + p.secteurs_autorises.slice(0, 5).join(", ") }) : null,
+      p.surface_min != null ? el("div", { class: "row", text: `Surfaces proposées : ${fmt(p.surface_min)} à ${fmt(p.surface_max)} m²` }) : null,
+      p.secteurs_autorises.length ? el("div", { class: "row muted", text: "Activités : " + p.secteurs_autorises.slice(0, 5).join(", ") })
+        : p.secteurs_connus === false ? el("div", { class: "row muted", text: "Activités autorisées : à confirmer auprès de l'AFI" }) : null,
+      Object.keys(p.capacites || {}).length ? el("div", { class: "row muted",
+        text: "Réseaux : " + Object.entries(p.capacites).map(([k, v]) => `${RESEAU[k] || k} ${v}`).join(" · ") }) : null,
       el("div", { class: "actions" },
         el("button", { type: "button", text: "Voir les lots", onclick: () => showLots(p.id) }),
         el("button", { type: "button", class: "secondary", text: "Demander à Dalila",
@@ -58,19 +67,20 @@
   }
 
   function lotPopup(p, zoneName) {
+    const propose = PROPOSE.has(p.statut);
     return el("div", { class: "popup" },
       el("h4", { text: p.reference }),
       el("div", { class: "muted", text: zoneName }),
       el("div", { class: "row" }, el("span", { class: `badge ${p.statut}`, text: STATUT[p.statut] || p.statut })),
       el("div", { class: "row", text: `Surface : ${fmt(p.superficie_m2)} m²` }),
-      el("div", { class: "row", text: `Prix : ${p.prix_m2 != null ? fmt(p.prix_m2) + " DT/m²" : "non communiqué"}` }),
-      el("div", { class: "row", text: `Total : ${p.prix_total != null ? fmt(p.prix_total) + " DT" : "—"}` }),
+      propose ? el("div", { class: "row", text: `Prix : ${p.prix_m2 != null ? fmt(p.prix_m2) + " DT/m²" : "non communiqué"}` }) : null,
+      propose ? el("div", { class: "row", text: `Total : ${p.prix_total != null ? fmt(p.prix_total) + " DT" : "—"}` }) : null,
       p.statut === "enchere" ? el("div", { class: "row", text: `Mise à prix : ${fmt(p.mise_a_prix)} DT — dépôt avant le ${p.date_limite_depot || "—"}` }) : null,
-      el("div", { class: "muted", text: "Position indicative sur la carte" }),
-      el("div", { class: "actions" },
+      el("div", { class: "muted", text: p.position_indicative ? "Position indicative sur la carte" : "Contour du plan de lotissement AFI" }),
+      propose ? el("div", { class: "actions" },
         el("button", { type: "button", class: "secondary", text: "Pourquoi ce lot ? / Procédure",
                        onclick: () => { openChat(); ask(`Comment acquérir le lot ${p.reference} ?`); } }),
-      ),
+      ) : null,
     );
   }
 
@@ -78,13 +88,17 @@
     const res = await fetch("/api/dalila/zones");
     const data = await res.json();
     const list = $("#zone-list");
+    $("#demo-banner").hidden = !data.demo;  // bandeau seulement si les données affichées sont fictives
     for (const f of data.features) {
       const p = f.properties;
       state.zones.set(p.id, { ...p, lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] });
-      if (p.demo) $("#demo-banner").hidden = false;
       list.append(el("li", {}, el("button", { type: "button", text: `${p.nom} (${p.gouvernorat})`,
         onclick: () => { setZoneContext(p.id); openChat(); } })));
       if (!map) continue;
+      if (p.contour) {  // contour officiel de la zone (plan AFI), sous le marqueur
+        L.geoJSON(p.contour, { interactive: false,
+          style: { color: "#12406a", weight: 2, opacity: .8, fillColor: zoneColor(p), fillOpacity: .08 } }).addTo(map);
+      }
       const m = L.circleMarker([f.geometry.coordinates[1], f.geometry.coordinates[0]], {
         radius: 9, color: "#fff", weight: 2, fillColor: zoneColor(p), fillOpacity: .95,
       }).addTo(map);
@@ -104,18 +118,29 @@
     const data = await res.json();
     if (state.lotLayer) state.lotLayer.remove();
     state.lotMarkers.clear();
-    state.lotLayer = L.layerGroup().addTo(map);
+    state.lotLayer = L.featureGroup().addTo(map);
+    if (data.zone && data.zone.contour) {
+      L.geoJSON(data.zone.contour, { interactive: false,
+        style: { color: "#12406a", weight: 2, dashArray: "6 4", fill: false } }).addTo(state.lotLayer);
+    }
+    let contours = 0;
     for (const f of data.features) {
       const p = f.properties;
-      const color = p.statut === "disponible" ? "#008F39" : p.statut === "enchere" ? "#E8501E" : "#8a96a3";
-      const m = L.circleMarker([f.geometry.coordinates[1], f.geometry.coordinates[0]], {
-        radius: 6, color: "#12406a", weight: 1, fillColor: color, fillOpacity: .9,
+      const color = STATUT_COULEUR[p.statut] || "#8a96a3";
+      const propose = PROPOSE.has(p.statut);
+      const layer = L.geoJSON(f, {
+        // Lot avec contour réel : polygone fin, liseré blanc ; sinon pastille à position indicative
+        style: () => ({ color: "#ffffff", weight: 1, fillColor: color, fillOpacity: propose ? .85 : .45 }),
+        pointToLayer: (_f, latlng) => L.circleMarker(latlng, { radius: 6, color: "#12406a", weight: 1, fillColor: color, fillOpacity: .9 }),
       }).addTo(state.lotLayer);
-      m.bindTooltip(p.reference);
-      m.bindPopup(() => lotPopup(p, zone.nom));
-      state.lotMarkers.set(p.id, m);
+      if (!p.position_indicative) contours += 1;
+      layer.bindTooltip(`${p.reference} — ${STATUT[p.statut] || p.statut}`);
+      layer.bindPopup(() => lotPopup(p, zone.nom));
+      state.lotMarkers.set(p.id, layer);
     }
-    map.flyTo([zone.lat, zone.lon], 15, { duration: .8 });
+    const bounds = state.lotLayer.getBounds();
+    if (contours && bounds.isValid()) map.flyToBounds(bounds, { padding: [24, 24], maxZoom: 18, duration: .8 });
+    else map.flyTo([zone.lat, zone.lon], 15, { duration: .8 });
     if (highlightLotId && state.lotMarkers.has(highlightLotId)) {
       setTimeout(() => state.lotMarkers.get(highlightLotId).openPopup(), 900);
     }

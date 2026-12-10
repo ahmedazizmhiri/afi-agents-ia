@@ -1,9 +1,10 @@
 """Accès base de données (SQLAlchemy 2). SQLite par défaut pour la démo, MariaDB via AFI_DATABASE_URL."""
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterator
 
-from sqlalchemy import create_engine, event, text
+from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
@@ -65,11 +66,37 @@ def load_models() -> None:
     from ..marches import models as _marches_models  # noqa: F401
 
 
+def add_missing_columns(eng: Engine) -> list[str]:
+    """Ajoute aux tables existantes les colonnes facultatives apparues depuis leur création.
+
+    Seules les colonnes qui acceptent NULL sont ajoutées (ALTER TABLE … ADD COLUMN) : une base créée par une
+    version précédente reste utilisable sans perte. Toute autre évolution de schéma relève d'une migration écrite.
+    """
+    insp = inspect(eng)
+    added: list[str] = []
+    existing_tables = set(insp.get_table_names())
+    with eng.begin() as conn:
+        for table in Base.metadata.sorted_tables:
+            if table.name not in existing_tables:
+                continue
+            present = {c["name"] for c in insp.get_columns(table.name)}
+            for col in table.columns:
+                if col.name in present or not col.nullable or col.primary_key:
+                    continue
+                ddl = col.type.compile(dialect=eng.dialect)
+                conn.execute(text(f'ALTER TABLE {table.name} ADD COLUMN {col.name} {ddl}'))
+                added.append(f"{table.name}.{col.name}")
+    if added:
+        logging.getLogger(__name__).info("Colonnes ajoutées au schéma existant : %s", ", ".join(added))
+    return added
+
+
 def create_all(eng: Engine | None = None) -> None:
     """Crée les tables et les protections append-only du journal d'audit (base courante ou `eng`)."""
     load_models()
     eng = eng or engine()
     Base.metadata.create_all(eng)
+    add_missing_columns(eng)
     with eng.begin() as conn:
         if eng.dialect.name == "sqlite":
             conn.execute(text(

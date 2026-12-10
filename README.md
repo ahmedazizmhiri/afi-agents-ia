@@ -16,7 +16,8 @@ réponse, et un garde-fou rejette toute sortie qui ajoute ou modifie un chiffre,
 > ⚠️ **Données de démonstration.** Les zones (« ZI Démo … »), lots, prix, procédures, incitations, marchés et
 > règles juridiques livrés sont **fictifs ou à valider** : ils sont signalés comme tels dans l'interface. Les
 > numéros d'article juridique sont marqués « à confirmer ». Les données réelles (afi.sql, fichiers Excel,
-> cahiers des charges) restent hors du dépôt public (voir [docs/donnees-et-import.md](docs/donnees-et-import.md)).
+> cahiers des charges) restent hors du dépôt public. Le référentiel réel s'importe en une commande
+> (`python -m app.dalila.import_afi data/private/afi.sql`) : voir [docs/donnees-et-import.md](docs/donnees-et-import.md).
 
 ---
 
@@ -170,7 +171,7 @@ Copier `backend/.env.example` vers `backend/.env` puis l'adapter. Le fichier `.e
 | Variable | Défaut | Rôle |
 |---|---|---|
 | `AFI_DATABASE_URL` | SQLite `backend/var/afi.db` | Pour MariaDB : `mysql+pymysql://user:pass@host/afi` |
-| `AFI_DEMO_MODE` | `true` | Bandeau et mentions « données de démonstration » |
+| `AFI_DEMO_MODE` | `true` | Authentification et documentation de démonstration (le bandeau « données de démonstration » suit la provenance des données) |
 | `AFI_LLM_PROVIDER` | `none` | `none` (100 % déterministe) ou `anthropic` |
 | `AFI_LLM_MODEL` | `claude-opus-5-5` | Modèle utilisé si le fournisseur est `anthropic` |
 | `AFI_LLM_REFORMULATE` | `false` | Reformulation des réponses, sous garde-fou factuel |
