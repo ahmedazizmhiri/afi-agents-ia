@@ -236,17 +236,32 @@
           <option value="dg">Direction Générale</option>
         </select>
         <select id="lang-select" aria-label="Langue">
-          <option value="">Auto</option><option value="fr">FR</option><option value="ar">AR</option><option value="tn">TN</option>
+          <option value="">Auto</option><option value="fr">FR</option><option value="ar">AR</option><option value="tn">TN</option><option value="en">EN</option>
         </select>
+        <button type="button" id="chat-reset" class="small secondary" title="Nouvelle conversation : l'assistant oublie le marché et le besoin en cours" aria-label="Nouvelle conversation">↺</button>
         <button type="button" id="chat-close" class="chat-close small secondary" aria-label="Fermer l'assistant">✕</button>
       </div>
       <div id="chat-log" class="chat-log" aria-live="polite"></div>
       <div class="chips" id="chips"></div>
+      <p id="chat-context" class="chat-context" hidden></p>
       <form id="chat-form" class="chat-form">
-        <input id="chat-input" maxlength="1000" placeholder="Votre question (FR / AR / TN)…" autocomplete="off">
+        <input id="chat-input" maxlength="1000" placeholder="Votre question (FR / AR / TN / EN)…" autocomplete="off">
+        <button type="button" id="chat-mic" class="small secondary mic" hidden aria-label="Dicter la question" title="Dicter la question">🎤</button>
         <button type="submit">Envoyer</button>
       </form>
+      <p id="voice-status" class="voice-status" aria-live="polite" hidden></p>
     </aside>
+    <dialog id="mic-consent" class="mic-consent">
+      <form method="dialog">
+        <h3>Dicter une question</h3>
+        <p id="mic-consent-hosted" hidden>L'enregistrement est transcrit sur le serveur de l'AFI puis effacé : aucun audio n'est conservé. Relisez le texte avant de l'envoyer.</p>
+        <p id="mic-consent-browser" hidden>La dictée utilise la reconnaissance vocale du navigateur : l'audio peut être transcrit par l'éditeur du navigateur, hors de l'AFI. Ne dictez ni montant confidentiel, ni nom de soumissionnaire ; préférez la saisie pour ces informations.</p>
+        <div class="dialog-actions">
+          <button value="no" class="secondary">Annuler</button>
+          <button value="yes">J'accepte</button>
+        </div>
+      </form>
+    </dialog>
   </div>
   <button id="chat-toggle" class="chat-toggle" aria-controls="chat">Assistant</button>
   <script src="app.js"></script>

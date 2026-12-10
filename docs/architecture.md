@@ -39,6 +39,15 @@ côté du site Laravel 8 existant. Le site appelle `POST /carte/chatbot` et peut
    que s'il figure dans la question.
 5. **Décision** (`dalila/agent.py`) : un plan est composé de blocs de faits. Les relances (« et à Sousse ? »)
    reprennent les critères précédents, et le contexte de la carte (zone sélectionnée) est pris en compte.
+   Les critères sont comptés par groupe (lieu, surface, budget, proximité, activité) : « non, plutôt 2 000 m² »
+   corrige la surface, garde le lieu et le signale (« C'est noté, je corrige la recherche »). Une recherche
+   incomplète donne des résultats puis demande ce qui manque (superficie, budget, activité). Les questions hors
+   du domaine (calcul, culture générale) reçoivent un refus poli avec un rappel de ce que Dalila sait faire ;
+   elles ne deviennent pas des candidats à l'apprentissage.
+   La forme de la réponse suit la demande (`dalila/formats.py`) : « en détail », « synthèse courte », « sous
+   forme de tableau », en 11 variantes. Seule, la demande rejoue la dernière question de fond de la session
+   (recherche ou procédure) avec ce rendu. Les étapes « 1) … 2) … » des fiches de procédure sont présentées
+   numérotées, une par ligne.
 6. **Outils déterministes** (`dalila/tools.py`) : recherche avec raisons et assouplissement annoncé,
    compatibilité et voisinage, incitations, procédures, orientation.
 7. **Rendu** (`dalila/i18n.py`) : gabarits par variante linguistique (`fr`, `en`, `ar`, `tn_latn`, `tn_arab`,
@@ -105,6 +114,57 @@ Chaque étape est écrite au journal d'audit.
 - Le garde-fou (`guard.py`) refuse en français, en arabe et en tunisien les décisions réservées, puis propose de
   préparer un projet. L'API n'a aucune route pour exécuter ces décisions.
 - Le RBAC tient compte du rôle, de la direction, de la liste de marchés et du niveau de confidentialité (1 à 3).
+- Les assistants (`assistants.py`, `conversation.py`) gardent le fil sans état côté serveur : chaque réponse
+  porte un `contexte` (marché ou besoin en cours, dernière question) que l'interface renvoie au tour suivant. Le
+  serveur le revalide (schéma strict) et réapplique le RBAC au marché qu'il désigne : un contexte forgé ne donne
+  accès à rien, et un marché hors périmètre est retiré du contexte renvoyé.
+- Intentions traitées : seuils et procédure, préparation d'un besoin (« acquérir 50 ordinateurs » : catégorie,
+  informations manquantes, ligne du plan, corrections reconnues), prochaines étapes d'un besoin ou d'un marché
+  (`rules/etapes_marches.yaml`, statut « à valider »), analyse d'avancement (écart, rythme, projection, facteur
+  de rattrapage, pénalités projetées), état d'un marché, pénalités, plan prévisionnel, marchés critiques et
+  synthèse DG, refus poli hors périmètre. Langues : français, arabe, tunisien (deux écritures), anglais.
+- Forme de la réponse : « en détail », « synthèse courte », « sous forme de tableau » (tableau structuré rendu
+  par l'interface, jamais de HTML venu du serveur).
+
+## Choix d'architecture et justification
+
+| Choix | Raison | Contrepartie assumée |
+|---|---|---|
+| Moteurs déterministes, LLM facultatif | Un montant, un délai ou une pénalité doit être exact, reproductible et explicable (base de calcul affichée). Le prototype fonctionne sans clé ni réseau. | Compréhension limitée au vocabulaire indexé ; le LLM, s'il est activé, ne sert qu'à extraire ou reformuler, sous garde-fou |
+| Règles en YAML versionné avec source et statut de validation | Le service juridique valide une règle sans toucher au code ; une règle non validée est toujours présentée comme telle | Les valeurs de seuils et de délais restent « à valider » tant que l'AFI ne les a pas confirmées |
+| API Python (FastAPI) à côté du site Laravel | Option prévue par les exigences ; le site appelle `POST /carte/chatbot` et intègre le widget tel quel | Deux piles à exploiter |
+| SQLAlchemy 2 : SQLite en démo, MariaDB en production | Même code, démo installable en une commande, base de production de l'AFI | Pas de fonctionnalité propre à un moteur |
+| Contexte de conversation porté par le client (Marchés) | Aucun état de session à protéger côté serveur ; chaque tour est revalidé et soumis au RBAC | Le client renvoie quelques centaines d'octets à chaque question |
+| Session côté serveur (Dalila) | Visiteurs anonymes : critères et dernière question (anonymisée) gardés par identifiant de session | Aucune purge automatique des sessions pour l'instant (voir limites et backlog) |
+| Ontologie RDF + apprentissage contrôlé | Les synonymes appris sont publiés par un humain, versionnés, testés en non-régression et annulables | Plus lent qu'un apprentissage automatique, volontairement |
+| Voix hébergée (Whisper, Piper) en option | Aucun audio ne quitte l'AFI ; vocabulaire guidé par domaine (lieux pour Dalila, marchés publics pour les assistants internes) | Ressources serveur (CPU) à prévoir |
+| Audit chaîné en ajout seul | Chaque question, calcul, validation et refus est traçable et vérifiable | Volume du journal à archiver |
+
+## Ajouter un assistant, une intention ou une règle
+
+**Un nouvel assistant Marchés** (par exemple « contentieux ») :
+
+1. `marches/api.py` : ajouter la valeur à `AssistantIn.assistant` et, si besoin, une permission dédiée vérifiée
+   dans la route (modèle : `marches.dg.read` pour l'assistant DG) ; déclarer la permission et les rôles qui la
+   portent dans `core/rbac.py`.
+2. `marches/i18n_conversation.py` : ajouter la clé `aide_<assistant>` dans les 5 variantes (`fr`, `en`, `ar`,
+   `tn`, `tn_latn`) ; le test d'i18n vérifie que chaque variante a toutes les clés et les mêmes champs.
+3. `marches/assistants.py` : brancher ses intentions dans `answer()` (chaque branche alimente `lines`, `out` et
+   termine par `_finish`, qui applique la forme demandée et construit le contexte renvoyé).
+4. `frontend/marches/` : ajouter l'option du sélecteur et ses exemples (`CHIPS`).
+5. Tests : un scénario dans `tests/test_conversation_jury.py` et, pour toute règle de droit, un test de RBAC.
+
+**Une nouvelle intention Dalila** : expressions dans `dalila/lexicon.py` (`INTENTS`), branche dans
+`agent.decide()` qui produit des blocs de faits, rendu du bloc dans `agent.render_block()`, gabarits dans les
+11 variantes de `dalila/i18n.py`, et au moins un cas dans `data/nlu_regression.yaml`.
+
+**Une nouvelle règle (seuil, délai, pénalité, étape)** : une entrée dans le fichier YAML de `marches/rules/`
+avec sa source, son article, sa version et `statut_validation: a_valider` ; elle devient « validée » par la
+route de validation juridique, qui l'enregistre au journal d'audit. Aucun code à modifier.
+
+**Un nouveau service** (par exemple un autre agent public) : un paquet `app/<service>/` avec son routeur, inclus
+dans `app/main.py`, qui réutilise `core` (configuration, base, audit, RBAC, données personnelles, LLM
+facultatif et garde-fou).
 
 ## Sécurité transverse
 

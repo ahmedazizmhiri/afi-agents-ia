@@ -17,3 +17,9 @@ evaluation:
   # potentiellement anormalement basse. Signalement seulement : la commission décide, l'assistant n'élimine jamais.
   anormalement_basse_ecart_pct: 20
   tolerance_arithmetique_dt: 0.001
+
+suivi:
+  # Analyse d'avancement (« 40 % réalisé pour 65 % du délai ») : écart entre avancement physique et délai consommé,
+  # en points, au-delà duquel le marché passe en « vigilance » puis en « critique ». Aide au pilotage seulement.
+  ecart_avancement_vigilance_points: 10
+  ecart_avancement_critique_points: 20

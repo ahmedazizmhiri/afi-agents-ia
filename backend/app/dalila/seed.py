@@ -81,7 +81,10 @@ SURFACES = [1000, 1500, 2000, 2500, 3000, 3500, 4000, 5000, 6000, 8000, 10000, 1
 
 PROCEDURES = [
     ("ACQ", {"fr": "Acquisition d'un lot", "en": "Acquiring a plot", "ar": "اقتناء مقسم", "de": "Erwerb eines Grundstücks", "tr": "Arsa edinimi"},
-     "Projet compatible avec le cahier des charges de la zone ; lot au statut « disponible ».",
+     "Projet compatible avec le cahier des charges de la zone ; lot au statut « disponible ».\n"
+     "Étapes (indicatives, à confirmer par l'AFI) : 1) dépôt de la demande d'acquisition et du dossier du projet ; "
+     "2) examen du dossier et de la compatibilité de l'activité avec la zone ; 3) décision d'attribution notifiée "
+     "au promoteur ; 4) paiement selon les modalités fixées par l'AFI ; 5) signature du contrat de vente.",
      ["Demande d'acquisition adressée à l'AFI", "Fiche de présentation du projet (activité, emplois, investissement)",
       "Attestation de déclaration d'investissement (le cas échéant)", "Statuts et extrait du registre national des entreprises"],
      None, "Siège de l'AFI ou direction régionale compétente (à confirmer)", True),

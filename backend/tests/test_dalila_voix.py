@@ -98,6 +98,19 @@ def test_dictee_hebergee_sans_conservation(client, hosted):
     assert _files() == before  # aucun fichier audio écrit
 
 
+def test_dictee_des_assistants_marches_guidee_par_leur_vocabulaire(client, hosted):
+    pytest.importorskip("av")
+    rec, _ = hosted
+    r = client.post("/carte/voix/dictee?lang=fr&domaine=marches", content=wav_bytes(1.0),
+                    headers={"Content-Type": "audio/wav"})
+    assert r.status_code == 200, r.text
+    assert "appel d'offres" in rec.calls[-1]["hints"] and "Sfax" not in rec.calls[-1]["hints"]
+    client.post("/carte/voix/dictee?lang=ar&domaine=marches", content=wav_bytes(1.0), headers={"Content-Type": "audio/wav"})
+    assert "طلب عروض" in rec.calls[-1]["hints"]
+    refus = client.post("/carte/voix/dictee?domaine=autre", content=wav_bytes(1.0), headers={"Content-Type": "audio/wav"})
+    assert refus.status_code == 422
+
+
 def test_limites_de_la_dictee(client, hosted):
     pytest.importorskip("av")
     post = lambda body, ctype="audio/wav": client.post("/carte/voix/dictee", content=body,  # noqa: E731

@@ -71,8 +71,8 @@ cd backend
 .venv\Scripts\python -m pytest -q        # Windows (Linux : .venv/bin/python)
 ```
 
-321 tests : 178 pour Dalila, 13 pour sa voix hébergée, 98 pour Marchés publics et 32 pour la sécurité
-d'exploitation (SSO, HTTPS, sauvegardes). Le test d'aller-retour avec les vrais modèles vocaux ne s'exécute que
+342 tests : 178 pour Dalila, 14 pour sa voix hébergée, 98 pour Marchés publics, 32 pour la sécurité
+d'exploitation (SSO, HTTPS, sauvegardes) et 20 pour les scénarios de conversation du guide d'évaluation. Le test d'aller-retour avec les vrais modèles vocaux ne s'exécute que
 si `AFI_TEST_MODELES_VOIX` désigne leur dossier. Voir [docs/recette.md](docs/recette.md), qui fait le lien
 entre chaque critère de recette du cahier de conception et le test qui le vérifie.
 
@@ -129,7 +129,11 @@ sauvegarde.
   valider par l'APII.
 - **Orientation** vers l'AFI, l'APII, l'APIA, la TIA et la FIPA.
 - **Les 8 procédures AFI** : conditions, pièces, frais, lieu de dépôt, source et lien. Une information absente
-  est **dite** comme telle, jamais inventée.
+  est **dite** comme telle, jamais inventée. Les étapes « 1) … 2) … » des fiches sont présentées numérotées.
+- **Conversation** : une recherche incomplète demande ce qui manque (superficie, budget, activité) ;
+  « non, plutôt 2 000 m² » corrige la recherche en gardant le lieu ; « en détail », « synthèse courte » ou
+  « sous forme de tableau » change la forme de la dernière réponse ; une question hors du domaine (calcul,
+  culture générale) reçoit un refus poli avec un rappel de ce que Dalila sait faire.
 - **Étude de projet** en 10 questions, qui produit un rapport PDF en français, anglais ou arabe.
 - **Langues** : détection du dialecte et de l'arabizi, et alternance de langues dans un même message. La réponse
   est donnée dans la langue et l'écriture du visiteur, secteurs, gouvernorats et organismes compris. L'arabe
@@ -152,7 +156,20 @@ sauvegarde.
 ## Marchés publics en bref
 
 - **Trois assistants** (Passation, Suivi, Direction Générale) qui répondent selon le rôle, la direction, le marché
-  et le niveau de confidentialité de l'utilisateur.
+  et le niveau de confidentialité de l'utilisateur, en français, en arabe, en tunisien et en anglais.
+- **Conversation suivie** : « ce même marché », besoin en cours de préparation et corrections (« quantité
+  50 → 80 ») sont repris au tour suivant ; le contexte est renvoyé par l'interface et revalidé, sans aucun droit
+  attaché. Formes « en détail », « synthèse courte », « sous forme de tableau » ; bouton « Nouvelle conversation » ;
+  dictée (vocabulaire des marchés publics en mode hébergé).
+- **Préparation d'un besoin** (« acquérir 50 ordinateurs ») : catégorie, seuil et procédure dès que le montant est
+  connu, informations manquantes, ligne du plan prévisionnel, étapes de la passation
+  (`rules/etapes_marches.yaml`, à valider).
+- **Suivi** : prochaines étapes d'un marché avec les échéances urgentes ; analyse d'avancement (« 40 % réalisé
+  pour 65 % du délai » : écart, rythme, projection, effort de rattrapage, pénalités projetées, seuils indicatifs).
+- **Direction Générale** : marchés les plus critiques classés avec leurs motifs et actions recommandées, et
+  synthèse en cinq parties.
+- **Hors périmètre** : une question sans rapport (calcul, culture générale) reçoit un refus poli avec le rappel du
+  domaine de l'assistant.
 - **Moteurs déterministes** de seuils et de délais (jours fériés, suspensions, prorogations), règles versionnées
   dans `backend/app/marches/rules/`. Chaque réponse juridique cite l'article, la version et le lien, ou indique
   « article à confirmer ».
@@ -201,12 +218,15 @@ est transmis encadré comme document non fiable.
 
 ## Documentation
 
-- [docs/architecture.md](docs/architecture.md) — composants, flux d'une question, sécurité
+- [docs/architecture.md](docs/architecture.md) — composants, flux d'une question, choix justifiés, ajout d'un
+  assistant ou d'une règle, sécurité
 - [docs/donnees-et-import.md](docs/donnees-et-import.md) — schéma, remplacement des données de démo par afi.sql,
   import du plan prévisionnel de passation
 - [docs/exploitation.md](docs/exploitation.md) — HTTPS, SSO/MFA, sauvegarde et restauration, voix hébergée,
   liste de contrôle
 - [docs/recette.md](docs/recette.md) — critères de recette et tests associés
+- [docs/demonstration-jury.md](docs/demonstration-jury.md) — déroulé de démonstration, critère par critère du
+  guide d'évaluation
 - [docs/limites-et-backlog.md](docs/limites-et-backlog.md) — limites connues, points à valider par l'AFI, suite
 - [docs/licences-et-couts.md](docs/licences-et-couts.md) — dépendances, licences, coûts d'exploitation
 

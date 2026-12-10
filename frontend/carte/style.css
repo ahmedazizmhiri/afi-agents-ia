@@ -81,6 +81,11 @@ body { display: flex; flex-direction: column; background: var(--afi-pale); }
 .messages { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
 .msg { max-width: 92%; padding: 9px 12px; border-radius: var(--radius); line-height: 1.45; font-size: 14.5px;
        white-space: pre-wrap; word-wrap: break-word; }
+.msg .chat-table { white-space: normal; overflow-x: auto; margin: 6px 0; }
+.msg .chat-table table { border-collapse: collapse; font-size: 13px; background: #fff; min-width: 100%; }
+.msg .chat-table th, .msg .chat-table td { border: 1px solid rgba(25,90,141,.18); padding: 4px 6px; text-align: start; vertical-align: top; }
+.msg .chat-table th { background: rgba(25,90,141,.08); }
+.msg .chat-table td:first-child, .msg .chat-table .tag { white-space: nowrap; }
 .msg.user { align-self: flex-end; background: var(--afi-blue); color: #fff; border-end-end-radius: 4px; }
 .msg.bot { align-self: flex-start; background: var(--afi-pale); border-end-start-radius: 4px; }
 .msg[dir="rtl"] { text-align: right; font-size: 15.5px; }

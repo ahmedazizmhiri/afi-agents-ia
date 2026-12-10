@@ -61,6 +61,8 @@ class ChatOut(BaseModel):
     moteur: str
     latence_ms: int
     comprehension: dict | None = None
+    format: str | None = None  # forme demandée : detail, synthese, tableau
+    reprise: bool = False  # demande de forme seule : la dernière question de fond a été rejouée
 
 
 @carte_router.post("/carte/chatbot", response_model=ChatOut)
@@ -80,9 +82,10 @@ def voix_config() -> dict:
 
 
 @carte_router.post("/carte/voix/dictee")
-async def voix_dictee(request: Request, lang: str | None = Query(default=None, max_length=8)) -> dict:
+async def voix_dictee(request: Request, lang: str | None = Query(default=None, max_length=8),
+                      domaine: Literal["dalila", "marches"] = Query(default="dalila")) -> dict:
     """Corps : l'enregistrement brut (audio/webm, audio/ogg, audio/mp4, audio/wav…). Réponse : le texte, que le
-    visiteur relit avant d'envoyer sa question."""
+    visiteur relit avant d'envoyer sa question. ``domaine=marches`` : vocabulaire des marchés publics."""
     try:
         voice.require_hosted("dictee")
     except voice.VoiceError as err:
@@ -102,7 +105,7 @@ async def voix_dictee(request: Request, lang: str | None = Query(default=None, m
 
     def work() -> dict:
         with core_db.session() as db:
-            return voice.transcribe(bytes(body), lang, db, ctype)
+            return voice.transcribe(bytes(body), lang, db, ctype, domaine)
 
     try:
         return await run_in_threadpool(work)

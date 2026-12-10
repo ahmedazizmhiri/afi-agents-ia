@@ -1,4 +1,4 @@
-"""Détection de langue (fr / ar / tn) et gabarits de réponse des assistants Marchés publics.
+"""Détection de langue (fr / en / ar / tn) et gabarits de réponse des assistants Marchés publics.
 
 Les gabarits n'introduisent aucun fait : ils encadrent des valeurs calculées par les moteurs. Les libellés des
 règles et traces restent en français (langue du référentiel) — mentionné dans les réponses ar/tn.
@@ -16,28 +16,38 @@ _TN_LATN = re.compile(
     r"taw|tawa|3lech|mouch|mich|wa9tech|ya3tik|n7ot|emdhi|a3ti|a3tih|khalles|5alles|ballagh|baddel|el marche|"
     r"sa9a|9a3da|ajal)\b")
 _ARABIZI_DIGIT = re.compile(r"[a-z][3579][a-z]|\b[3579][a-z]")
+# Anglais : mots outils et termes du domaine absents du français (« in » et « on » sont ambigus, exclus).
+_EN = re.compile(r"\b(the|what|which|how|is|are|was|for|please|show|me|my|this|that|of|and|with|can|could|"
+                 r"would|should|do|does|contract|contracts|threshold|deadline|tender|procurement|next|steps|"
+                 r"summary|computers?|delay|progress|penalty|penalties|buy|purchase|prepare|time|elapsed|"
+                 r"complete|completed|supplies|critical|management)\b")
+_FR = re.compile(r"\b(le|la|les|des|du|de|est|pour|quel|quelle|quels|quelles|un|une|et|marche|marches|avec|"
+                 r"sur|dans|ce|cette|je|moi|vous|peux|peut|il|elle|qui|que|sont|au|aux|mon|ma|mes|nous)\b")
 
 
 def detect(message: str, hint: str | None = None) -> tuple[str, str]:
-    """Renvoie (langue, écriture) avec langue ∈ {fr, ar, tn} et écriture ∈ {latn, arab}."""
+    """Renvoie (langue, écriture) avec langue ∈ {fr, en, ar, tn} et écriture ∈ {latn, arab}."""
     ar, lat = script_counts(message)
     script = "arab" if ar > lat else "latn"
-    if hint in ("fr", "ar", "tn"):
-        if hint == "fr":
-            return "fr", "latn"
+    if hint in ("fr", "en", "ar", "tn"):
+        if hint in ("fr", "en"):
+            return hint, "latn"
         return hint, script
     norm = normalize(message)
     if script == "arab":
         return ("tn" if _TN_ARAB.search(norm) else "ar"), "arab"
     if _TN_LATN.search(norm) or _ARABIZI_DIGIT.search(norm):
         return "tn", "latn"
+    n_en, n_fr = len(_EN.findall(norm)), len(_FR.findall(norm))
+    if n_en >= 2 and n_en > n_fr:
+        return "en", "latn"
     return "fr", "latn"
 
 
 def key(lang: str, script: str) -> str:
     if lang == "tn":
         return "tn_latn" if script == "latn" else "tn"
-    return lang if lang in ("fr", "ar") else "fr"
+    return lang if lang in ("fr", "en", "ar") else "fr"
 
 
 T: dict[str, dict[str, str]] = {
@@ -262,3 +272,15 @@ ALERTES = {
     "tn_latn": {"rappel": "rappel", "echeance": "el ajal lyoum", "depassement": "fet el ajal", "escalade": "escalade",
                 "dans_les_delais": "fel wa9t", "suspendu": "suspendu", None: "—"},
 }
+
+
+# Anglais et échanges suivis (contexte, étapes, avancement, synthèse DG) : voir i18n_conversation.py
+from .i18n_conversation import (ACTIONS_EN, ALERTES_EN, CONVERSATION, STATUTS_PLAN_EN,  # noqa: E402
+                                T_EN)
+
+T["en"] = dict(T_EN)
+for _k, _v in CONVERSATION.items():
+    T[_k].update(_v)
+STATUTS_PLAN["en"] = STATUTS_PLAN_EN
+ACTIONS_LIBELLES["en"] = ACTIONS_EN
+ALERTES["en"] = ALERTES_EN

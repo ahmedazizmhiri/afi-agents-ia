@@ -10,7 +10,7 @@ from datetime import date
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -122,12 +122,37 @@ class ActivationIn(BaseModel):
     commentaire: str | None = None
 
 
+class BesoinContexte(BaseModel):
+    """Besoin en préparation, renvoyé par l'assistant au tour précédent."""
+    model_config = ConfigDict(extra="ignore")
+    objet: str | None = Field(default=None, max_length=80)
+    quantite: int | None = Field(default=None, ge=1, le=10_000_000)
+    categorie: str | None = Field(default=None, max_length=60)
+    nature: str | None = Field(default=None, max_length=30)
+    montant: float | None = Field(default=None, ge=0, le=1e12)
+    est_ht: bool | None = None
+    tva: float | None = Field(default=None, ge=0, le=100)
+    procedure: Literal["simplifiee", "appel_offres"] | None = None
+
+
+class ContexteAssistant(BaseModel):
+    """Contexte de conversation : renvoyé tel quel par le client, revalidé ici, sans aucun droit attaché (le
+    marché désigné repasse par le contrôle d'accès)."""
+    model_config = ConfigDict(extra="ignore")
+    marche_ref: str | None = Field(default=None, pattern=r"^[A-Z]{2}-\d{4}-\d{1,4}$")
+    besoin: BesoinContexte | None = None
+    sujet: Literal["marche", "besoin"] | None = None
+    derniere_question: str | None = Field(default=None, max_length=1000)
+    derniere_intention: str | None = Field(default=None, max_length=40)
+
+
 class AssistantIn(BaseModel):
     assistant: Literal["passation", "suivi", "dg"]
     message: str = Field(min_length=1, max_length=1000)
-    lang: Literal["fr", "ar", "tn"] | None = None
+    lang: Literal["fr", "en", "ar", "tn"] | None = None
     marche_ref: str | None = None
     date_reference: date | None = None
+    contexte: ContexteAssistant | None = None
 
 
 class MarcheIn(BaseModel):
@@ -408,13 +433,15 @@ def assistant(body: AssistantIn, db: Session = Depends(get_db),
     if body.assistant == "dg" and not user.can("marches.dg.read"):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Habilitation manquante : marches.dg.read")
     res = answer(db, user, assistant=body.assistant, message=body.message, lang=body.lang,
-                 marche_ref=body.marche_ref, today=body.date_reference)
+                 marche_ref=body.marche_ref, today=body.date_reference,
+                 contexte=body.contexte.model_dump(exclude_none=True) if body.contexte else None)
     entry = audit.append(
         db, actor=user.id, role=user.role, module="marches",
         action="assistant.refus_action_reservee" if res["refus"] else "assistant.question",
         object_type="assistant", object_id=body.assistant,
         details={"question": scrub(body.message).text, "lang": res["lang"], "intention": res["intention"],
-                 "refus": res["refus"], "action": res["donnees"].get("action") if res["refus"] else None})
+                 "refus": res["refus"], "action": res["donnees"].get("action") if res["refus"] else None,
+                 "reprise": res.get("reprise", False)})
     res["audit_id"] = entry.id
     return res
 

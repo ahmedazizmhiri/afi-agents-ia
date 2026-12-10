@@ -293,12 +293,25 @@ def require_hosted(kind: str) -> Any:
 
 _hints: dict[str, tuple[float, str]] = {}
 
+# Vocabulaire des marchés publics (assistants internes) : termes que la reconnaissance confond le plus souvent.
+DOMAINES = ("dalila", "marches")
+_MARCHES_HINTS = {
+    "latin": "AFI, marché, appel d'offres, procédure simplifiée, consultation, cahier des charges, soumissionnaire, "
+             "offre, ouverture des plis, commission de contrôle, CCM, HT, TTC, TVA, ordre de service, décompte, "
+             "pénalités de retard, réception provisoire, réception définitive, plan prévisionnel, AO-2026",
+    "ar": "الوكالة العقارية الصناعية، صفقة عمومية، طلب عروض، الإجراءات المبسطة، كراس الشروط، عارض، فتح العروض، "
+          "لجنة مراقبة الصفقات، إذن بالخدمة، كشف حساب، خطايا التأخير، القبول الوقتي، القبول النهائي، المخطط التقديري",
+}
 
-def hints(db: Session, lang: str | None) -> str:
-    """Noms propres du référentiel (gouvernorats, zones) pour guider la reconnaissance. Mis en cache 1 h."""
+
+def hints(db: Session, lang: str | None, domaine: str = "dalila") -> str:
+    """Termes pour guider la reconnaissance : noms propres du référentiel (gouvernorats, zones) pour Dalila,
+    vocabulaire des marchés publics pour les assistants internes. Mis en cache 1 h."""
     from .models import Gouvernorat, Zone
 
     key = "ar" if lang == "ar" else "latin"
+    if domaine == "marches":
+        return _MARCHES_HINTS[key]
     hit = _hints.get(key)
     if hit and time.monotonic() - hit[0] < 3600:
         return hit[1]
@@ -314,7 +327,8 @@ def hints(db: Session, lang: str | None) -> str:
     return text
 
 
-def transcribe(audio: bytes, lang: str | None, db: Session, content_type: str = "audio/wav") -> dict[str, Any]:
+def transcribe(audio: bytes, lang: str | None, db: Session, content_type: str = "audio/wav",
+               domaine: str = "dalila") -> dict[str, Any]:
     recognizer = require_hosted("dictee")
     settings = get_settings()
     if len(audio) > settings.voice_max_bytes:
@@ -324,7 +338,7 @@ def transcribe(audio: bytes, lang: str | None, db: Session, content_type: str = 
 
     def work():
         samples = decode(audio, settings.voice_max_seconds, content_type)
-        text, detected = recognizer.transcribe(samples, language, hints(db, language))
+        text, detected = recognizer.transcribe(samples, language, hints(db, language, domaine))
         return text, detected, len(samples) / SAMPLE_RATE
 
     text, detected, seconds = _limited(work)

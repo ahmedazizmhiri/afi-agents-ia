@@ -6,6 +6,7 @@ quand le visiteur écrit en dialecte (aucune voix dialectale fiable : on lit en 
 """
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 import time
@@ -20,7 +21,7 @@ from ..core import pii
 from ..core.config import get_settings
 from ..core.llm import LLMProvider, get_provider, guard_reformulation
 from ..core.textnorm import fmt_num, normalize
-from . import i18n, learning, ontology, sources, study, tools
+from . import formats, i18n, learning, ontology, sources, study, tools
 from .i18n import t
 from .lang import LangResult, detect
 from .models import ChatbotLog, ChatbotSession, Zone
@@ -62,6 +63,8 @@ class Plan:
     compris: bool = True
     sources: list[dict] = field(default_factory=list)
     facts: dict = field(default_factory=dict)
+    mode: str | None = None  # forme demandée : detail, synthese, tableau (formats.py)
+    reprise: bool = False  # demande de forme seule : la dernière question de fond a été rejouée
 
 
 # ---------------------------------------------------------------------------------------------------------
@@ -159,10 +162,21 @@ def _dist_text(v: str, distances: dict) -> str:
     return i18n.comma(v).join(items)
 
 
-def render_block(v: str, b: Block) -> list[str]:
+def _cell(text: Any) -> str:
+    """Contenu d'une cellule de tableau : une ligne, sans séparateur de colonnes."""
+    return " ".join(str(text).replace("|", "/").split())
+
+
+def _short(text: str, limit: int = 110) -> str:
+    return text if len(text) <= limit else text[:limit].rsplit(" ", 1)[0].rstrip(" ,;:") + "…"
+
+
+def render_block(v: str, b: Block, mode: str | None = None) -> list[str]:
     d = b.data
     if b.kind == "text":
         return [t(v, d["key"], **d.get("params", {}))]
+    if b.kind == "ask_more":
+        return [t(v, "ask_more", liste=i18n.comma(v).join(t(v, f"more_{k}") for k in d))]
     if b.kind == "search":
         res: tools.SearchResult = d
         if not res.lots:
@@ -173,8 +187,18 @@ def render_block(v: str, b: Block) -> list[str]:
             lines.append(t(v, "relaxed", what=what))
         else:
             lines.append(t(v, "results_intro", n=res.total, crit=_criteria_text(v, res.criteres)))
-        for f in res.lots:
-            lines.extend(_lot_line(v, f))
+        if mode == formats.TABLEAU:
+            lines.append(t(v, "tab_lots"))
+            for f in res.lots:
+                prix_m2 = fmt_num(f.prix_m2, v, 1) if f.prix_m2 is not None else "—"
+                total = fmt_num(f.prix_total) if f.prix_total is not None else "—"
+                lines.append(f"| [[LOT:{f.id}:{f.reference}]] | [[ZONE:{f.zone_id}:{f.zone_nom}]] | {fmt_num(f.surface)} "
+                             f"| {prix_m2} | {total} | {_cell(_status(v, f.statut))} |")
+            return lines
+        for f in res.lots[:3] if mode == formats.SYNTHESE else res.lots:
+            lines.extend(_lot_line(v, f, with_reasons=mode != formats.SYNTHESE))
+            if mode == formats.DETAIL:
+                lines.append("   " + _dist_text(v, f.distances))
         return lines
     if b.kind == "why":
         lines = [t(v, "why_answer")]
@@ -281,8 +305,25 @@ def render_block(v: str, b: Block) -> list[str]:
         note = t(v, "proc_lang_note")
         if note:
             lines.append(note)
+        # Étapes numérotées dans la fiche AFI (« 1) … 2) … ») : une ligne par étape
+        avant, etapes, apres = formats.etapes(p.conditions)
+        if mode == formats.TABLEAU:
+            lignes = etapes or [t(v, "proc_conditions", v=" ".join(avant) or unknown), t(v, "proc_pieces", v=pieces),
+                                t(v, "proc_frais", v=p.frais or unknown), t(v, "proc_depot", v=p.lieu_depot or unknown)]
+            lines.append(t(v, "tab_steps"))
+            lines += [f"| {i} | {_cell(x)} |" for i, x in enumerate(lignes, 1)]
+            lines.append(t(v, "proc_lien", v=p.lien or unknown))
+            return lines
+        if mode == formats.SYNTHESE:
+            if etapes:
+                lines += [f"   {i}. {_short(x)}" for i, x in enumerate(etapes, 1)]
+            else:
+                lines.append(t(v, "proc_conditions", v=_short(avant[0]) if avant else unknown))
+            lines += [t(v, "proc_frais", v=p.frais or unknown), t(v, "proc_lien", v=p.lien or unknown)]
+            return lines
+        conditions = "\n".join([*avant, *(f"   {i}. {x}" for i, x in enumerate(etapes, 1)), *apres])
         lines += [
-            t(v, "proc_conditions", v=p.conditions or unknown),
+            t(v, "proc_conditions", v=conditions or unknown),
             t(v, "proc_pieces", v=pieces),
             t(v, "proc_frais", v=p.frais or unknown),
             t(v, "proc_depot", v=p.lieu_depot or unknown),
@@ -317,9 +358,13 @@ def render_block(v: str, b: Block) -> list[str]:
 def render(plan: Plan, v: str, demo: bool) -> str:
     lines: list[str] = []
     for b in plan.blocks:
+        if b.kind == "ask_more" and plan.mode in (formats.SYNTHESE, formats.TABLEAU):
+            continue
         if lines:
             lines.append("")
-        lines.extend(render_block(v, b))
+        lines.extend(render_block(v, b, plan.mode))
+    if plan.mode == formats.SYNTHESE and plan.action in _FORMES_RENDUES:
+        lines += ["", t(v, "synthese_note")]
     if plan.choices:
         lines.append("")
         lines.append(" ".join(f"[[CHOIX:{t(v, c)}]]" for c in plan.choices))
@@ -342,6 +387,34 @@ def _load_state(db: Session, session_id: str) -> tuple[ChatbotSession, dict]:
         row = ChatbotSession(session_id=session_id, state_json="{}")
         db.add(row)
     return row, json.loads(row.state_json or "{}")
+
+
+_CRITERES = ("gouvernorats", "zones", "surface_min", "surface_max", "budget_max", "prix_m2_max", "proximites",
+             "secteurs", "statut")
+# Actions dont le rendu suit la forme demandée ; une demande de forme seule rejoue la dernière d'entre elles.
+_FORMES_RENDUES = frozenset({"recherche", "procedure"})
+_AUTRES_SUJETS = frozenset({"comparaison", "compatibilite", "avantages", "fiche_zone", "fiche_lot", "liste_zones",
+                            "orientation", "information", "etude", "contact", "hors_sujet"})
+
+
+def _groupes(p: Parsed) -> int:
+    """Nombre de critères donnés, comptés par groupe : une fourchette de surface est un seul critère."""
+    return sum(bool(x) for x in (p.gouvernorats or p.zones,
+                                 p.surface_min is not None or p.surface_max is not None,
+                                 p.budget_max is not None or p.prix_m2_max is not None,
+                                 p.proximites, p.secteurs))
+
+
+def _manquants(crit: dict) -> list[str]:
+    """Informations utiles absentes de la recherche : surface, budget, activité (compatibilité de la zone)."""
+    out = []
+    if crit.get("surface_min") is None and crit.get("surface_max") is None:
+        out.append("surface")
+    if crit.get("budget_max") is None and crit.get("prix_m2_max") is None:
+        out.append("budget")
+    if not crit.get("secteurs"):
+        out.append("activite")
+    return out
 
 
 def _merge_with_memory(p: Parsed, last: dict | None) -> Parsed:
@@ -421,9 +494,10 @@ def decide(db: Session, p: Parsed, state: dict, contexte: dict, lang: LangResult
             plan.action = "accueil"
         elif intent == "search":
             last = state.get("last_criteria")
-            n_given = len([x for x in (p.gouvernorats, p.zones, p.surface_min, p.surface_max, p.budget_max,
-                                       p.prix_m2_max, p.proximites, p.secteurs) if x])
-            if last and n_given <= 1:
+            groupes = _groupes(p)
+            # Relance (« et à Sousse ? ») ou correction (« non, plutôt 2 000 m² ») : on garde les autres critères
+            corrige = bool(last) and formats.correction(message)
+            if last and (groupes <= 1 or corrige):
                 p = _merge_with_memory(p, last)
             if not p.has_search_criteria():
                 plan.blocks.append(Block("text", {"key": "ask_criteria"}))
@@ -431,9 +505,14 @@ def decide(db: Session, p: Parsed, state: dict, contexte: dict, lang: LangResult
                 plan.action = "clarification"
                 continue
             res = tools.search_lots(db, p)
+            if corrige and any(res.criteres.get(k) != last.get(k) for k in _CRITERES):
+                plan.blocks.append(Block("text", {"key": "correction_ok"}))
             plan.blocks.append(Block("search", res))
             if "malyoun" in p.hypotheses:
                 plan.blocks.append(Block("text", {"key": "assumption_malyoun"}))
+            manquants = _manquants(res.criteres)
+            if manquants and groupes >= 1:
+                plan.blocks.append(Block("ask_more", manquants))
             plan.action = "recherche"
             plan.facts["lots"] = [f.id for f in res.lots]
             state["last_criteria"] = res.criteres
@@ -598,11 +677,32 @@ def respond(db: Session, message: str, history: list[dict] | None = None, lang_h
         return _finish(db, row, state, plan, lang, scrubbed, message, moteur, started, session_id)
 
     index = get_index(db)
-    p = parse(message, lang.lang, index)
+    # « En détail », « synthèse courte », « sous forme de tableau » : seule, la demande rejoue la dernière
+    # question de fond (recherche ou procédure) avec ce rendu ; avec une vraie question, elle ne change que le rendu.
+    mode = formats.demande(message)
+    question, question_lang, reprise = message, lang.lang, False
+    if mode and formats.pure(message):
+        derniere = state.get("derniere_question")
+        if not derniere:
+            plan = Plan(blocks=[Block("text", {"key": "format_no_context"})], action="clarification",
+                        choices=["choice_search", "choice_proc"])
+            return _finish(db, row, state, plan, lang, scrubbed, message, moteur, started, session_id)
+        question, question_lang, reprise = derniere["texte"], derniere["lang"], True
+    p = parse(question, question_lang, index)
+    if p.intents == ["unknown"] and formats.hors_sujet(message):
+        # Calcul, culture générale… : refus poli avec rappel du domaine (pas une lacune de vocabulaire à apprendre)
+        plan = Plan(blocks=[Block("text", {"key": "offtopic"})], action="hors_sujet",
+                    choices=["choice_search", "choice_proc", "choice_incent"])
+        return _finish(db, row, state, plan, lang, scrubbed, message, moteur, started, session_id)
     if p.intents == ["unknown"] and provider.available():
         p = enrich_with_llm(p, scrubbed.text, provider)
         moteur = p.moteur
-    plan = decide(db, p, state, contexte, lang, session_id, message=scrubbed.text)
+    plan = decide(db, p, state, contexte, lang, session_id, message=scrubbed.text if not reprise else question)
+    plan.mode, plan.reprise = mode, reprise
+    if plan.action in _FORMES_RENDUES and not reprise:
+        state["derniere_question"] = {"texte": scrubbed.text, "lang": lang.lang}
+    elif plan.action in _AUTRES_SUJETS:
+        state.pop("derniere_question", None)
     if not plan.compris:
         learning.record_unknown(db, tokens=p.inconnus, lang=lang.variant, session_hash=_session_hash(session_id),
                                 question=scrubbed.text, llm_suggestions=p.suggestions_llm)
@@ -622,7 +722,8 @@ def _finish(db: Session, row: ChatbotSession, state: dict, plan: Plan, lang: Lan
     text = render(plan, v, demo)
 
     # Reformulation optionnelle par LLM, acceptée seulement si le garde-fou factuel valide le résultat
-    if provider and settings.llm_reformulate and provider.available() and plan.compris:
+    # (jamais sur une forme demandée : tableau, synthèse ou détail restent tels que rendus)
+    if provider and settings.llm_reformulate and provider.available() and plan.compris and not plan.mode:
         candidate = provider.generate(
             system=("Reformule ce message pour qu'il soit naturel, dans la même langue et la même écriture. "
                     "Ne modifie, n'ajoute ni ne retire aucun nombre, nom de zone ou balise [[...]]."),
@@ -630,9 +731,12 @@ def _finish(db: Session, row: ChatbotSession, state: dict, plan: Plan, lang: Lan
         if candidate and guard_reformulation(text, candidate).ok:
             text, moteur = candidate, f"{moteur}+reformulation"
 
-    tts_text, tts_lang, tts_notice = text, TTS_LANG.get(lang.lang, "ar-SA"), None
+    # Un tableau ne se lit pas à voix haute : la voix lit la réponse sous sa forme courante
+    spoken = dataclasses.replace(plan, mode=None) if plan.mode == formats.TABLEAU else plan
+    tts_text, tts_lang, tts_notice = (render(spoken, v, demo) if spoken is not plan else text,
+                                      TTS_LANG.get(lang.lang, "ar-SA"), None)
     if lang.lang in {"tn", "dz", "ly"}:
-        tts_text = render(plan, "ar", demo)
+        tts_text = render(spoken, "ar", demo)
         tts_lang, tts_notice = "ar-SA", t(v, "voice_notice")
 
     state["lang"] = {"lang": lang.lang, "script": lang.script, "confidence": lang.confidence}
@@ -658,4 +762,6 @@ def _finish(db: Session, row: ChatbotSession, state: dict, plan: Plan, lang: Lan
         "demo": demo,
         "moteur": moteur,
         "latence_ms": log.latence_ms,
+        "format": plan.mode,
+        "reprise": plan.reprise,
     }

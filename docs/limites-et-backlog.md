@@ -26,9 +26,13 @@
    - pour chaque marché suivi : montant attribué hors TVA, montant final hors TVA et taux journalier de
      pénalité du contrat (1/400, 1/600, 1/1000…) ;
    - relecture de la transcription du plan prévisionnel 2026 (`data/private/plan_2026.yaml`), confirmation de la
-     ligne dont la notification est prévue après le démarrage, et avancement réel des 26 lignes.
+     ligne dont la notification est prévue après le démarrage, et avancement réel des 26 lignes ;
+   - enchaînement des étapes de passation et d'exécution (`rules/etapes_marches.yaml`, cadrage indicatif) et
+     seuils d'alerte de l'analyse d'avancement (écart de 10 et 20 points, `parametres_indicatifs.yaml`), à valider
+     par le service des marchés et la Direction Générale.
 4. **Relecture des dialectes** (tunisien, algérien, libyen) par des locuteurs natifs : les lexiques et les
-   gabarits sont complets mais n'ont pas été relus. À faire relire aussi : les noms des secteurs et des
+   gabarits sont complets mais n'ont pas été relus, y compris les phrases ajoutées pour la conversation
+   (informations manquantes, correction, hors-sujet, formes de réponse) et les assistants Marchés en tunisien. À faire relire aussi : les noms des secteurs et des
    organismes traduits en anglais, en arabe, en allemand et en turc (`dalila/i18n.py`).
 5. **SSO** : enregistrement de l'application chez le fournisseur d'identité de l'AFI, groupes de l'annuaire à
    faire correspondre aux rôles, aux directions et aux niveaux de confidentialité, mode de preuve de la MFA
@@ -77,6 +81,15 @@
   Mo au plus). Au-delà, compléter par une sauvegarde native de MariaDB (`mariabackup`). Le chemin MariaDB de
   l'instantané cohérent n'a pas été exécuté ici (tests sous SQLite).
 - **Marchés publics** : pas d'OCR des PDF scannés, pas de connecteur TUNEPS.
+- **Conversation** : le contexte des assistants Marchés vit dans l'onglet du navigateur (il disparaît au
+  rechargement ou avec ↺). Les corrections reconnues portent sur la quantité, le montant, la catégorie et
+  l'objet d'un besoin, et, pour Dalila, sur les critères de recherche. Les formes « détail », « synthèse » et
+  « tableau » s'appliquent aux recherches et aux procédures de Dalila, et aux réponses de fond des assistants
+  Marchés ; ailleurs, la réponse garde sa forme habituelle. Le hors-sujet est reconnu par motifs (calcul,
+  culture générale) ; une question hors sujet non reconnue reçoit la réponse « je n'ai pas compris » avec des
+  choix, jamais une réponse inventée.
+- **Sessions de Dalila** : l'état de conversation (critères, dernière question anonymisée) reste en base sans
+  purge automatique ; une durée de conservation est à fixer avec l'AFI.
 - **Pénalités de retard** : l'estimation porte sur le retard du délai global d'exécution. Les retards sur une
   partie des prestations (tranches, délais partiels), que la note couvre aussi, ne sont pas encore calculés. Sans
   montant hors TVA ou sans taux contractuel, l'outil n'estime rien et dit ce qui manque ; il n'utilise jamais le
@@ -97,3 +110,4 @@
 | P1 | Évaluation de la voix hébergée avec de vrais enregistrements (dialectes compris) et choix du modèle ; relecture native des gabarits dialectaux et des libellés traduits |
 | P2 | Connecteur TUNEPS, OCR, alertes par e-mail pour les échéances des marchés |
 | P1 | Filtres sur la carte (secteur, prix, surface, statut) |
+| P1 | Purge des sessions de Dalila selon la durée de conservation retenue |

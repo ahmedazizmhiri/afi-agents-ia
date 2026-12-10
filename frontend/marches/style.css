@@ -119,10 +119,24 @@ ul.trace { margin: .3rem 0; padding-inline-start: 1.1rem; font-size: .82rem; }
 .msg.bot.refus { background: #fde5dc; border: 1px solid var(--orange); }
 .msg[dir="rtl"] { text-align: right; }
 .msg .meta { display: block; font-size: .7rem; color: var(--grey); margin-top: .3rem; }
-.chips { display: flex; flex-wrap: wrap; gap: .3rem; padding: 0 .7rem .4rem; }
+.chips { display: flex; flex-wrap: wrap; gap: .3rem; padding: .3rem .7rem .4rem; max-height: 4.6rem; overflow-y: auto; border-top: 1px solid var(--line); }
 .chips button { background: #e6edf4; color: var(--dark); font-weight: 500; font-size: .75rem; padding: .25rem .55rem; border-radius: 999px; }
 .chat-form { display: flex; gap: .4rem; padding: .6rem; border-top: 1px solid var(--line); }
 .chat-form input { flex: 1; border: 1px solid var(--line); border-radius: 8px; padding: .5rem; font: inherit; }
+.chat-context { margin: 0; padding: .3rem .7rem; font-size: .75rem; color: var(--dark); background: var(--pale); border-top: 1px solid var(--line); }
+.chat-table { white-space: normal; overflow-x: auto; margin: .4rem 0 .2rem; }
+.chat-table table { border-collapse: collapse; font-size: .75rem; background: #fff; min-width: 100%; }
+.chat-table caption { text-align: start; font-weight: 600; padding-bottom: .25rem; color: var(--dark); }
+.chat-table th, .chat-table td { border: 1px solid var(--line); padding: .25rem .4rem; text-align: start; vertical-align: top; }
+.chat-table th { background: #e6edf4; color: var(--dark); }
+.chat-table th:first-child, .chat-table td:first-child { white-space: nowrap; }
+.chat-form .mic { font-size: 1rem; }
+.chat-form .mic.listening { background: var(--orange); color: #fff; }
+.chat-form .mic.busy { opacity: .6; cursor: progress; }
+.voice-status { margin: 0; padding: 0 .7rem .5rem; font-size: .75rem; color: var(--grey); }
+.mic-consent { border: 1px solid var(--line); border-radius: var(--radius); max-width: 28rem; }
+.mic-consent h3 { margin-top: 0; color: var(--dark); }
+.mic-consent .dialog-actions { display: flex; gap: .5rem; justify-content: flex-end; }
 .chat-close { display: none; }
 .chat-toggle { display: none; position: fixed; bottom: 1rem; right: 1rem; z-index: 20; border-radius: 999px; box-shadow: 0 4px 14px rgba(0,0,0,.2); }
 .error { color: var(--orange); font-weight: 600; }

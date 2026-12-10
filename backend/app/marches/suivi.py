@@ -13,6 +13,7 @@ from .deadlines import DeadlineInput, Interruption, Piece, Prorogation, Suspensi
 from .holidays import HolidayCalendar
 from .models import PHASES, Marche, MarcheEvenement
 from .rules import penalty_rule_base, source_citation
+from .thresholds import fmt_dt
 
 
 def _piece(ev: MarcheEvenement) -> Piece:
@@ -127,8 +128,8 @@ _MILLIME = Decimal("0.001")
 
 
 def _dt(x: Decimal) -> str:
-    """Montant en dinars, millimes et séparateur de milliers espacé (convention tunisienne)."""
-    return f"{x.quantize(_MILLIME, ROUND_HALF_UP):,.3f}".replace(",", " ") + " DT"
+    """Montant en dinars au format des réponses : milliers espacés, millimes après la virgule s'il y en a."""
+    return fmt_dt(x)
 
 
 def _num(x: Decimal) -> str:

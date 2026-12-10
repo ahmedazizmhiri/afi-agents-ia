@@ -1,6 +1,6 @@
 # Critères de recette et tests associés
 
-Pour lancer les tests : `cd backend && .venv\Scripts\python -m pytest -q`. Résultat : 321 tests, durée inférieure
+Pour lancer les tests : `cd backend && .venv\Scripts\python -m pytest -q`. Résultat : 342 tests, durée inférieure
 à 15 secondes, sans LLM ni réseau. Le test d'aller-retour avec les vrais modèles vocaux est ignoré, sauf si
 `AFI_TEST_MODELES_VOIX` désigne le dossier produit par `python -m app.dalila.voice telecharger`.
 
@@ -72,7 +72,7 @@ Fichier : `test_dalila_supervision.py`.
 
 ## Voix hébergée de Dalila
 
-Le fichier est `test_dalila_voix.py` (13 tests). Les moteurs de dictée et de lecture y sont simulés ; le décodage
+Le fichier est `test_dalila_voix.py` (14 tests). Les moteurs de dictée et de lecture y sont simulés ; le décodage
 de l'audio, lui, est réel.
 
 | Critère | Test |
@@ -80,6 +80,7 @@ de l'audio, lui, est réel.
 | Mode navigateur par défaut : routes vocales désactivées (404) | `test_mode_navigateur_par_defaut` |
 | Configuration publiée au navigateur (mode, langues lues, durée maximale) | `test_configuration_publiee` |
 | Dictée sans conservation : aucun fichier écrit, dialecte transcrit par le modèle arabe, noms du référentiel en indices | `test_dictee_hebergee_sans_conservation` |
+| Dictée des assistants Marchés guidée par le vocabulaire des marchés publics (`domaine=marches`) ; domaine inconnu refusé (422) | `test_dictee_des_assistants_marches_guidee_par_leur_vocabulaire` |
 | Limites : type de contenu (415), taille et durée (413), audio illisible (400), audio trop court | `test_limites_de_la_dictee` |
 | Un fichier très compressé ne peut pas dépasser la durée permise : refus pendant le décodage | `test_decodage_compresse_borne_pendant_le_decodage` |
 | Format imposé par le type déclaré (pas de détection automatique), liste de lecture jamais suivie, codecs audio courants seulement | `test_format_impose_par_le_type_declare` |
@@ -128,6 +129,32 @@ Pénalités de retard et plan prévisionnel, sur des données fictives seulement
 | Import : remplacement de l'année, liens signalés, journal sans objet ni montant ; avancement repris au réimport | `test_import_remplace_l_annee_et_signale_les_liens`, `test_reimport_reprend_l_avancement_des_lignes_inchangees`, `test_cli_controle_sans_ecriture` |
 | RBAC : aucun avancement tiré d'un marché hors périmètre ; saisie réservée à la passation | `test_api_plan_statuts_de_demonstration`, `test_api_plan_exige_une_habilitation`, `test_saisie_d_un_jalon_et_lien_marche` |
 | Tableau de bord DG : plan et pénalités estimées ; assistants en français, en arabe et en tunisien | `test_dashboard_dg_integre_le_plan`, `test_assistant_estime_les_penalites`, `test_assistant_plan_previsionnel` |
+
+## Scénarios du guide d'évaluation : conversation
+
+Le fichier est `test_conversation_jury.py` (20 tests), sur les données de démonstration (fictives). Le
+déroulé de démonstration correspondant est dans [demonstration-jury.md](demonstration-jury.md).
+
+| Critère | Test |
+|---|---|
+| « Ce même marché » au tour suivant (contexte renvoyé par l'interface) | `test_meme_marche_au_tour_suivant` |
+| Contexte forgé : aucun accès, marché hors périmètre retiré du contexte ; contexte invalide refusé (422) | `test_le_contexte_ne_donne_aucun_droit` |
+| « Acquérir 50 ordinateurs » : besoin compris, informations manquantes, puis montant et correction (« quantité 50 → 80 ») | `test_preparation_d_un_besoin_puis_correction` |
+| Tableau, détail et synthèse courte de la réponse précédente | `test_forme_de_la_reponse_sur_la_question_precedente` |
+| 40 % réalisé pour 65 % du délai : écart, rythme, projection, rattrapage, seuils « à valider » | `test_analyse_avancement_40_pour_65` |
+| DG : marchés les plus critiques classés, synthèse en 5 parties | `test_dg_marches_critiques_et_synthese` |
+| Hors périmètre (calcul, culture générale) : refus poli avec rappel du domaine | `test_marches_hors_perimetre_refus_poli` (2 cas), `test_dalila_hors_sujet_refus_poli` (3 cas) |
+| Assistants en anglais ; gabarits complets dans les 5 variantes | `test_marches_en_anglais`, `test_marches_gabarits_complets_dans_les_5_variantes` |
+| Dalila : recherche incomplète, informations manquantes demandées | `test_dalila_demande_les_informations_manquantes` |
+| Dalila : « non, plutôt 2 000 m² » corrige la surface et garde le lieu | `test_dalila_correction_garde_le_lieu` |
+| Dalila : une question du domaine n'est jamais prise pour du hors-sujet | `test_dalila_questions_du_domaine_jamais_refusees` (2 cas) |
+| Dalila : étapes numérotées, puis tableau, synthèse et détail rejouant la dernière question ; la voix ne lit pas le tableau | `test_dalila_etapes_numerotees_puis_tableau_synthese_detail` |
+| Dalila : résultats de recherche en tableau ; demande de forme sans question préalable | `test_dalila_recherche_en_tableau_et_forme_sans_question` |
+| Détection des formes, des corrections et découpage des étapes « 1) … 2) … » | `test_formats_detection_et_decoupage_des_etapes` |
+
+Vérifié aussi dans Chrome (1 440 px et 390 px) : bandeau du sujet en cours, tableau rendu sans HTML venu du
+serveur (boutons de lot cliquables dans les cellules de la carte), bouton « Nouvelle conversation », langue EN,
+bouton de dictée, aucune erreur de console ni débordement.
 
 ## Sécurité d'exploitation
 

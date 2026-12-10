@@ -64,7 +64,8 @@ def build_dashboard(marches: list[Marche], projets: list[ProjetDocument], rules:
             if al["niveau"] in ("depassement", "escalade") and d["regle"]["id"] != "D-CONTRAT-EXECUTION":
                 risques.append({"reference": m.reference, "type": "echeance_depassee",
                                 "niveau": "eleve" if al["niveau"] == "escalade" else "moyen",
-                                "description": f"{d['regle']['libelle']} : échéance du {d['echeance']} dépassée.",
+                                "description": f"{d['regle']['libelle']} : échéance du "
+                                               f"{date.fromisoformat(d['echeance']):%d/%m/%Y} dépassée.",
                                 "base_calcul": f"règle {d['regle']['id']} — empreinte {d['empreinte'][:12]}…"})
         av = avenants_summary(m)
         if av["cumul_pct_montant_initial"] is not None and av["cumul_pct_montant_initial"] >= avenant_alerte:

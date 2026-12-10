@@ -203,24 +203,20 @@
       choices.append(el("button", { type: "button", class: "choice", text: label, onclick: () => ask(label) }));
     }
     text = text.replace(CHOICE, "").replace(/\n{3,}/g, "\n\n").trim();
-    let last = 0;
-    for (const m of text.matchAll(TAG)) {
-      if (m.index > last) body.append(document.createTextNode(text.slice(last, m.index)));
-      if (m[1] === "ZONE") {
-        const id = Number(m[2]);
-        body.append(el("button", { type: "button", class: "tag zone", text: m[3], title: "Voir sur la carte",
-                                   onclick: () => focusZone(id) }));
-      } else if (m[1] === "LOT") {
-        const id = Number(m[2]);
-        body.append(el("button", { type: "button", class: "tag lot", text: m[3], title: "Voir le lot sur la carte",
-                                   onclick: () => focusLot(id) }));
-      } else if (m[5]) {
-        const url = m[5].startsWith("/") ? m[5] : "#";
-        body.append(el("a", { class: "pdf-link", href: url, target: "_blank", rel: "noopener", text: "📄 " + m[6] }));
-      }
-      last = m.index + m[0].length;
+    // Lignes « | … | … | » consécutives : un tableau (première ligne = en-têtes) ; le reste : texte et balises
+    let pending = [];
+    const flush = () => { if (pending.length) { appendInline(body, pending.join("\n")); pending = []; } };
+    const lines = text.split("\n");
+    for (let i = 0; i < lines.length; i++) {
+      if (!/^\|.*\|\s*$/.test(lines[i])) { pending.push(lines[i]); continue; }
+      const rows = [];
+      while (i < lines.length && /^\|.*\|\s*$/.test(lines[i])) rows.push(lines[i++]);
+      i -= 1;
+      if (pending.length && pending[pending.length - 1] === "") pending.pop();
+      flush();
+      body.append(renderTable(rows));
     }
-    if (last < text.length) body.append(document.createTextNode(text.slice(last)));
+    flush();
     // Nettoyage des espaces et lignes vides laissés par les boutons de choix extraits du texte
     while (body.lastChild && body.lastChild.nodeType === Node.TEXT_NODE && !body.lastChild.textContent.trim()) {
       body.lastChild.remove();
@@ -229,6 +225,48 @@
       body.lastChild.textContent = body.lastChild.textContent.replace(/\s+$/, "");
     }
     return { body, choices: choices.childElementCount ? choices : null };
+  }
+
+  // Texte avec balises [[ZONE]], [[LOT]], [[PDF]] : nœuds texte et boutons, jamais d'innerHTML
+  function appendInline(container, text) {
+    let last = 0;
+    for (const m of text.matchAll(TAG)) {
+      if (m.index > last) container.append(document.createTextNode(text.slice(last, m.index)));
+      if (m[1] === "ZONE") {
+        const id = Number(m[2]);
+        container.append(el("button", { type: "button", class: "tag zone", text: m[3], title: "Voir sur la carte",
+                                        onclick: () => focusZone(id) }));
+      } else if (m[1] === "LOT") {
+        const id = Number(m[2]);
+        container.append(el("button", { type: "button", class: "tag lot", text: m[3], title: "Voir le lot sur la carte",
+                                        onclick: () => focusLot(id) }));
+      } else if (m[5]) {
+        const url = m[5].startsWith("/") ? m[5] : "#";
+        container.append(el("a", { class: "pdf-link", href: url, target: "_blank", rel: "noopener", text: "📄 " + m[6] }));
+      }
+      last = m.index + m[0].length;
+    }
+    if (last < text.length) container.append(document.createTextNode(text.slice(last)));
+  }
+
+  function renderTable(rows) {
+    const cells = (row) => row.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+    const wrap = el("div", { class: "chat-table" });
+    const table = el("table");
+    const head = table.createTHead().insertRow();
+    for (const c of cells(rows[0])) {
+      const th = el("th", { text: c });
+      th.scope = "col";
+      head.append(th);
+    }
+    const tbody = table.createTBody();
+    for (const row of rows.slice(1)) {
+      if (/^\|[\s:|-]+\|$/.test(row.trim())) continue; // ligne de séparation éventuelle « |---|---| »
+      const tr = tbody.insertRow();
+      for (const c of cells(row)) appendInline(tr.insertCell(), c);
+    }
+    wrap.append(table);
+    return wrap;
   }
 
   function speakable(text) {

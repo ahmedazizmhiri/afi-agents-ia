@@ -1,0 +1,120 @@
+# Enchaînement des étapes d'un marché, par phase — Agent Marchés publics AFI
+# ---------------------------------------------------------------------------------------------
+# Données, pas code. Sert à répondre « quelles sont les prochaines étapes ? » et à préparer un marché.
+# Enchaînement INDICATIF tiré du cadrage AFI et du décret 2014-1039 (articles à confirmer). Les délais cités
+# renvoient aux règles de delais.yaml, avec leur propre statut de validation. Une étape marquée `decision: true`
+# relève de l'organe habilité : l'assistant peut la préparer, jamais la prendre.
+# `procedures` restreint une étape à certaines procédures (simplifiee, appel_offres) ; absente = toutes.
+# `evenement` : type d'événement du marché qui atteste que l'étape est faite (elle sort des prochaines étapes).
+version_referentiel: 1
+date_referentiel: "2026-12-10"
+statut_validation: a_valider
+source:
+  texte: "Décret n° 2014-1039 du 13 mars 2014 portant réglementation des marchés publics (tel que modifié) et cadrage AFI"
+  article: null
+  version: "enchaînement indicatif des phases — à valider par le service des marchés"
+  date_effet: null
+  lien: null
+
+phases:
+  programmation:
+    - etape: "Inscrire le besoin au plan prévisionnel annuel de passation"
+      responsable: "Service des marchés"
+      piece: "Ligne du plan prévisionnel"
+    - etape: "Vérifier le financement et l'imputation budgétaire"
+      responsable: "Direction financière"
+      piece: "Visa budgétaire"
+  besoin_dossier:
+    - etape: "Définir le besoin : spécifications techniques, quantités, délai de livraison ou d'exécution"
+      responsable: "Direction demanderesse"
+      piece: "Fiche de besoin"
+    - etape: "Établir l'estimation administrative"
+      responsable: "Direction demanderesse"
+      piece: "Estimation détaillée"
+    - etape: "Rédiger le cahier des charges : clauses administratives et techniques, bordereau des prix"
+      responsable: "Service des marchés et direction demanderesse"
+      piece: "Cahier des charges"
+  procedure:
+    - etape: "Vérifier le seuil et choisir la procédure (simplifiée ou appel d'offres)"
+      responsable: "Service des marchés"
+      regle: SEUILS-SIMPLIFIEE
+      piece: "Note de choix de la procédure"
+    - etape: "Désigner la commission compétente"
+      responsable: "Ordonnateur"
+      piece: "Décision de désignation"
+      decision: true
+  publicite:
+    - etape: "Publier l'avis d'appel d'offres sur TUNEPS"
+      evenement: publication
+      responsable: "Service des marchés"
+      piece: "Avis publié"
+      procedures: [appel_offres]
+    - etape: "Assurer la publicité raisonnable et consulter les fournisseurs"
+      responsable: "Service des marchés"
+      piece: "Preuve de publicité ou de consultation"
+      procedures: [simplifiee]
+    - etape: "Répondre aux demandes d'éclaircissement, de la même façon pour tous les candidats"
+      responsable: "Service des marchés"
+      piece: "Réponses diffusées"
+  reception_pv:
+    - etape: "Convoquer les membres de la commission d'achats spécifique"
+      responsable: "Président de la commission"
+      regle: D-SIMPL-CONVOC
+      piece: "Convocation datée"
+      procedures: [simplifiee]
+    - etape: "Ouvrir les plis et dresser le procès-verbal"
+      evenement: ouverture_plis
+      responsable: "Commission d'ouverture des plis"
+      piece: "PV d'ouverture"
+  evaluation:
+    - etape: "Évaluer les offres : conformité, contrôle arithmétique, comparaison avec l'estimation"
+      responsable: "Commission d'évaluation"
+      regle: D-INT-RAPPORT-EVAL
+      piece: "Rapport d'évaluation"
+    - etape: "Proposer l'attribution"
+      responsable: "Commission d'évaluation"
+      piece: "Proposition motivée"
+      decision: true
+  controle:
+    - etape: "Transmettre le dossier complet à la commission de contrôle"
+      evenement: dossier_complet_commission
+      responsable: "Service des marchés"
+      regle: D-COMM-EXAMEN
+      piece: "Bordereau de transmission"
+      procedures: [appel_offres]
+    - etape: "Recueillir l'avis de la commission de contrôle"
+      evenement: avis_commission
+      responsable: "Commission de contrôle des marchés"
+      regle: D-CCM-AVIS
+      piece: "Avis de la commission"
+      procedures: [appel_offres]
+      decision: true
+  signature:
+    - etape: "Publier les résultats et notifier le marché à l'attributaire"
+      responsable: "Organe habilité"
+      piece: "Notification"
+      decision: true
+    - etape: "Signer et approuver le marché"
+      responsable: "Organe habilité"
+      piece: "Marché approuvé"
+      decision: true
+  execution_cloture:
+    - etape: "Émettre l'ordre de service de commencement"
+      evenement: os_commencement
+      responsable: "Direction chargée du suivi"
+      regle: D-CONTRAT-EXECUTION
+      piece: "OS de commencement"
+    - etape: "Suivre l'exécution : situations, décomptes, avancement physique et financier"
+      responsable: "Direction chargée du suivi"
+      regle: D-DECOMPTE-TRAVAUX
+      piece: "Situations et décomptes"
+    - etape: "Prononcer la réception provisoire puis la réception définitive"
+      evenement: reception_definitive
+      responsable: "Commission de réception"
+      piece: "PV de réception"
+      decision: true
+    - etape: "Régler le marché : décompte final, règlement définitif, mainlevée des garanties"
+      evenement: soumission_reglement_definitif
+      responsable: "Direction chargée du suivi et direction financière"
+      regle: D-REGLEMENT-DEF
+      piece: "Règlement définitif"

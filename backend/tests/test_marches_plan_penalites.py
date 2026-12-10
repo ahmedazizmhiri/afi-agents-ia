@@ -47,7 +47,7 @@ def test_regle_penalites_reprend_la_note_afi():
 def test_penalite_formule_taux_contractuel():
     p = penalty_estimate(_m(ht=800_000, den=1000), 45)
     assert p["montant"] == 36_000.0 and p["taux_jour"] == "1/1000" and not p["plafond_atteint"]
-    assert "45 j × 1/1000 × 800 000.000 DT HT = 36 000.000 DT" in p["base_calcul"]
+    assert "45 j × 1/1000 × 800 000 DT HT = 36 000 DT" in p["base_calcul"]
     assert p["applicable"] is False  # estimation d'aide à la décision, jamais une application
 
 
@@ -325,8 +325,10 @@ def test_assistant_plan_previsionnel(client):
     assert r["intention"] == "plan_previsionnel" and "En glissement : 2" in r["message"]
     assert "n° 2 — Fourniture d'équipements de bureau" in r["message"]
     assert any("Plan de démonstration" in w for w in r["avertissements"])
-    dg = _assistant(client, "demo-dg", "dg", "Synthèse du portefeuille")
+    dg = _assistant(client, "demo-dg", "dg", "Tableau de bord du portefeuille")
     assert "Plan 2026 : 2 ligne(s) en glissement" in dg["message"]
+    dg = _assistant(client, "demo-dg", "dg", "Synthèse du portefeuille")
+    assert "Plan prévisionnel 2026 : 2 ligne(s) en glissement" in dg["message"]
     tn = _assistant(client, "demo-acheteur", "passation", "chnowa el glissement fel plan 2026 ?")
     assert tn["intention"] == "plan_previsionnel" and tn["lang"] == "tn"
 

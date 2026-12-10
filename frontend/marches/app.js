@@ -22,6 +22,8 @@
     ce_mois: "Prévu ce mois-ci", a_venir: "À venir", non_planifie: "Non planifié" };
   const CHIPS = {
     passation: [
+      "L'AFI souhaite acquérir 50 ordinateurs. Aide-moi à préparer ce marché.",
+      "Résume-moi les étapes sous forme de tableau",
       "Un marché d'études de 150 000 DT TTC relève-t-il de la procédure simplifiée ?",
       "Quel est le délai d'avis de la commission de contrôle ?",
       "Prépare un projet de PV d'ouverture pour AO-2026-05",
@@ -31,12 +33,16 @@
     suivi: [
       "Quelles sont mes alertes ?",
       "Où en est le marché AO-2026-01 ?",
+      "Et concernant ce même marché, quelles sont les prochaines étapes ?",
+      "Le marché est réalisé à 40 % alors que 65 % du délai est consommé. Analyse la situation.",
       "Délai de paiement si l'ordre de paiement est du 30/11/2026",
       "ما هو أجل الخلاص بعد إذن الدفع؟",
       "9adech fadhel 3al marché AO-2026-01 ?",
       "Pénalités pour 45 jours de retard, marché de 800 000 DT HT au taux 1/1000",
     ],
     dg: [
+      "Quels sont les marchés les plus critiques ?",
+      "Prépare une synthèse pour la Direction Générale",
       "Synthèse du portefeuille",
       "Quels marchés sont en retard ?",
       "Quelles lignes du plan prévisionnel ont glissé ?",
@@ -45,7 +51,11 @@
   };
 
   const state = { token: null, mode: null, csrf: null, user: null, users: [], tab: "passation", markets: [], rules: [], selectedRef: null,
-    referentiel: null };
+    referentiel: null,
+    // Contexte de conversation renvoyé par le serveur, un par assistant : marché en cours, besoin en préparation,
+    // dernière question. Le serveur le revalide à chaque tour et réapplique le contrôle d'accès.
+    contextes: {},
+    voice: { mode: "navigateur", dictee: false, duree_max_s: 30 }, micAllowed: false };
 
   // ------------------------------------------------------------------------------------------ utilitaires
   const $ = (sel, root = document) => root.querySelector(sel);
@@ -182,6 +192,7 @@
     $("#login-card").hidden = true;
     $("#user-badge").textContent = me ? me.role : "";
     state.selectedRef = null;
+    resetConversation();
     $("#assistant-select").querySelector('option[value="dg"]').disabled = !can("marches.dg.read");
     if (!can("marches.dg.read") && $("#assistant-select").value === "dg") $("#assistant-select").value = "passation";
     syncAssistant();
@@ -754,7 +765,7 @@
     $("#chat-input").value = b.textContent;
     $("#chat-form").requestSubmit();
   });
-  $("#assistant-select").addEventListener("change", renderChips);
+  $("#assistant-select").addEventListener("change", () => { renderChips(); showContext(); });
   $("#lang-select").addEventListener("change", () => {
     const l = $("#lang-select").value;
     $("#chat-input").dir = l === "ar" ? "rtl" : "auto";
@@ -776,21 +787,198 @@
     const message = input.value.trim();
     if (!message) return;
     input.value = "";
+    setVoiceStatus("");
     addMsg(esc(message), "user");
     const pending = addMsg("…", "bot");
-    const body = { assistant: $("#assistant-select").value, message, date_reference: refDate() };
+    const assistant = $("#assistant-select").value;
+    const body = { assistant, message, date_reference: refDate() };
     if ($("#lang-select").value) body.lang = $("#lang-select").value;
     if (state.tab === "suivi" && state.selectedRef) body.marche_ref = state.selectedRef;
+    if (state.contextes[assistant]) body.contexte = state.contextes[assistant];
     const r = await api("/assistant", { method: "POST", body });
     pending.remove();
     if (!r.ok) { addMsg(esc(errText(r)), "bot refus"); return; }
     const d = r.data;
+    state.contextes[assistant] = d.contexte || null;
+    showContext();
     const sources = (d.sources || []).map((s) => `• ${esc(s.regle || s.reference || "")} ${esc(s.texte || s.document || "")} — ${esc(s.article)} — ${esc(s.version || "")}`).join("\n");
-    addMsg(`${esc(d.message)}${sources ? `<span class="meta" dir="ltr">${sources}</span>` : ""}
-      <span class="meta">${esc(d.intention)} · ${esc(d.lang)} · audit n° ${esc(d.audit_id)}</span>`,
+    const div = addMsg(`${esc(d.message)}${sources ? `<span class="meta" dir="ltr">${sources}</span>` : ""}
+      <span class="meta">${esc(d.intention)} · ${esc(d.lang)}${d.reprise ? " · reprise de la question précédente" : ""} · audit n° ${esc(d.audit_id)}</span>`,
       d.refus ? "bot refus" : "bot", d.direction);
+    if (d.format === "tableau" && d.tableau) div.insertBefore(renderTable(d.tableau), div.querySelector(".meta"));
     if (d.donnees && d.donnees.projet && state.tab === "suivi" && state.selectedRef) loadDetail(state.selectedRef);
   });
+
+  // Tableau construit nœud par nœud (textContent) : aucune donnée n'est interprétée comme du HTML.
+  function renderTable(t) {
+    const wrap = document.createElement("div");
+    wrap.className = "chat-table";
+    const table = document.createElement("table");
+    if (t.titre) table.createCaption().textContent = t.titre;
+    const head = table.createTHead().insertRow();
+    (t.colonnes || []).forEach((c) => {
+      const th = document.createElement("th");
+      th.scope = "col";
+      th.textContent = c;
+      head.appendChild(th);
+    });
+    const tbody = table.createTBody();
+    (t.lignes || []).forEach((ligne) => {
+      const tr = tbody.insertRow();
+      ligne.forEach((v) => { tr.insertCell().textContent = v ?? ""; });
+    });
+    wrap.appendChild(table);
+    return wrap;
+  }
+
+  const WELCOME = "Bonjour. Je prépare, vérifie, calcule et trace ; je ne décide jamais. Posez votre question en français, "
+    + "en arabe, en tunisien ou en anglais. Je garde le fil de la conversation : « ce même marché », « en détail », "
+    + "« synthèse courte », « sous forme de tableau ». ↺ repart de zéro.\nمرحبا — نجم نعاونك بالعربية أو بالتونسي.";
+
+  function resetConversation() {
+    state.contextes = {};
+    $("#chat-log").replaceChildren();
+    addMsg(esc(WELCOME), "bot");
+    showContext();
+  }
+
+  // Bandeau du sujet en cours : l'utilisateur voit ce que l'assistant a retenu (et peut repartir de zéro).
+  function showContext() {
+    const ctx = state.contextes[$("#assistant-select").value];
+    const parts = [];
+    if (ctx && ctx.marche_ref) parts.push(`Marché en cours : ${ctx.marche_ref}`);
+    if (ctx && ctx.besoin) {
+      const b = ctx.besoin;
+      const label = [b.quantite, b.objet].filter((v) => v !== null && v !== undefined && v !== "").join(" ") || b.categorie || "";
+      parts.push(`Besoin : ${label}${b.montant ? ` — ${fmtDT(b.montant)}${b.est_ht ? " HT" : " TTC"}` : ""}`);
+    }
+    if (ctx && ctx.sujet === "besoin" && parts.length > 1) parts.reverse();
+    const el = $("#chat-context");
+    el.textContent = parts.join(" · ");
+    el.hidden = !parts.length;
+  }
+  $("#chat-reset").addEventListener("click", () => { resetConversation(); $("#chat-input").focus(); });
+
+  // ------------------------------------------------------------------------------------------ dictée
+  // Même service que Dalila. Hébergée : l'audio est transcrit sur le serveur de l'AFI puis effacé, avec le
+  // vocabulaire des marchés publics. Navigateur : reconnaissance Web Speech, après un avertissement explicite.
+  // Dans les deux cas le texte est d'abord placé dans la zone de saisie, relu, puis envoyé par l'utilisateur.
+  const MIC_LANGS = { fr: "fr-FR", en: "en-US", ar: "ar-TN", tn: "ar-TN" };
+
+  function setVoiceStatus(text) {
+    const el = $("#voice-status");
+    el.textContent = text || "";
+    el.hidden = !text;
+  }
+
+  async function initMic() {
+    try {
+      const res = await fetch("/carte/voix");
+      if (res.ok) state.voice = await res.json();
+    } catch { /* reconnaissance du navigateur par défaut */ }
+    let engine = null;
+    if (state.voice.mode === "heberge") {
+      if (state.voice.dictee && navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder) engine = hostedRecorder();
+    } else {
+      const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (Rec) engine = browserRecognizer(Rec);
+    }
+    if (!engine) return;
+    $("#mic-consent-hosted").hidden = state.voice.mode !== "heberge";
+    $("#mic-consent-browser").hidden = state.voice.mode === "heberge";
+    const consentKey = `marches_mic_${state.voice.mode}`;
+    state.micAllowed = localStorage.getItem(consentKey) === "yes";
+    const btn = $("#chat-mic");
+    btn.hidden = false;
+    btn.addEventListener("click", () => {
+      if (btn.classList.contains("busy")) return;
+      if (btn.classList.contains("listening")) { engine.stop(); return; }
+      if (state.micAllowed) { engine.start(btn); return; }
+      const dlg = $("#mic-consent");
+      dlg.addEventListener("close", function onClose() {
+        dlg.removeEventListener("close", onClose);
+        if (dlg.returnValue === "yes") { state.micAllowed = true; localStorage.setItem(consentKey, "yes"); engine.start(btn); }
+      });
+      dlg.showModal();
+    });
+  }
+
+  function browserRecognizer(Rec) {
+    let rec = null;
+    return {
+      start(btn) {
+        rec = new Rec();
+        rec.lang = MIC_LANGS[$("#lang-select").value] || "fr-FR";
+        rec.interimResults = true;
+        rec.onresult = (e) => {
+          $("#chat-input").value = Array.from(e.results).map((x) => x[0].transcript).join(" ").slice(0, 1000);
+        };
+        rec.onend = () => { btn.classList.remove("listening"); setVoiceStatus("Relisez le texte, corrigez-le si besoin, puis envoyez."); };
+        rec.onerror = () => { btn.classList.remove("listening"); setVoiceStatus("Dictée interrompue. Écrivez votre question."); };
+        btn.classList.add("listening");
+        setVoiceStatus("Je vous écoute… Touchez 🎤 pour terminer.");
+        rec.start();
+      },
+      stop() { if (rec) rec.stop(); },
+    };
+  }
+
+  function hostedRecorder() {
+    const TYPES = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4", "audio/webm"];
+    let rec = null;
+    let timer = null;
+    return {
+      async start(btn) {
+        let stream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+        } catch {
+          setVoiceStatus("Micro inaccessible : autorisez-le dans le navigateur, ou écrivez votre question.");
+          return;
+        }
+        const mimeType = TYPES.find((t) => MediaRecorder.isTypeSupported(t));
+        rec = new MediaRecorder(stream, mimeType ? { mimeType, audioBitsPerSecond: 32000 } : undefined);
+        const chunks = [];
+        rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+        rec.onstop = () => {
+          clearTimeout(timer);
+          stream.getTracks().forEach((t) => t.stop());
+          btn.classList.remove("listening");
+          const type = (rec.mimeType || mimeType || "audio/webm").split(";")[0];
+          transcribeHosted(new Blob(chunks, { type }), btn);
+        };
+        rec.start();
+        btn.classList.add("listening");
+        setVoiceStatus(`Je vous écoute… Touchez 🎤 pour terminer (${state.voice.duree_max_s} s au maximum).`);
+        timer = setTimeout(() => { if (rec.state !== "inactive") rec.stop(); }, (state.voice.duree_max_s - 0.5) * 1000);
+      },
+      stop() { if (rec && rec.state !== "inactive") rec.stop(); },
+    };
+  }
+
+  async function transcribeHosted(blob, btn) {
+    btn.classList.add("busy");
+    setVoiceStatus("Transcription en cours…");
+    const params = new URLSearchParams({ domaine: "marches" });
+    if ($("#lang-select").value) params.set("lang", $("#lang-select").value);
+    try {
+      const res = await fetch(`/carte/voix/dictee?${params}`,
+                              { method: "POST", headers: { "Content-Type": blob.type || "audio/webm" }, body: blob });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setVoiceStatus(typeof data.detail === "string" ? data.detail : "Transcription impossible. Écrivez votre question.");
+        return;
+      }
+      if (!data.texte) { setVoiceStatus("Je n'ai rien entendu. Réessayez, ou écrivez votre question."); return; }
+      $("#chat-input").value = data.texte.slice(0, 1000);
+      $("#chat-input").focus();
+      setVoiceStatus("Relisez le texte, corrigez-le si besoin, puis envoyez.");
+    } catch {
+      setVoiceStatus("Service vocal injoignable. Écrivez votre question.");
+    } finally {
+      btn.classList.remove("busy");
+    }
+  }
 
   $("#chat-toggle").addEventListener("click", () => $("#chat").classList.toggle("open"));
   $("#chat-close").addEventListener("click", () => $("#chat").classList.remove("open"));
@@ -800,7 +988,8 @@
   $("#user-select").addEventListener("change", (e) => setUser(e.target.value));
   $("#ref-date").value = new Date().toISOString().slice(0, 10);
   $("#ref-date").addEventListener("change", async () => { await loadMarkets(); loadTab(state.tab); });
-  addMsg("Bonjour. Je prépare, vérifie, calcule et trace ; je ne décide jamais. Posez votre question en français, en arabe ou en tunisien.\nمرحبا — نجم نعاونك بالعربية أو بالتونسي.", "bot");
+  resetConversation();
+  initMic();
   const initialTab = location.hash.slice(1);
   if (TABS.includes(initialTab) && initialTab !== state.tab) {
     state.tab = initialTab;
