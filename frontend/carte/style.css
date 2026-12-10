@@ -45,7 +45,40 @@ body { display: flex; flex-direction: column; background: var(--afi-pale); }
 
 /* Disposition : carte + chat */
 .layout { flex: 1; display: flex; min-height: 0; position: relative; }
+.map-wrap { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .map { flex: 1; min-height: 300px; }
+
+/* Filtres de la carte : une rangée au-dessus de la carte */
+.filters { background: #fff; border-bottom: 1px solid #d5e2ee; padding: 6px 12px; font-size: 13px; }
+.filters-head { display: flex; align-items: center; gap: 10px; }
+.filters-toggle {
+  border: 1px solid #c8d6e3; background: #fff; color: var(--afi-navy); border-radius: 8px; padding: 3px 10px;
+  font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap;
+}
+.filters-toggle::before { content: "▾ "; }
+.filters-toggle[aria-expanded="false"]::before { content: "▸ "; }
+.filters.actif .filters-toggle { background: var(--afi-pale); border-color: var(--afi-blue); }
+.filters-result { margin: 0; flex: 1; min-width: 0; color: #3d4a57; }
+.filters-result.warn { color: #a63a12; font-weight: 600; }
+.filters-body { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 16px; padding-top: 8px; }
+.filters-body[hidden] { display: none; }
+.f-field { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: #5b6875; }
+.f-field select, .f-field input {
+  font: inherit; font-size: 13px; color: var(--text); background: #fff;
+  border: 1px solid #c8d6e3; border-radius: 6px; padding: 4px 6px;
+}
+.f-field select { max-width: 15em; }
+.f-field input { width: 7.5em; }
+.f-range { display: flex; align-items: center; gap: 4px; }
+.f-range input { width: 6.5em; }
+.f-statuts { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.f-statuts legend { padding: 0 0 4px; font-size: 12px; color: #5b6875; }
+.f-statuts label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.f-statuts .dot { border-color: transparent; }
+.f-actions { display: flex; gap: 6px; }
+.f-actions .btn { padding: 5px 11px; font-size: 13px; }
+.filters :focus-visible { outline: 2px solid var(--afi-sky); outline-offset: 1px; }
+.popup .filtre-info { color: var(--afi-navy); font-weight: 600; }
 .map-fallback { flex: 1; padding: 16px; overflow: auto; }
 .map-fallback li button { background: none; border: 0; color: var(--afi-blue); cursor: pointer; text-decoration: underline; }
 
@@ -178,4 +211,10 @@ body { display: flex; flex-direction: column; background: var(--afi-pale); }
     padding: 12px 18px; background: var(--afi-blue); color: #fff; font-size: 15px; box-shadow: 0 4px 14px rgba(0,0,0,.25);
   }
   .composer-foot span:last-child { display: none; }
+  .filters { padding: 6px 10px; }
+  .filters-body { max-height: 52vh; overflow-y: auto; gap: 8px 10px; }
+  .f-field { flex: 1 1 40%; }
+  .f-field select, .f-field input, .f-range input { width: 100%; max-width: none; }
+  .f-range { min-width: 0; }
+  .f-statuts, .f-actions { flex: 1 1 100%; }
 }

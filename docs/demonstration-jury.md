@@ -110,6 +110,12 @@ une balise. La démonstration n'en a pas besoin.
 - **Ergonomie** à montrer : bandeau du sujet en cours et bouton ↺, exemples cliquables, tableaux lisibles,
   arabe de droite à gauche, affichage mobile (fenêtre réduite à 390 px), mention « Décision = humain habilité »
   sous chaque aide à la décision, base de calcul dépliable sous chaque montant.
+- **Filtres de la carte** : choisir l'activité « Textile et habillement », puis une surface de 1 000 à 5 000 m²
+  et un prix maximal de 120 DT/m². Le résumé annonce 15 lots dans 6 zones, dont 2 réservés, et 6 zones écartées
+  parce que l'activité n'y est pas autorisée ; ces zones sont grisées. Ouvrir une zone retenue : la ligne
+  « Vos filtres » donne le nombre de lots et le statut de l'activité ; « Voir les lots » grise les lots hors
+  filtres. Cliquer sur « Demander à Dalila » : elle propose 13 lots, soit les 15 moins les 2 réservés, qu'elle
+  ne propose jamais. Test : `test_dalila_carte_filtres.py`.
 - **Traçabilité** : onglet Audit, « Vérifier l'intégrité de la chaîne » ; chaque question posée aux assistants
   Marchés, chaque calcul et chaque refus y figure.
 

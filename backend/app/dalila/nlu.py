@@ -225,6 +225,9 @@ _MIN_WORDS = re.compile(r"(au moins|minimum|min|plus de|superieur a|at least|mor
 _MAX_WORDS = re.compile(r"(moins de|max|maximum|au plus|pas plus de|jusqu'a|inferieur a|under|below|less than|up to|within|"
                         r"اقل من|حتى|a9al men|akal men|ma yfoutech|maximum|hochstens|unter|bis|en fazla|altinda|kadar|"
                         r"ne depasse pas|budget de|budget|ميزانية|mizania|mizaniya|bütçe|butce)\s*\S{0,3}\s*$")
+# Borne placée après la surface : « 3 000 m² maximum », « 2 000 m² au moins »
+_MIN_APRES = re.compile(r"^\s*(au minimum|minimum|min|au moins|at least|minimal|mindestens|en az|على الاقل)(?!\w)")
+_MAX_APRES = re.compile(r"^\s*(au maximum|maximum|max|au plus|at most|maximal|hochstens|en fazla|على الاكثر)(?!\w)")
 _RANGE_FULL = re.compile(
     r"(?:entre|between|zwischen|بين|bin|from|de)\s+(?P<a>\d[\d .,]*?)\s*(?:m2|metres?)?\s*"
     r"(?:et|and|und|و|w|a|to|-|ila|ile|bis)\s+(?P<b>\d[\d .,]*?)\s*(?P<unit>m2|metres carres|metres|metre|sqm|متر مربع|متر|mitr|qm|"
@@ -327,9 +330,9 @@ def _extract_numbers(text: str, lang: str, p: Parsed) -> set[str]:
         if kind == "surface":
             if pending_range is not None:
                 p.surface_min, p.surface_max, pending_range = pending_range, value, None
-            elif _MIN_WORDS.search(before):
+            elif _MIN_WORDS.search(before) or _MIN_APRES.match(after):
                 p.surface_min = value
-            elif _MAX_WORDS.search(before) and not _MONEY_CTX.search(before):
+            elif (_MAX_WORDS.search(before) and not _MONEY_CTX.search(before)) or _MAX_APRES.match(after):
                 p.surface_max = value
             else:
                 p.surface_cible = value

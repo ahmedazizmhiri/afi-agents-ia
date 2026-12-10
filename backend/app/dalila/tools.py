@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from datetime import date
+from typing import Any
 
 from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session, selectinload
@@ -165,6 +166,46 @@ def _matches(lot: Lot, c: dict) -> bool:
         if zone_allows(lot.zone, secteur) is False:
             return False
     return True
+
+
+STATUTS_CARTE = ("disponible", "enchere", "reserve")
+
+
+def filtre_carte(db: Session, *, statuts: tuple[str, ...] = STATUTS_CARTE, secteur: str | None = None,
+                 surface_min: float | None = None, surface_max: float | None = None,
+                 prix_m2_max: float | None = None, budget_max: float | None = None) -> dict[str, Any]:
+    """Filtres de la carte, avec les règles de la recherche de Dalila : un lot sans prix ne satisfait pas un
+    critère de prix ; une zone dont le cahier des charges interdit l'activité est écartée ; une zone sans cahier
+    des charges dans la base reste proposée, l'activité y est « à confirmer » (rien n'est présumé)."""
+    zones: dict[int, dict[str, Any]] = {}
+    interdites: set[int] = set()
+    reserves = 0  # visibles sur la carte, mais Dalila ne les propose pas : le résumé les distingue
+    for lot in _load_lots(db, statuts=tuple(s for s in statuts if s in STATUTS_CARTE)):
+        if surface_min is not None and lot.superficie_m2 < surface_min:
+            continue
+        if surface_max is not None and lot.superficie_m2 > surface_max:
+            continue
+        if prix_m2_max is not None and (lot.prix_m2 is None or lot.prix_m2 > prix_m2_max):
+            continue
+        if budget_max is not None and (lot.prix_m2 is None or lot.superficie_m2 * lot.prix_m2 > budget_max):
+            continue
+        activite = None
+        if secteur:
+            permis = zone_allows(lot.zone, secteur)
+            if permis is False:
+                interdites.add(lot.zone_id)
+                continue
+            activite = "autorisee" if permis else "a_confirmer"
+        z = zones.setdefault(lot.zone_id, {"id": lot.zone_id, "lots": [], "activite": activite})
+        z["lots"].append(lot.id)
+        reserves += lot.statut == "reserve"
+    retenues = sorted(zones.values(), key=lambda z: z["id"])
+    for z in retenues:
+        z["lots"].sort()
+    return {"zones": retenues, "total_zones": len(retenues), "total_lots": sum(len(z["lots"]) for z in retenues),
+            "lots_reserves": reserves,
+            "zones_activite_a_confirmer": sum(1 for z in retenues if z["activite"] == "a_confirmer"),
+            "zones_activite_interdite": len(interdites - zones.keys())}
 
 
 def _rank_key(lot: Lot, c: dict) -> float:

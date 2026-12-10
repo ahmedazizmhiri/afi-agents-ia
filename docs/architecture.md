@@ -135,6 +135,7 @@ Chaque étape est écrite au journal d'audit.
 | API Python (FastAPI) à côté du site Laravel | Option prévue par les exigences ; le site appelle `POST /carte/chatbot` et intègre le widget tel quel | Deux piles à exploiter |
 | SQLAlchemy 2 : SQLite en démo, MariaDB en production | Même code, démo installable en une commande, base de production de l'AFI | Pas de fonctionnalité propre à un moteur |
 | Contexte de conversation porté par le client (Marchés) | Aucun état de session à protéger côté serveur ; chaque tour est revalidé et soumis au RBAC | Le client renvoie quelques centaines d'octets à chaque question |
+| Filtres de la carte calculés par le serveur (`tools.filtre_carte`) | Mêmes règles que la recherche de Dalila (lot sans prix, cahier des charges, activité « à confirmer ») : la carte et l'assistante ne se contredisent pas | Un aller-retour par changement de filtre (de l'ordre de 10 à 40 ms sur le référentiel réel) |
 | Session côté serveur (Dalila) | Visiteurs anonymes : critères et dernière question (anonymisée) gardés par identifiant de session | Aucune purge automatique des sessions pour l'instant (voir limites et backlog) |
 | Ontologie RDF + apprentissage contrôlé | Les synonymes appris sont publiés par un humain, versionnés, testés en non-régression et annulables | Plus lent qu'un apprentissage automatique, volontairement |
 | Voix hébergée (Whisper, Piper) en option | Aucun audio ne quitte l'AFI ; vocabulaire guidé par domaine (lieux pour Dalila, marchés publics pour les assistants internes) | Ressources serveur (CPU) à prévoir |

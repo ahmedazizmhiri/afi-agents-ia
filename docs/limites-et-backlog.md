@@ -97,6 +97,10 @@
   signalé comme provisoire. L'estimation n'est pas une décision : l'application reste à l'organe habilité.
 - **Plan prévisionnel** : les jalons sont prévus au mois près, donc le glissement l'est aussi. L'avancement vient
   des saisies de la passation et des marchés liés : un marché conduit hors de l'outil reste « à renseigner ».
+- **Filtres de la carte** : afi.sql ne contient pas les cahiers des charges des zones. Sur le référentiel réel,
+  le filtre par activité n'écarte donc aucune zone : toutes sont marquées « activité à confirmer » jusqu'à la
+  saisie des cahiers des charges. Sans carte (mode hors ligne), les filtres ne s'appliquent pas à la liste des
+  zones ; « Demander à Dalila » reste utilisable.
 - **Carte** : les fonds OpenStreetMap et Leaflet sont chargés depuis Internet. En mode hors ligne, une liste des
   zones s'affiche à la place.
 
@@ -109,5 +113,4 @@
 | P0 | Raccordement au fournisseur d'identité de l'AFI, mise en service HTTPS et des sauvegardes (voir [exploitation.md](exploitation.md)) |
 | P1 | Évaluation de la voix hébergée avec de vrais enregistrements (dialectes compris) et choix du modèle ; relecture native des gabarits dialectaux et des libellés traduits |
 | P2 | Connecteur TUNEPS, OCR, alertes par e-mail pour les échéances des marchés |
-| P1 | Filtres sur la carte (secteur, prix, surface, statut) |
 | P1 | Purge des sessions de Dalila selon la durée de conservation retenue |

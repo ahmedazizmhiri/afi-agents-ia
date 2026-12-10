@@ -28,6 +28,7 @@
   sessionStorage.setItem("dalila_session", sessionId);
 
   const state = { history: [], zoneId: null, zones: new Map(), lotLayer: null, lotMarkers: new Map(), tts: false,
+                  lotProps: new Map(), lotZoneId: null, filtre: null, secteurs: new Map(),
                   micAllowed: false, busy: false,
                   // Voix : "navigateur" (Web Speech) ou "heberge" (dictée et lecture sur les serveurs de l'AFI)
                   voice: { mode: "navigateur", dictee: false, lecture: [], duree_max_s: 30 }, audio: null, speakSeq: 0 };
@@ -37,6 +38,7 @@
   // ---------------------------------------------------------------------------------------------------
   let map = null;
   const zoneMarkers = new Map();
+  const zoneContours = new Map();
 
   function zoneColor(p) {
     if (p.lots_disponibles > 0) return "#008F39";
@@ -54,6 +56,7 @@
       p.surface_min != null ? el("div", { class: "row", text: `Surfaces proposées : ${fmt(p.surface_min)} à ${fmt(p.surface_max)} m²` }) : null,
       p.secteurs_autorises.length ? el("div", { class: "row muted", text: "Activités : " + p.secteurs_autorises.slice(0, 5).join(", ") })
         : p.secteurs_connus === false ? el("div", { class: "row muted", text: "Activités autorisées : à confirmer auprès de l'AFI" }) : null,
+      filtreLigne(p.id),
       Object.keys(p.capacites || {}).length ? el("div", { class: "row muted",
         text: "Réseaux : " + Object.entries(p.capacites).map(([k, v]) => `${RESEAU[k] || k} ${v}`).join(" · ") }) : null,
       el("div", { class: "actions" },
@@ -89,6 +92,11 @@
     const data = await res.json();
     const list = $("#zone-list");
     $("#demo-banner").hidden = !data.demo;  // bandeau seulement si les données affichées sont fictives
+    const select = $("#filters").elements.secteur;
+    for (const s of data.secteurs || []) {
+      state.secteurs.set(s.code, s.libelle);
+      select.append(el("option", { value: s.code, text: s.libelle }));
+    }
     for (const f of data.features) {
       const p = f.properties;
       state.zones.set(p.id, { ...p, lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] });
@@ -96,8 +104,8 @@
         onclick: () => { setZoneContext(p.id); openChat(); } })));
       if (!map) continue;
       if (p.contour) {  // contour officiel de la zone (plan AFI), sous le marqueur
-        L.geoJSON(p.contour, { interactive: false,
-          style: { color: "#12406a", weight: 2, opacity: .8, fillColor: zoneColor(p), fillOpacity: .08 } }).addTo(map);
+        zoneContours.set(p.id, L.geoJSON(p.contour, { interactive: false,
+          style: { color: "#12406a", weight: 2, opacity: .8, fillColor: zoneColor(p), fillOpacity: .08 } }).addTo(map));
       }
       const m = L.circleMarker([f.geometry.coordinates[1], f.geometry.coordinates[0]], {
         radius: 9, color: "#fff", weight: 2, fillColor: zoneColor(p), fillOpacity: .95,
@@ -107,6 +115,7 @@
       m.on("click", () => setZoneContext(p.id));
       zoneMarkers.set(p.id, m);
     }
+    appliquerFiltre();
   }
 
   async function showLots(zoneId, highlightLotId = null) {
@@ -118,6 +127,8 @@
     const data = await res.json();
     if (state.lotLayer) state.lotLayer.remove();
     state.lotMarkers.clear();
+    state.lotProps.clear();
+    state.lotZoneId = zoneId;
     state.lotLayer = L.featureGroup().addTo(map);
     if (data.zone && data.zone.contour) {
       L.geoJSON(data.zone.contour, { interactive: false,
@@ -126,24 +137,190 @@
     let contours = 0;
     for (const f of data.features) {
       const p = f.properties;
-      const color = STATUT_COULEUR[p.statut] || "#8a96a3";
-      const propose = PROPOSE.has(p.statut);
       const layer = L.geoJSON(f, {
         // Lot avec contour réel : polygone fin, liseré blanc ; sinon pastille à position indicative
-        style: () => ({ color: "#ffffff", weight: 1, fillColor: color, fillOpacity: propose ? .85 : .45 }),
-        pointToLayer: (_f, latlng) => L.circleMarker(latlng, { radius: 6, color: "#12406a", weight: 1, fillColor: color, fillOpacity: .9 }),
+        style: () => styleLot(p, false, false),
+        pointToLayer: (_f, latlng) => L.circleMarker(latlng, styleLot(p, true, false)),
       }).addTo(state.lotLayer);
       if (!p.position_indicative) contours += 1;
       layer.bindTooltip(`${p.reference} — ${STATUT[p.statut] || p.statut}`);
       layer.bindPopup(() => lotPopup(p, zone.nom));
       state.lotMarkers.set(p.id, layer);
+      state.lotProps.set(p.id, p);
     }
+    styliserLots();
     const bounds = state.lotLayer.getBounds();
     if (contours && bounds.isValid()) map.flyToBounds(bounds, { padding: [24, 24], maxZoom: 18, duration: .8 });
     else map.flyTo([zone.lat, zone.lon], 15, { duration: .8 });
     if (highlightLotId && state.lotMarkers.has(highlightLotId)) {
       setTimeout(() => state.lotMarkers.get(highlightLotId).openPopup(), 900);
     }
+  }
+
+  // ---------------------------------------------------------------------------------------------------
+  // Filtres de la carte : mêmes règles que la recherche de Dalila (GET /api/dalila/zones/filtre).
+  // Un lot sans prix ne passe pas un critère de prix ; une zone dont le cahier des charges interdit
+  // l'activité est écartée ; sans cahier des charges dans la base, l'activité reste « à confirmer ».
+  // ---------------------------------------------------------------------------------------------------
+  const STATUTS_FILTRE = ["disponible", "enchere", "reserve"];
+  const CHAMPS_NOMBRE = ["surface_min", "surface_max", "prix_m2_max", "budget_max"];
+  let filtreTimer = null;
+  let filtreCtrl = null;
+  const nb = (n, un, plusieurs) => `${fmt(n)} ${n > 1 ? plusieurs : un}`;
+
+  function lireFiltres() {
+    const form = $("#filters");
+    const f = { secteur: form.elements.secteur.value || null,
+                statuts: [...form.querySelectorAll('input[name="statut"]:checked')].map((c) => c.value) };
+    for (const k of CHAMPS_NOMBRE) {
+      const input = form.elements[k];
+      const v = input.value.trim();
+      f[k] = input.validity.badInput ? NaN : v === "" ? null : Number(v);
+      if (f[k] != null && !(f[k] >= 0)) f[k] = NaN;
+    }
+    f.actif = Boolean(f.secteur) || CHAMPS_NOMBRE.some((k) => f[k] != null) || f.statuts.length < STATUTS_FILTRE.length;
+    return f;
+  }
+
+  function filtreInvalide(f) {
+    if (CHAMPS_NOMBRE.some((k) => Number.isNaN(f[k]))) return "Saisissez des nombres positifs.";
+    if (!f.statuts.length) return "Cochez au moins un statut.";
+    if (f.surface_min != null && f.surface_max != null && f.surface_min > f.surface_max) {
+      return "La surface minimale dépasse la surface maximale.";
+    }
+    return null;
+  }
+
+  function planifierFiltre() { clearTimeout(filtreTimer); filtreTimer = setTimeout(appliquerFiltre, 300); }
+
+  function afficherResultat(texte, alerte = false) {
+    const out = $("#filters-result");
+    out.textContent = texte;
+    out.classList.toggle("warn", alerte);
+  }
+
+  async function appliquerFiltre() {
+    const f = lireFiltres();
+    const erreur = filtreInvalide(f);
+    if (erreur) { afficherResultat(erreur, true); return; }
+    const q = new URLSearchParams({ statuts: f.statuts.join(",") });
+    for (const k of ["secteur", ...CHAMPS_NOMBRE]) if (f[k] != null) q.set(k, f[k]);
+    filtreCtrl?.abort();
+    filtreCtrl = new AbortController();
+    let data;
+    try {
+      const res = await fetch(`/api/dalila/zones/filtre?${q}`, { signal: filtreCtrl.signal });
+      data = await res.json();
+      if (!res.ok) { afficherResultat(typeof data.detail === "string" ? data.detail : "Filtres invalides.", true); return; }
+    } catch (err) {
+      if (err.name !== "AbortError") afficherResultat("Filtres momentanément indisponibles.", true);
+      return;
+    }
+    state.filtre = f.actif ? { criteres: f, zones: new Map(data.zones.map((z) => [z.id, { lots: new Set(z.lots), activite: z.activite }])) } : null;
+    afficherResultat(resumeFiltre(data, f), f.actif && !data.total_lots);
+    $("#filters").classList.toggle("actif", f.actif);
+    styliserZones();
+    styliserLots();
+  }
+
+  function resumeFiltre(d, f) {
+    // Les lots réservés sont montrés sur la carte, mais Dalila ne les propose pas : on les distingue
+    const reserves = d.lots_reserves && d.lots_reserves < d.total_lots
+      ? `, dont ${nb(d.lots_reserves, "réservé", "réservés")}` : "";
+    if (!f.actif) return `${nb(d.total_lots, "lot", "lots")} dans ${nb(d.total_zones, "zone", "zones")}${reserves}.`;
+    const parts = [d.total_lots
+      ? `${nb(d.total_lots, "lot", "lots")} dans ${nb(d.total_zones, "zone", "zones")} ${d.total_lots > 1 ? "correspondent" : "correspond"} à vos filtres${reserves}.`
+      : "Aucun lot ne correspond à vos filtres."];
+    if (d.zones_activite_a_confirmer) {
+      parts.push(`Activité à confirmer auprès de l'AFI dans ${nb(d.zones_activite_a_confirmer, "zone", "zones")} (cahier des charges non renseigné).`);
+    }
+    if (d.zones_activite_interdite) {
+      parts.push(`${nb(d.zones_activite_interdite, "zone écartée", "zones écartées")} : activité non autorisée.`);
+    }
+    return parts.join(" ");
+  }
+
+  function etatZone(id) {
+    if (!state.filtre) return "normal";
+    const z = state.filtre.zones.get(id);
+    if (!z) return "hors";
+    return z.activite === "a_confirmer" ? "a_confirmer" : "retenue";
+  }
+
+  function styliserZones() {
+    for (const [id, m] of zoneMarkers) {
+      const etat = etatZone(id);
+      const hors = etat === "hors";
+      // Hors filtres : pastille grise plus petite ; « à confirmer » : liseré bleu en pointillé (forme et
+      // infobulle, pas seulement la couleur)
+      const p = state.zones.get(id);
+      m.setStyle({ radius: hors ? 6 : 9, opacity: 1, fillOpacity: hors ? .6 : .95, fillColor: hors ? "#a3adb8" : zoneColor(p),
+                   color: etat === "a_confirmer" ? "#12406a" : "#fff", dashArray: etat === "a_confirmer" ? "3 2" : null });
+      const n = state.filtre?.zones.get(id)?.lots.size || 0;
+      const nom = state.zones.get(id)?.nom || "";
+      m.setTooltipContent(etat === "normal" ? nom : hors ? `${nom} — aucun lot ne correspond`
+        : `${nom} — ${nb(n, "lot correspond", "lots correspondent")}${etat === "a_confirmer" ? " · activité à confirmer" : ""}`);
+      if (!hors) m.bringToFront();
+      zoneContours.get(id)?.setStyle({ opacity: hors ? .25 : .8, fillOpacity: hors ? .02 : .08 });
+    }
+  }
+
+  function styleLot(p, pastille, estompe) {
+    const color = STATUT_COULEUR[p.statut] || "#8a96a3";
+    if (pastille) return { radius: 6, color: "#12406a", weight: 1, opacity: estompe ? .35 : 1, fillColor: color, fillOpacity: estompe ? .2 : .9 };
+    return { color: "#ffffff", weight: 1, opacity: estompe ? .4 : 1, fillColor: color,
+             fillOpacity: estompe ? .12 : PROPOSE.has(p.statut) ? .85 : .45 };
+  }
+
+  function styliserLots() {
+    const retenus = state.filtre?.zones.get(state.lotZoneId)?.lots;
+    for (const [id, layer] of state.lotMarkers) {
+      const p = state.lotProps.get(id);
+      const estompe = Boolean(state.filtre) && !(retenus && retenus.has(id));
+      layer.eachLayer((l) => l.setStyle(styleLot(p, l instanceof L.CircleMarker, estompe)));
+      layer.setTooltipContent(`${p.reference} — ${STATUT[p.statut] || p.statut}${estompe ? " · hors filtres" : ""}`);
+    }
+  }
+
+  function filtreLigne(zoneId) {
+    if (!state.filtre) return null;
+    const z = state.filtre.zones.get(zoneId);
+    const texte = !z ? "Vos filtres : aucun lot dans cette zone"
+      : `Vos filtres : ${nb(z.lots.size, "lot", "lots")}` + (z.activite === "a_confirmer" ? " · activité à confirmer auprès de l'AFI"
+        : z.activite === "autorisee" ? " · activité autorisée" : "");
+    return el("div", { class: "row filtre-info", text: texte });
+  }
+
+  // Question en clair, avec les tournures que Dalila comprend (« de 1 000 à 5 000 m² », « au maximum »…)
+  function questionFiltres() {
+    const f = lireFiltres();
+    const parts = [];
+    if (f.surface_min > 0 && f.surface_max > 0) parts.push(`de ${fmt(f.surface_min)} à ${fmt(f.surface_max)} m²`);
+    else if (f.surface_min > 0) parts.push(`d'au moins ${fmt(f.surface_min)} m²`);
+    else if (f.surface_max > 0) parts.push(`de ${fmt(f.surface_max)} m² au maximum`);
+    if (f.secteur && state.secteurs.has(f.secteur)) parts.push(`pour une activité « ${state.secteurs.get(f.secteur)} »`);
+    if (f.prix_m2_max > 0) parts.push(`à ${fmt(f.prix_m2_max)} DT/m² au maximum`);
+    if (f.budget_max > 0) parts.push(`pour un budget de ${fmt(f.budget_max)} DT au maximum`);
+    if (f.statuts.length === 1 && f.statuts[0] === "enchere") parts.push("aux enchères");
+    return parts.length ? `Je cherche un terrain ${parts.join(", ")}.` : "Je cherche un terrain industriel.";
+  }
+
+  function initFiltres() {
+    const form = $("#filters");
+    const body = $("#filters-body");
+    const toggle = $("#filters-toggle");
+    const plier = (ferme) => {
+      body.hidden = ferme;
+      toggle.setAttribute("aria-expanded", String(!ferme));
+      map?.invalidateSize();
+    };
+    plier(window.matchMedia("(max-width: 720px)").matches);  // mobile : repliés, la carte d'abord
+    toggle.addEventListener("click", () => plier(!body.hidden));
+    form.addEventListener("input", planifierFiltre);
+    form.addEventListener("change", planifierFiltre);
+    form.addEventListener("submit", (e) => { e.preventDefault(); appliquerFiltre(); });
+    form.addEventListener("reset", () => setTimeout(appliquerFiltre, 0));  // valeurs remises après l'événement
+    $("#filters-ask").addEventListener("click", () => { openChat(); ask(questionFiltres()); });
   }
 
   function focusZone(zoneId) {
@@ -598,6 +775,7 @@
   }
 
   initMap();
+  initFiltres();
   initComposer();
   loadVoice().finally(initMic);
   loadZones().catch(() => { $("#map-fallback").hidden = false; });

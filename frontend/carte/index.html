@@ -30,11 +30,47 @@
   </div>
 
   <main class="layout">
-    <section id="map" class="map" aria-label="Carte des zones industrielles"></section>
-    <div id="map-fallback" class="map-fallback" hidden>
-      <h2>Zones industrielles</h2>
-      <p>La carte n'a pas pu être chargée. Liste des zones :</p>
-      <ul id="zone-list"></ul>
+    <div class="map-wrap">
+      <form id="filters" class="filters" aria-label="Filtrer les zones et les lots" novalidate>
+        <div class="filters-head">
+          <button type="button" id="filters-toggle" class="filters-toggle" aria-expanded="true" aria-controls="filters-body">Filtres</button>
+          <p id="filters-result" class="filters-result" role="status" aria-live="polite"></p>
+        </div>
+        <div id="filters-body" class="filters-body">
+          <label class="f-field">Activité
+            <select name="secteur"><option value="">Toutes</option></select>
+          </label>
+          <span class="f-field">Surface (m²)
+            <span class="f-range">
+              <input name="surface_min" type="number" inputmode="numeric" min="0" step="100" placeholder="min" aria-label="Surface minimale (m²)">
+              <span aria-hidden="true">–</span>
+              <input name="surface_max" type="number" inputmode="numeric" min="0" step="100" placeholder="max" aria-label="Surface maximale (m²)">
+            </span>
+          </span>
+          <label class="f-field">Prix max (DT/m²)
+            <input name="prix_m2_max" type="number" inputmode="numeric" min="0" step="1">
+          </label>
+          <label class="f-field">Budget max (DT)
+            <input name="budget_max" type="number" inputmode="numeric" min="0" step="1000">
+          </label>
+          <fieldset class="f-statuts">
+            <legend>Statut</legend>
+            <label><input type="checkbox" name="statut" value="disponible" checked><i class="dot dispo"></i>Disponible</label>
+            <label><input type="checkbox" name="statut" value="enchere" checked><i class="dot enchere"></i>Enchère</label>
+            <label><input type="checkbox" name="statut" value="reserve" checked><i class="dot reserve"></i>Réservé</label>
+          </fieldset>
+          <div class="f-actions">
+            <button type="reset" class="btn ghost">Effacer</button>
+            <button type="button" id="filters-ask" class="btn">Demander à Dalila</button>
+          </div>
+        </div>
+      </form>
+      <section id="map" class="map" aria-label="Carte des zones industrielles"></section>
+      <div id="map-fallback" class="map-fallback" hidden>
+        <h2>Zones industrielles</h2>
+        <p>La carte n'a pas pu être chargée. Liste des zones :</p>
+        <ul id="zone-list"></ul>
+      </div>
     </div>
 
     <aside id="chat" class="chat" aria-label="Dalila, assistante de l'AFI">

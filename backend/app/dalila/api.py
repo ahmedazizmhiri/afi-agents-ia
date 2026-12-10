@@ -25,6 +25,7 @@ from ..core.config import FRONTEND_DIR, get_settings
 from ..core.db import get_db
 from ..core.rbac import User, require
 from . import agent, learning, ontology, sources, study, tools, voice
+from .lexicon import SECTEURS
 from .models import ChatbotLog, ChatbotSource, LearningCandidate, Lot, Zone
 
 carte_router = APIRouter(tags=["Dalila — carte"])
@@ -221,7 +222,30 @@ def zones_geojson(db: Session = Depends(get_db)) -> dict:
                 "contour": _geometrie(zone.geometrie),
             },
         })
-    return {"type": "FeatureCollection", "features": features, "demo": tools.donnees_demo(db)}
+    return {"type": "FeatureCollection", "features": features, "demo": tools.donnees_demo(db),
+            "secteurs": [{"code": code, "libelle": libelle} for code, (libelle, _) in sorted(
+                SECTEURS.items(), key=lambda item: item[1][0])]}
+
+
+@router.get("/zones/filtre")
+def zones_filtre(secteur: str | None = Query(default=None, max_length=40),
+                 surface_min: float | None = Query(default=None, ge=0, le=100_000_000),
+                 surface_max: float | None = Query(default=None, ge=0, le=100_000_000),
+                 prix_m2_max: float | None = Query(default=None, ge=0, le=1_000_000),
+                 budget_max: float | None = Query(default=None, ge=0, le=1e12),
+                 statuts: str = Query(default=",".join(tools.STATUTS_CARTE), max_length=60),
+                 db: Session = Depends(get_db)) -> dict:
+    """Filtres de la carte (activité, surface, prix, statut) : zones et lots proposés qui correspondent."""
+    if secteur and secteur not in SECTEURS:
+        raise HTTPException(422, "Activité inconnue.")
+    choisis = tuple(dict.fromkeys(s.strip() for s in statuts.split(",") if s.strip()))
+    if not choisis or any(s not in tools.STATUTS_CARTE for s in choisis):
+        raise HTTPException(422, "Statuts possibles : " + ", ".join(tools.STATUTS_CARTE) + ".")
+    if surface_min is not None and surface_max is not None and surface_min > surface_max:
+        raise HTTPException(422, "La surface minimale dépasse la surface maximale.")
+    res = tools.filtre_carte(db, statuts=choisis, secteur=secteur or None, surface_min=surface_min,
+                             surface_max=surface_max, prix_m2_max=prix_m2_max, budget_max=budget_max)
+    return res | {"demo": tools.donnees_demo(db)}
 
 
 @router.get("/zones/{zone_id}/lots")

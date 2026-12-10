@@ -1,6 +1,6 @@
 # Critères de recette et tests associés
 
-Pour lancer les tests : `cd backend && .venv\Scripts\python -m pytest -q`. Résultat : 342 tests, durée inférieure
+Pour lancer les tests : `cd backend && .venv\Scripts\python -m pytest -q`. Résultat : 363 tests, durée inférieure
 à 15 secondes, sans LLM ni réseau. Le test d'aller-retour avec les vrais modèles vocaux est ignoré, sauf si
 `AFI_TEST_MODELES_VOIX` désigne le dossier produit par `python -m app.dalila.voice telecharger`.
 
@@ -56,6 +56,24 @@ Sur un export fictif (`tests/data/afi_mini.sql`) qui reproduit la structure d'af
 | Lot vendu sans prix ; lot cité par son numéro dans la zone ; lot introuvable | `test_dalila_lots_par_reference_et_numero`, `test_references_et_numeros_de_lots` |
 | Contact et présentation de l'AFI tirés de la base de connaissances | `test_dalila_connaissances_reelles` |
 | Carte : contours, statuts, lot vendu sans prix ni fiche | `test_api_carte_contours_et_statuts`, `test_api_carte_demo_signalee` |
+
+### Filtres de la carte
+
+Fichier : `test_dalila_carte_filtres.py`. Route : `GET /api/dalila/zones/filtre`.
+
+| Critère | Test |
+|---|---|
+| Sans filtre : tous les lots disponibles, aux enchères ou réservés des zones publiées ; réservés comptés à part | `test_sans_filtre_tous_les_lots_proposes` |
+| Bornes de surface, de prix au m² et de budget : rien de trop, rien d'oublié | `test_bornes_de_surface_de_prix_et_de_budget` |
+| Un lot sans prix ne passe pas un critère de prix ou de budget | `test_un_lot_sans_prix_ne_passe_pas_un_critere_de_prix` |
+| Statuts choisis seulement | `test_statuts_choisis_seulement` |
+| Activité interdite par le cahier des charges : zone écartée et comptée | `test_activite_interdite_ecarte_la_zone` |
+| Zone sans cahier des charges : activité « à confirmer », jamais présumée | `test_zone_sans_cahier_des_charges_activite_a_confirmer` |
+| Zone non publiée absente | `test_zone_non_publiee_absente` |
+| Paramètres refusés (422) : activité ou statut inconnu, surface minimale supérieure à la maximale, valeur négative ou non numérique | `test_parametres_refuses` (7 cas) |
+| Liste des activités du filtre, triée par libellé | `test_liste_des_activites_pour_le_filtre` |
+| « Demander à Dalila » : la question composée par la carte est comprise telle quelle | `test_question_composee_par_les_filtres_comprise` |
+| « 3 000 m² maximum » est un plafond, pas une cible | `test_borne_de_surface_apres_le_nombre` (5 cas) |
 
 ### Supervision de Dalila
 
@@ -194,7 +212,10 @@ Les parcours vérifiés :
 - question en arabe, affichée de droite à gauche ;
 - procédure en tunisien ;
 - étude complète jusqu'au lien PDF ;
-- sur mobile, absence de défilement horizontal.
+- filtres de la carte : activité, puis surface et prix, zones grisées, ligne « Vos filtres » dans la fiche de
+  zone, lots hors filtres grisés, message d'erreur si la surface minimale dépasse la maximale, « Effacer », et
+  « Demander à Dalila » (les lots proposés par Dalila correspondent à ceux de la carte, hors réservés) ;
+- sur mobile, filtres repliés par défaut, et absence de défilement horizontal, filtres ouverts ou non.
 
 L'écran de supervision a été vérifié de la même façon, en bureau et en mobile :
 

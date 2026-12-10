@@ -71,7 +71,7 @@ cd backend
 .venv\Scripts\python -m pytest -q        # Windows (Linux : .venv/bin/python)
 ```
 
-342 tests : 178 pour Dalila, 14 pour sa voix hébergée, 98 pour Marchés publics, 32 pour la sécurité
+363 tests : 199 pour Dalila, 14 pour sa voix hébergée, 98 pour Marchés publics, 32 pour la sécurité
 d'exploitation (SSO, HTTPS, sauvegardes) et 20 pour les scénarios de conversation du guide d'évaluation. Le test d'aller-retour avec les vrais modèles vocaux ne s'exécute que
 si `AFI_TEST_MODELES_VOIX` désigne leur dossier. Voir [docs/recette.md](docs/recette.md), qui fait le lien
 entre chaque critère de recette du cahier de conception et le test qui le vérifie.
@@ -120,9 +120,14 @@ sauvegarde.
   `{message, log_id, source, action, …}` en sortie. Les réponses contiennent des balises
   `[[ZONE:id:nom]]`, `[[LOT:id:réf]]`, `[[CHOIX:texte]]` et `[[PDF:url:libellé]]`, que la carte rend cliquables.
 - **Recherche de lots** par lieu, surface (valeur, intervalle, hectares), budget, prix au m² et proximité
-  (port, aéroport, autoroute, gare). Les statuts proposés sont disponible, réservé et enchère. Chaque lot est
-  accompagné de la raison de sa recommandation. Les critères sont assouplis progressivement, et cet assouplissement
-  est annoncé.
+  (port, aéroport, autoroute, gare). Dalila propose les lots disponibles ou aux enchères ; les lots réservés
+  restent visibles sur la carte. Chaque lot est accompagné de la raison de sa recommandation. Les critères sont
+  assouplis progressivement, et cet assouplissement est annoncé.
+- **Filtres de la carte** : activité, surface, prix au m², budget et statut. Ils appliquent les règles de la
+  recherche de Dalila : un lot sans prix ne passe pas un critère de prix, et une zone dont le cahier des charges
+  interdit l'activité est écartée. Une zone sans cahier des charges dans la base est marquée « activité à
+  confirmer ». Les zones et lots hors filtres sont grisés. Le résumé indique combien de lots sont réservés, et
+  « Demander à Dalila » transmet les mêmes critères à l'assistante.
 - **Compatibilité** avec le cahier des charges et le voisinage (activités nuisantes ou sensibles), avec des zones
   alternatives.
 - **Avantages** : estimation de l'aide au développement régional avec un exemple chiffré. Les paramètres sont à

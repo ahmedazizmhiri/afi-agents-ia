@@ -115,13 +115,15 @@ elles-mêmes ne quittent pas le poste et ne sont pas dans le dépôt). Résultat
 
 | | Questions | Comprises |
 |---|---|---|
-| Français | 187 | 156 |
+| Français | 187 | 155 |
 | Arabe | 24 | 24 |
 | Tunisien | 3 | 3 |
-| **Total** | **214** | **183 (85,5 %)** |
+| **Total** | **214** | **182 (85,0 %)** |
 
 Les questions restantes sont surtout hors sujet ou des réponses isolées à l'ancien formulaire (tranche d'emplois,
-« peu importe »). Ce rejeu a conduit à ajouter : la liste des zones (boutons « Zones disponibles ? » et « Prix des
+« peu importe »). Un premier rejeu en comptait 183 : l'une d'elles, un nombre seul sans unité ni contexte,
+recevait une fiche d'information sans rapport ; Dalila demande désormais de reformuler. Le taux perd une
+question, mais la réponse est juste. Ce rejeu a conduit à ajouter : la liste des zones (boutons « Zones disponibles ? » et « Prix des
 lots ? » de l'ancien assistant), la recherche en « zone subventionnée », la présentation de l'AFI, le numéro de lot
 cité avec le nom de sa zone et la tolérance aux transcriptions approximatives des noms de zones.
 
