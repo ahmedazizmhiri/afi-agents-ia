@@ -129,6 +129,30 @@ def test_relance_reprend_les_criteres(client):
     assert "Sousse" in d["message"]
 
 
+def test_aide_seule_presente_dalila(client):
+    d = chat(client, "aide")
+    assert d["action"] == "accueil" and "Je peux" in d["message"], d["message"]
+
+
+def test_fiche_de_zone(client, db):
+    d = chat(client, "fiche de la ZI Démo Sfax A")
+    assert d["action"] == "fiche_zone", d["message"]
+    assert "[[ZONE:" in d["message"] and "DT/m²" in d["message"] and "[[LOT:" not in d["message"]
+
+
+def test_zone_citee_apres_une_recherche_reprend_les_criteres(client):
+    session = uuid.uuid4().hex
+    chat(client, "terrain de 3000 m2 à Sfax", session=session)
+    d = chat(client, "et dans la ZI Démo Sousse A ?", session=session)
+    assert d["action"] == "recherche" and "(2 400–4 500 m²)" in d["message"], d["message"]  # surface reprise
+    zones = set(re.findall(r"\[\[ZONE:\d+:([^\]]+)\]\]", d["message"]))
+    assert zones == {"ZI Démo Sousse A"}, d["message"]  # Sfax remplacé par la zone citée, sans assouplir le lieu
+    s = chat(client, "et à Sfax ?", session=session)
+    assert all("Sfax" in z for z in re.findall(r"\[\[ZONE:\d+:([^\]]+)\]\]", s["message"])), s["message"]
+    f = chat(client, "fiche de la ZI Démo Sousse A", session=session)
+    assert f["action"] == "fiche_zone", f["message"]
+
+
 # --------------------------------------------------------------------------------------------- procédures
 @pytest.mark.parametrize("code", list(SERVICES))
 def test_8_procedures_avec_inconnu_explicite(client, code):

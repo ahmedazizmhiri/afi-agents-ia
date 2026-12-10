@@ -181,6 +181,7 @@ class Parsed:
     service: str | None = None
     statut: str | None = None
     tri: str | None = None
+    demande_fiche: bool = False  # « fiche de la ZI… » : la fiche est voulue même après une recherche
     hypotheses: list[str] = field(default_factory=list)  # ex. « malyoun = 1 000 DT »
     ambiguites: list[str] = field(default_factory=list)
     inconnus: list[str] = field(default_factory=list)
@@ -273,6 +274,11 @@ def _extract_numbers(text: str, lang: str, p: Parsed) -> set[str]:
 
 
 PRIMARY = ("procedure", "compatibility", "incentives", "orientation", "study", "compare", "search")
+_AMBIGUOUS_HELP = {normalize(w) for w in ("aide", "l'aide", "دعم", "da3m", "destek")}
+# Mots interrogatifs sans autre sens courant (« ne » turc et « ما » arabe sont aussi des négations : exclus)
+_QUESTION_WORDS = {normalize(w) for w in ("quel", "quelle", "quels", "quelles", "combien", "what", "which", "how",
+                                          "شنوة", "شنية", "ماهي", "ماهو", "اش", "chnowa", "chnia", "wach", "shn",
+                                          "welche", "welcher", "welches", "hangi", "hangisi")}
 
 
 def parse(text: str, lang: str, index: PhraseIndex) -> Parsed:
@@ -298,6 +304,15 @@ def parse(text: str, lang: str, index: PhraseIndex) -> Parsed:
         elif m.kind == "prox":
             intent_hits["near"] += 1
 
+    # « aide » seul (ou « دعم », « destek ») demande de l'aide, pas les incitations : sans lieu, sans critère et
+    # sans mot interrogatif (« quelle aide ? »), on bascule sur l'aide.
+    incent_words = {m.phrase for m in matches if m.kind == "intent" and m.key == "incentives"}
+    if (incent_words and incent_words <= _AMBIGUOUS_HELP and not p.has_search_criteria() and not p.lots
+            and not _QUESTION_WORDS & set(normalize(text).split())):
+        intent_hits["incentives"] = 0
+        intent_hits["help"] += 1
+    p.demande_fiche = bool(intent_hits["zone_info"] and p.zones)
+
     if intent_hits["cheapest"]:
         p.tri = "prix"
     if intent_hits["auction"]:
@@ -322,13 +337,19 @@ def parse(text: str, lang: str, index: PhraseIndex) -> Parsed:
     if intent_hits["compare"]:
         intents.append("compare")
     search_signal = intent_hits["search"] or intent_hits["cheapest"] or intent_hits["near"] or p.statut == "enchere"
-    if search_signal or (p.has_search_criteria() and not any(i in intents for i in PRIMARY)):
+    # Une zone citée seule (ou « fiche de la ZI… ») : sa fiche, pas une liste de lots
+    lot_criteria = any((p.surface_min, p.surface_max, p.budget_max, p.prix_m2_max, p.proximites, p.secteurs, p.statut))
+    if (p.zones and not search_signal and not any(i in intents for i in PRIMARY)
+            and (p.demande_fiche or not lot_criteria)):
+        intents.append("zone_info")
+    elif search_signal or (p.has_search_criteria() and not any(i in intents for i in PRIMARY)):
         if "compatibility" not in intents or search_signal:
             intents.append("search")
+    # Une demande d'aide accompagnée d'une vraie demande (« aidez-moi pour les procédures ») : on répond à la demande
+    if "help" in intents and any(i in intents for i in (*PRIMARY, "zone_info")):
+        intents.remove("help")
     if intent_hits["why"]:
         intents.append("why")
-    if not intents and p.zones:
-        intents.append("zone_info")
     if not intents and p.lots:
         intents.append("lot_info")
     if not intents and intent_hits["greeting"]:

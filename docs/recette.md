@@ -1,6 +1,6 @@
 # Critères de recette et tests associés
 
-Pour lancer les tests : `cd backend && .venv\Scripts\python -m pytest -q`. Résultat : 216 tests, durée inférieure
+Pour lancer les tests : `cd backend && .venv\Scripts\python -m pytest -q`. Résultat : 246 tests, durée inférieure
 à 15 secondes, sans LLM ni réseau. Le test d'aller-retour avec les vrais modèles vocaux est ignoré, sauf si
 `AFI_TEST_MODELES_VOIX` désigne le dossier produit par `python -m app.dalila.voice telecharger`.
 
@@ -21,7 +21,9 @@ Pour lancer les tests : `cd backend && .venv\Scripts\python -m pytest -q`. Résu
 | Variantes arabes sans phrase en écriture latine ; algérien et libyen sans repli sur le tunisien | `test_variantes_arabes_sans_phrase_latine`, `test_dialectes_algerien_et_libyen_ne_passent_pas_par_le_tunisien` |
 | Secteurs, gouvernorats et organismes dans la langue de la réponse ; texte d'organisme modifié en base jamais remplacé par une traduction périmée | `test_reponse_arabe_avec_noms_et_ponctuation_arabes`, `test_secteur_dans_la_langue_de_la_reponse`, `test_organismes_dans_la_langue_de_la_reponse`, `test_traduction_d_organisme_seulement_pour_le_texte_relu` |
 | Aucune phrase de repli (français, anglais, tunisien) en allemand, turc, algérien et libyen ; lecture vocale d'un dialecte avec les noms arabes | `test_pas_de_phrase_de_repli`, `test_lecture_vocale_du_dialecte_avec_noms_arabes` |
-| Mémoire de conversation (relance) | `test_relance_reprend_les_criteres` |
+| Mémoire de conversation (relance) ; un lieu nouveau remplace l'ancien, les autres critères sont repris | `test_relance_reprend_les_criteres`, `test_zone_citee_apres_une_recherche_reprend_les_criteres` |
+| « aide » seul présente Dalila ; « quelles aides ? » ou « aide à Kasserine » parle des incitations | `test_aide_seule_presente_dalila`, `test_dalila_lang_nlu.py::test_aide_ou_incitations` (16 cas) |
+| Une zone citée seule ou « fiche de la ZI… » donne la fiche de la zone ; avec un critère de lot, une recherche dans la zone | `test_fiche_de_zone`, `test_fiche_de_zone_ou_recherche` (11 cas) |
 | 8 procédures : conditions, pièces, frais, lieu, source, lien ; inconnu explicite | `test_8_procedures_avec_inconnu_explicite` (8 cas) |
 | Compatibilité, voisinage et alternatives | `test_compatibilite_et_alternatives` |
 | Avantages : estimation expliquée | `test_avantages_estimation_explicable` |
@@ -30,7 +32,7 @@ Pour lancer les tests : `cd backend && .venv\Scripts\python -m pytest -q`. Résu
 | Données personnelles masquées et exclues de l'apprentissage | `test_donnees_personnelles_masquees_et_exclues_de_l_apprentissage` |
 | Apprentissage : conversations distinctes, contrôles, publication, annulation, audit | `test_apprentissage_exige_plusieurs_conversations_distinctes_et_s_annule` |
 | Jamais apprendre un prix, une disponibilité ou une règle | `test_jamais_apprendre_un_prix_ou_une_regle` |
-| Non-régression multilingue (30 cas) | `test_jeu_de_non_regression_complet` |
+| Non-régression multilingue (36 cas) | `test_jeu_de_non_regression_complet` |
 | Ontologie valide (Turtle), cohérente (OWL RL), interrogeable en SPARQL en lecture seule | `test_ontologie_valide_et_interrogeable` |
 | Étude de projet en 10 questions, rapport PDF, pas de traversée de chemin | `test_etude_de_projet_10_questions_et_pdf`, `test_etude_annulable` |
 | Accès réservés (sources, apprentissage) | `test_sources_reservees_aux_agents`, `test_apprentissage_reserve_aux_agents_afi` |

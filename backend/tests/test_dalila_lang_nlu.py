@@ -71,3 +71,30 @@ def test_faute_de_frappe_sur_un_lieu():
 def test_jeu_de_non_regression_complet(db):
     from app.dalila import learning
     assert learning.regression_score(db) == 1.0
+
+
+@pytest.mark.parametrize("text,intent", [
+    ("aide", "help"), ("Aide ?", "help"), ("aide, je ne comprends pas", "help"), ("j'ai besoin d'aide", "help"), ("à l'aide", "help"), ("help", "help"),
+    ("hilfe", "help"), ("مساعدة", "help"), ("3awenni", "help"), ("destek", "help"),
+    # « aide » au sens d'incitation : avec un lieu, au pluriel ou dans une question
+    ("aide à Kasserine", "incentives"), ("quelle aide ?", "incentives"), ("quelles aides ?", "incentives"),
+    ("aides à l'investissement", "incentives"), ("شنوة الدعم في القصرين", "incentives"),
+    # Une demande d'aide qui précise ce qu'elle veut : on répond à la demande
+    ("aidez-moi pour les procédures", "procedure"),
+])
+def test_aide_ou_incitations(text, intent):
+    assert parse(text, "fr", INDEX).intents == [intent]
+
+
+@pytest.mark.parametrize("text,intent", [
+    ("fiche de la ZI Démo Sfax A", "zone_info"), ("ZI Démo Sfax A", "zone_info"),
+    ("infos sur ZI Démo Sfax A", "zone_info"), ("tell me about ZI Démo Sfax A", "zone_info"),
+    ("معلومات عن ZI Démo Sfax A", "zone_info"),
+    # Avec un critère de lot ou un mot de recherche : une recherche dans la zone
+    ("terrains à ZI Démo Sfax A", "search"), ("ZI Démo Sfax A 3000 m2", "search"),
+    ("le moins cher à ZI Démo Sfax A", "search"), ("lots aux enchères à ZI Démo Sfax A", "search"),
+    ("comparer ZI Démo Sfax A et ZI Démo Sfax B", "compare"), ("textile autorisé à ZI Démo Sfax A ?", "compatibility"),
+])
+def test_fiche_de_zone_ou_recherche(text, intent):
+    p = parse(text, "fr", INDEX)
+    assert p.intents[0] == intent and p.zones and p.zones[0] == 8, p.intents

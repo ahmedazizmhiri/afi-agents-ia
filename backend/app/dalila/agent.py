@@ -312,7 +312,11 @@ def _merge_with_memory(p: Parsed, last: dict | None) -> Parsed:
     for key in ("surface_min", "surface_max", "surface_cible", "budget_max", "prix_m2_max", "statut"):
         if getattr(p, key) is None and last.get(key) is not None:
             setattr(p, key, last[key])
+    # Le lieu forme un tout : un nouveau gouvernorat ou une nouvelle zone remplace l'ancien lieu en entier
+    place_given = bool(p.gouvernorats or p.zones)
     for key in ("gouvernorats", "zones", "proximites", "secteurs"):
+        if key in ("gouvernorats", "zones") and place_given:
+            continue
         if not getattr(p, key) and last.get(key):
             setattr(p, key, list(last[key]))
     return p
@@ -322,6 +326,9 @@ def decide(db: Session, p: Parsed, state: dict, contexte: dict, lang: LangResult
            message: str = "") -> Plan:
     plan = Plan()
     intents = p.intents
+    if "zone_info" in intents and not p.demande_fiche and state.get("last_criteria"):
+        # « et dans la ZI Démo Sousse A ? » après une recherche : relance avec les critères précédents
+        intents = ["search" if i == "zone_info" else i for i in intents]
     ctx_zone = contexte.get("zone_id")
     if ctx_zone and not p.zones and not p.gouvernorats and any(i in intents for i in ("compatibility", "incentives", "zone_info", "compare")):
         try:
