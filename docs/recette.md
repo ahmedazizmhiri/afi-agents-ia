@@ -1,6 +1,6 @@
 # Critères de recette et tests associés
 
-Pour lancer les tests : `cd backend && .venv\Scripts\python -m pytest -q`. Résultat : 246 tests, durée inférieure
+Pour lancer les tests : `cd backend && .venv\Scripts\python -m pytest -q`. Résultat : 321 tests, durée inférieure
 à 15 secondes, sans LLM ni réseau. Le test d'aller-retour avec les vrais modèles vocaux est ignoré, sauf si
 `AFI_TEST_MODELES_VOIX` désigne le dossier produit par `python -m app.dalila.voice telecharger`.
 
@@ -101,7 +101,8 @@ Le parcours a aussi été vérifié dans Chrome, avec un faux micro qui diffuse 
 
 ## Marchés publics
 
-Les fichiers sont `test_marches_engines.py` (48 tests) et `test_marches_api.py` (19 tests). Ils couvrent :
+Les fichiers sont `test_marches_engines.py` (48 tests), `test_marches_api.py` (19 tests) et
+`test_marches_plan_penalites.py` (31 tests). Ils couvrent :
 
 - les seuils et leurs bornes ;
 - les délais en jours calendaires ou ouvrés, avec jours fériés, suspensions, prorogations et interruptions ;
@@ -111,6 +112,22 @@ Les fichiers sont `test_marches_engines.py` (48 tests) et `test_marches_api.py` 
 - la gouvernance des règles (validation par le juriste) ;
 - l'injection dans un document importé ;
 - l'intégrité du journal d'audit.
+
+Pénalités de retard et plan prévisionnel, sur des données fictives seulement :
+
+| Critère | Test |
+|---|---|
+| Règle reprise de la note AFI (base HT, plafond 5 % du montant final HT, sans mise en demeure), à valider | `test_regle_penalites_reprend_la_note_afi` |
+| Formule retard × taux contractuel × montant HT, arrondie au millime | `test_penalite_formule_taux_contractuel`, `test_arrondi_au_millime` |
+| Plafond de 5 % sur le montant final HT, provisoire sur le montant initial ; plafond de clause ramené à 5 % | `test_penalite_plafonnee_a_5_pourcent`, `test_plafond_sur_le_montant_final_ht`, `test_ancienne_saisie_pour_mille_et_plafond_de_clause` |
+| Sans montant HT ou sans taux : pas d'estimation, ce qui manque est dit ; jamais de base TTC | `test_penalite_sans_montant_ht_ou_sans_taux`, `test_assistant_estime_les_penalites` |
+| Validation de `P-RETARD` : numéro de la note exigé | `test_validation_de_la_regle_penalites` |
+| Lecture du plan : contrôle du total, ordre des jalons, fichiers invalides refusés | `test_parse_plan_fictif_et_anomalies`, `test_parse_plan_refuse_les_fichiers_invalides` |
+| Ligne sans avancement « à renseigner », jamais « en retard » ; glissement depuis le plus ancien jalon échu | `test_sans_avancement_la_ligne_est_a_renseigner_pas_en_retard`, `test_glissement_depuis_le_plus_ancien_jalon_echu` |
+| Avancement déduit du marché lié (phase et événements) | `test_avancement_deduit_du_marche_lie` |
+| Import : remplacement de l'année, liens signalés, journal sans objet ni montant ; avancement repris au réimport | `test_import_remplace_l_annee_et_signale_les_liens`, `test_reimport_reprend_l_avancement_des_lignes_inchangees`, `test_cli_controle_sans_ecriture` |
+| RBAC : aucun avancement tiré d'un marché hors périmètre ; saisie réservée à la passation | `test_api_plan_statuts_de_demonstration`, `test_api_plan_exige_une_habilitation`, `test_saisie_d_un_jalon_et_lien_marche` |
+| Tableau de bord DG : plan et pénalités estimées ; assistants en français, en arabe et en tunisien | `test_dashboard_dg_integre_le_plan`, `test_assistant_estime_les_penalites`, `test_assistant_plan_previsionnel` |
 
 ## Sécurité d'exploitation
 

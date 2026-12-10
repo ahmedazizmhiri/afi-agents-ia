@@ -74,6 +74,16 @@ tr.clickable:hover td, tr.selected td { background: #f0f7fc; }
 .pill.rappel { background: #ffe9a6; color: #3a3300; }
 .pill.dans_les_delais, .pill.valide, .pill.dans_la_fourchette, .pill.ok, .pill.faible { background: var(--green); color: #fff; }
 .pill.inactif, .pill.suspendu, .pill.none { background: #c9d3dd; color: #24313d; }
+/* Plan prévisionnel : statut de ligne et de jalon (toujours accompagné d'un libellé). */
+.pill.en_glissement, .pill.echu { background: var(--orange); color: #fff; }
+.pill.non_renseigne, .pill.ce_mois { background: var(--yellow); color: #3a3300; }
+.pill.dans_les_temps, .pill.realise { background: var(--green); color: #fff; }
+.pill.termine { background: var(--blue); color: #fff; }
+.pill.realise_en_retard { background: #f3a17f; color: #3d1406; }
+.pill.a_venir, .pill.non_planifie { background: #c9d3dd; color: #24313d; }
+.plan-table td { vertical-align: top; }
+.plan-table th { white-space: nowrap; overflow-wrap: normal; }
+.plan-table details table { font-size: .8rem; }
 .pill.reglementaire { background: var(--blue); color: #fff; }
 .pill.contractuel { background: var(--yellow); color: #3a3300; }
 .pill.interne, .pill.indicatif { background: var(--green); color: #fff; }

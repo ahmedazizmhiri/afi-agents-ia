@@ -71,7 +71,7 @@ cd backend
 .venv\Scripts\python -m pytest -q        # Windows (Linux : .venv/bin/python)
 ```
 
-246 tests : 134 pour Dalila, 13 pour sa voix hébergée, 67 pour Marchés publics et 32 pour la sécurité
+321 tests : 178 pour Dalila, 13 pour sa voix hébergée, 98 pour Marchés publics et 32 pour la sécurité
 d'exploitation (SSO, HTTPS, sauvegardes). Le test d'aller-retour avec les vrais modèles vocaux ne s'exécute que
 si `AFI_TEST_MODELES_VOIX` désigne leur dossier. Voir [docs/recette.md](docs/recette.md), qui fait le lien
 entre chaque critère de recette du cahier de conception et le test qui le vérifie.
@@ -159,6 +159,13 @@ sauvegarde.
 - **Hiérarchie des sources** : JORT, puis ONMP/HAICOP, puis notes AFI, puis contrat, puis recommandation.
 - **Actions interdites**, refusées et journalisées : éliminer une offre, attribuer, approuver ou signer, notifier,
   payer, changer une règle. L'assistant propose à la place de **préparer** un projet soumis à l'organe habilité.
+- **Pénalités de retard** selon la note AFI : retard × taux du contrat (1/400, 1/600, 1/1000…) × montant hors
+  TVA, plafonnées à 5 % du montant final hors TVA. Le calcul est détaillé ; sans montant HT ou sans taux, l'outil
+  dit ce qui manque au lieu d'estimer. Règle `P-RETARD` dans `rules/penalites.yaml`, à valider par le juriste.
+- **Plan prévisionnel de passation** : import d'un fichier privé
+  (`python -m app.marches.import_plan data/private/plan_2026.yaml`), suivi des neuf jalons par ligne,
+  glissements dans les vues Passation et DG (`GET /api/marches/plan`). Une ligne sans avancement enregistré est
+  « à renseigner », jamais « en retard ». Voir [docs/donnees-et-import.md](docs/donnees-et-import.md).
 - **Journal d'audit** en ajout seul, chaîné par SHA-256. Des déclencheurs SQL bloquent toute modification ou
   suppression. Vérification : `GET /api/audit/verify`.
 
@@ -195,7 +202,8 @@ est transmis encadré comme document non fiable.
 ## Documentation
 
 - [docs/architecture.md](docs/architecture.md) — composants, flux d'une question, sécurité
-- [docs/donnees-et-import.md](docs/donnees-et-import.md) — schéma, remplacement des données de démo par afi.sql
+- [docs/donnees-et-import.md](docs/donnees-et-import.md) — schéma, remplacement des données de démo par afi.sql,
+  import du plan prévisionnel de passation
 - [docs/exploitation.md](docs/exploitation.md) — HTTPS, SSO/MFA, sauvegarde et restauration, voix hébergée,
   liste de contrôle
 - [docs/recette.md](docs/recette.md) — critères de recette et tests associés

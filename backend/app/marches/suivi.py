@@ -5,11 +5,14 @@ Tout est dérivé des faits enregistrés (événements datés + pièces) par le 
 from __future__ import annotations
 
 from datetime import date
+from decimal import ROUND_HALF_UP, Decimal
+from fractions import Fraction
 from typing import Any
 
 from .deadlines import DeadlineInput, Interruption, Piece, Prorogation, Suspension, compute_deadline
 from .holidays import HolidayCalendar
 from .models import PHASES, Marche, MarcheEvenement
+from .rules import penalty_rule_base, source_citation
 
 
 def _piece(ev: MarcheEvenement) -> Piece:
@@ -102,7 +105,7 @@ def market_deadlines(m: Marche, rules: dict[str, dict[str, Any]], cal: HolidayCa
 
 
 def contract_status(m: Marche, rules: dict[str, dict[str, Any]], cal: HolidayCalendar,
-                    today: date) -> dict[str, Any] | None:
+                    today: date, regle_penalite: dict[str, Any] | None = None) -> dict[str, Any] | None:
     ci = contract_input(m, today)
     if ci is None:
         return None
@@ -116,28 +119,100 @@ def contract_status(m: Marche, rules: dict[str, dict[str, Any]], cal: HolidayCal
         "reception_provisoire": rp.date.isoformat() if rp else None,
         "retard_jours": retard,
         "calcul": res,
-        "penalites": penalty_estimate(m, retard),
+        "penalites": penalty_estimate(m, retard, regle_penalite),
     }
 
 
-def penalty_estimate(m: Marche, retard_jours: int) -> dict[str, Any]:
-    """Estimation indicative des pénalités de retard selon la clause contractuelle enregistrée (jamais appliquée)."""
-    base = m.montant_attribue_ttc
-    if not retard_jours:
-        return {"montant": 0.0, "base_calcul": "Aucun retard constaté.", "applicable": False}
-    if base is None or m.penalite_pour_mille_jour is None:
-        return {"montant": None, "applicable": False,
-                "base_calcul": "Clause de pénalité ou montant du marché non renseigné : estimation impossible."}
-    brut = base * m.penalite_pour_mille_jour / 1000 * retard_jours
-    plafond = base * (m.penalite_plafond_pct or 100) / 100
-    montant = round(min(brut, plafond), 3)
-    return {
-        "montant": montant,
+_MILLIME = Decimal("0.001")
+
+
+def _dt(x: Decimal) -> str:
+    """Montant en dinars, millimes et séparateur de milliers espacé (convention tunisienne)."""
+    return f"{x.quantize(_MILLIME, ROUND_HALF_UP):,.3f}".replace(",", " ") + " DT"
+
+
+def _num(x: Decimal) -> str:
+    return format(x.normalize(), "f")
+
+
+def penalty_rate(m: Marche) -> tuple[Fraction | None, str | None]:
+    """Taux journalier contractuel : 1/N du montant HT (note AFI), ou ancienne saisie en ‰."""
+    if m.penalite_denominateur_jour:
+        return Fraction(1, int(m.penalite_denominateur_jour)), f"1/{int(m.penalite_denominateur_jour)}"
+    if m.penalite_pour_mille_jour is not None:
+        pm = Fraction(str(m.penalite_pour_mille_jour))
+        return pm / 1000, f"{m.penalite_pour_mille_jour:g} ‰"
+    return None, None
+
+
+def penalty_estimate(m: Marche, retard_jours: int, regle: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Estimation indicative des pénalités de retard selon la note AFI (jamais appliquée par l'assistant).
+
+    retard (jours) × taux du marché × montant HT, plafonnée à 5 % du montant final HT. Sans montant HT, pas
+    d'estimation : le montant TTC n'est jamais pris comme base.
+    """
+    regle = regle if regle is not None else penalty_rule_base()
+    src = source_citation(regle.get("source"))
+    plafond_note = Decimal(str(regle.get("plafond_pct", 5)))
+    common = {
         "applicable": False,
-        "base_calcul": (f"{retard_jours} j × {m.penalite_pour_mille_jour} ‰ × {base:,.3f} DT = {brut:,.3f} DT ; "
-                        f"plafond {m.penalite_plafond_pct} % = {plafond:,.3f} DT → {montant:,.3f} DT").replace(",", " "),
-        "source": "Clause de pénalités du marché (CCAP) — catégorie contractuelle",
-        "avertissement": "Estimation d'aide à la décision : l'application des pénalités relève de l'organe habilité.",
+        "regle": {"id": regle.get("id", "P-RETARD"), "statut_validation": regle.get("statut_validation"),
+                  "note_afi_ref": regle.get("note_afi_ref")},
+        "source": f"{src['texte']} — {src['version']} ; taux journalier : clause du marché",
+        "avertissement": ("Estimation d'aide à la décision. Selon la note AFI, les pénalités s'appliquent "
+                          f"{regle.get('application', 'sans mise en demeure préalable')} et n'empêchent ni "
+                          "d'autres indemnités ni la résiliation ; leur application relève de l'organe habilité."),
+        "avertissements": [],
+    }
+    if regle.get("statut_validation") != "valide":
+        common["avertissements"].append(
+            "Règle P-RETARD à valider par l'administrateur juridique (référence de la note AFI à compléter).")
+    if not retard_jours:
+        return {**common, "montant": 0.0, "base_calcul": "Aucun retard constaté."}
+    taux, taux_lbl = penalty_rate(m)
+    if m.montant_attribue_ht is None:
+        return {**common, "montant": None,
+                "base_calcul": ("Montant du marché hors TVA non renseigné : la note AFI calcule les pénalités sur "
+                                "le montant HT — estimation impossible (le montant TTC n'est pas utilisé).")}
+    if taux is None:
+        return {**common, "montant": None,
+                "base_calcul": ("Taux journalier de pénalité non renseigné (clause du marché, p. ex. 1/1000) : "
+                                "estimation impossible.")}
+    base = Decimal(str(m.montant_attribue_ht))
+    brut = base * Decimal(taux.numerator) / Decimal(taux.denominator) * retard_jours
+
+    plafond_pct = plafond_note
+    if m.penalite_plafond_pct is not None:
+        clause = Decimal(str(m.penalite_plafond_pct))
+        if clause > plafond_note:
+            common["avertissements"].append(
+                f"Plafond de la clause du marché ({_num(clause)} %) supérieur à celui de la note AFI : "
+                f"{_num(plafond_note)} % retenu.")
+        else:
+            plafond_pct = clause
+    if m.montant_final_ht is not None:
+        base_plafond, provisoire = Decimal(str(m.montant_final_ht)), False
+        lbl_plafond = "montant final HT"
+    else:
+        base_plafond, provisoire = base, True
+        lbl_plafond = "montant initial HT, faute de montant final"
+        common["avertissements"].append(
+            "Plafond provisoire : la note AFI le calcule sur le montant FINAL hors TVA (avenants, règlement "
+            "définitif) — à recalculer quand il sera connu.")
+    plafond = base_plafond * plafond_pct / 100
+    montant = min(brut, plafond).quantize(_MILLIME, ROUND_HALF_UP)
+    return {
+        **common,
+        "montant": float(montant),
+        "brut": float(brut.quantize(_MILLIME, ROUND_HALF_UP)),
+        "plafond": float(plafond.quantize(_MILLIME, ROUND_HALF_UP)),
+        "plafond_atteint": brut >= plafond,
+        "plafond_provisoire": provisoire,
+        "taux_jour": taux_lbl,
+        "base_ht": float(base),
+        "base_calcul": (f"{retard_jours} j × {taux_lbl} × {_dt(base)} HT = {_dt(brut)} ; "
+                        f"plafond {_num(plafond_pct)} % × {_dt(base_plafond)} ({lbl_plafond}) = {_dt(plafond)} "
+                        f"→ {_dt(montant)}"),
     }
 
 

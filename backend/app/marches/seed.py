@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from ..core import audit
 from . import legal
-from .models import DocumentJuridique, Marche, MarcheEvenement, ProjetDocument
+from .models import DocumentJuridique, Marche, MarcheEvenement, PlanLigne, ProjetDocument
 from .projets import draft_content, statut_initial
 from .rules import delay_rules_base, thresholds_config
 
@@ -28,9 +28,10 @@ def _markets() -> list[Marche]:
         reference="AO-2026-01", objet="Travaux d'aménagement — Zone démo A (voirie et réseaux)", nature="travaux",
         procedure="appel_offres", direction="DT", confidentialite=1, phase="execution_cloture",
         estimation_ttc=2_400_000, montant_attribue_ttc=2_280_000, montant_engage=2_280_000, montant_paye=1_140_000,
-        attributaire="Entreprise démo Alpha", commission="Commission de contrôle compétente (démo)",
+        montant_attribue_ht=1_915_966.387, attributaire="Entreprise démo Alpha",
+        commission="Commission de contrôle compétente (démo)",
         date_insertion_tuneps=D(2025, 11, 3), date_ouverture=D(2025, 12, 15), delai_execution_jours=240,
-        penalite_pour_mille_jour=1.0, penalite_plafond_pct=5.0, statut_approbation="approuvé",
+        penalite_denominateur_jour=1000, penalite_plafond_pct=5.0, statut_approbation="approuvé",
         responsable="Chef de projet DT (démo)", demo=True,
         evenements=[
             _ev("os_commencement", D(2026, 3, 2), piece_reference="OS n°1 (démo)", piece_date=D(2026, 3, 2),
@@ -69,8 +70,9 @@ def _markets() -> list[Marche]:
         reference="AO-2026-04", objet="Réseau d'assainissement — Zone démo C", nature="travaux",
         procedure="appel_offres", direction="DT", confidentialite=1, phase="execution_cloture",
         estimation_ttc=1_500_000, montant_attribue_ttc=1_420_000, montant_engage=1_420_000, montant_paye=1_349_000,
-        attributaire="Entreprise démo Beta", delai_execution_jours=300, penalite_pour_mille_jour=1.0,
-        penalite_plafond_pct=5.0, statut_approbation="approuvé", demo=True,
+        montant_attribue_ht=1_193_277.311, montant_final_ht=1_193_277.311, attributaire="Entreprise démo Beta",
+        delai_execution_jours=300, penalite_denominateur_jour=600, penalite_plafond_pct=5.0,
+        statut_approbation="approuvé", demo=True,
         evenements=[
             _ev("os_commencement", D(2025, 6, 2), piece_reference="OS n°1 (démo)", piece_date=D(2025, 6, 2),
                 piece_validee=True, piece_validee_par="seed-demo"),
@@ -164,8 +166,92 @@ def _legal_documents(db: Session) -> None:
     legal.activate(db, d3, by="seed-demo", statut="en_vigueur", commentaire="Recommandation de cadrage (rang 5)")
 
 
+_J = ("cahier_charges", "lancement", "ouverture_offres", "commission_achats", "transmission_commission",
+      "avis_commission", "publication_resultats", "notification", "demarrage")
+
+
+def _plan_demo() -> dict:
+    """Plan prévisionnel FICTIF (6 lignes) : chaque statut de suivi est représenté pour la démonstration."""
+    def j(*mois: str) -> dict[str, str]:
+        return dict(zip(_J, mois))
+
+    return {
+        "annee": 2026, "intitule": "Plan prévisionnel de passation 2026 (démonstration)",
+        "source": "Données de démonstration — plan fictif", "cout_unite": "kdt",
+        "lignes": [
+            {"numero": 1, "objet": "Travaux d'aménagement — Zone démo A (voirie et réseaux)", "cout_estime": 2400,
+             "delai_execution_jours": 240, "mode": "appel_offres", "procedure": "normale", "financement": "AFI",
+             "marche_ref": "AO-2026-01",
+             "jalons": j("2025-09", "2025-10", "2025-12", "2025-12", "2026-01", "2026-01", "2026-02", "2026-02",
+                         "2026-03")},
+            {"numero": 2, "objet": "Fourniture d'équipements de bureau — Siège (démo)", "cout_estime": 640,
+             "delai_execution_jours": 90, "mode": "appel_offres", "procedure": "normale", "financement": "AFI",
+             "marche_ref": "AO-2026-02",
+             "jalons": j("2026-06", "2026-07", "2026-08", "2026-08", "2026-09", "2026-10", "2026-10", "2026-11",
+                         "2026-12")},
+            {"numero": 3, "objet": "Études géotechniques — Zone démo B", "cout_estime": 180,
+             "delai_execution_jours": 60, "mode": "appel_offres", "procedure": "simplifiee", "financement": "État",
+             "marche_ref": "CS-2026-03",
+             "jalons": j("2026-09", "2026-10", "2026-11", "2026-11", "2026-12", "2026-12", "2027-01", "2027-01",
+                         "2027-02")},
+            {"numero": 4, "objet": "Travaux de clôture — Zone démo E", "cout_estime": 650,
+             "delai_execution_jours": 180, "mode": "appel_offres", "procedure": "normale", "financement": "AFI",
+             "marche_ref": "AO-2026-08",
+             "jalons": j("2026-06", "2026-07", "2026-08", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12",
+                         "2027-01")},
+            {"numero": 5, "objet": "Aménagement d'un parc d'activités — Zone démo F (démo)", "cout_estime": 5200,
+             "delai_execution_jours": 450, "mode": "appel_offres", "procedure": "normale",
+             "financement": "AFI + financement extérieur",
+             "jalons": j("2026-04", "2026-05", "2026-06", "2026-06", "2026-07", "2026-08", "2026-08", "2026-09",
+                         "2026-10")},
+            {"numero": 6, "objet": "Étude d'impact environnemental — Zone démo G (démo)", "cout_estime": 95,
+             "delai_execution_jours": 90, "mode": "appel_offres", "procedure": "simplifiee", "financement": "État",
+             "jalons": j("2027-01", "2027-02", "2027-03", "2027-03", "2027-04", "2027-04", "2027-05", "2027-05",
+                         "2027-06")},
+        ],
+    }
+
+
+def seed_plan_demo(db: Session) -> None:
+    """Plan fictif, seulement si aucun plan n'est chargé (un import réel remplace les lignes de son année)."""
+    if db.execute(select(func.count()).select_from(PlanLigne)).scalar_one() > 0:
+        return
+    from .import_plan import importer
+    from .plan import parse_plan
+
+    importer(db, parse_plan(_plan_demo()), par="seed-demo", demo=True)
+
+
+_CHAMPS_PENALITES = ("montant_attribue_ht", "montant_final_ht", "penalite_denominateur_jour")
+
+
+def complete_demo_markets(db: Session) -> list[str]:
+    """Base créée par une version antérieure : complète les champs de pénalités (note AFI) des marchés de DÉMO.
+
+    Seuls les marchés `demo=True` dont ces champs sont vides sont touchés ; aucun marché réel n'est modifié.
+    """
+    modeles = {m.reference: m for m in _markets()}
+    completes = []
+    for m in db.execute(select(Marche).where(Marche.demo.is_(True))).scalars():
+        ref = modeles.get(m.reference)
+        if ref is None:
+            continue
+        champs = [c for c in _CHAMPS_PENALITES if getattr(m, c) is None and getattr(ref, c) is not None]
+        for c in champs:
+            setattr(m, c, getattr(ref, c))
+        if champs:
+            completes.append(m.reference)
+    if completes:
+        audit.append(db, actor="systeme", role="systeme", module="marches", action="seed.demo.complement",
+                     details={"marches": completes, "champs": list(_CHAMPS_PENALITES), "demo": True}, commit=False)
+        db.commit()
+    return completes
+
+
 def seed(db: Session) -> None:
     if db.execute(select(func.count()).select_from(Marche)).scalar_one() > 0:
+        complete_demo_markets(db)
+        seed_plan_demo(db)
         return
     markets = _markets()
     db.add_all(markets)
@@ -182,3 +268,4 @@ def seed(db: Session) -> None:
     audit.append(db, actor="systeme", role="systeme", module="marches", action="seed.demo",
                  details={"marches": [m.reference for m in markets], "demo": True}, commit=False)
     db.commit()
+    seed_plan_demo(db)

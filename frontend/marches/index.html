@@ -44,6 +44,28 @@
 
       <!-- PASSATION -->
       <section id="tab-passation" class="tab-panel active">
+        <div class="card" id="plan-card">
+          <h2>Plan prévisionnel de passation — avancement et glissements</h2>
+          <div id="plan-content" class="muted">Chargement du plan…</div>
+        </div>
+        <form id="form-plan-jalon" class="card" hidden>
+          <h2>Enregistrer l'avancement d'une ligne du plan</h2>
+          <p class="hint">Fait constaté avec sa pièce, journalisé : date réelle d'un jalon, ou lien avec un marché suivi
+            (l'avancement est alors déduit de ses phases et événements).</p>
+          <div class="row">
+            <label>Ligne <select name="ligne"></select></label>
+            <label>Jalon <select name="jalon"></select></label>
+            <label>Date réelle <input name="date" type="date" required></label>
+          </div>
+          <label>Pièce justificative <input name="piece_reference" maxlength="120" required
+            placeholder="ex. avis publié sur TUNEPS n° …"></label>
+          <button type="submit">Enregistrer le jalon</button>
+          <div class="row">
+            <label>Marché suivi <select name="marche_ref" class="market-select"></select></label>
+            <button type="button" id="plan-link" class="secondary">Lier la ligne à ce marché</button>
+          </div>
+        </form>
+
         <div class="grid2">
           <form id="form-seuil" class="card">
             <h2>Vérifier un seuil — procédure simplifiée</h2>

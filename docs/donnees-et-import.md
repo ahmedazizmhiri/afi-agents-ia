@@ -24,7 +24,8 @@ Dalila :
   `chatbot_sessions`, `chatbot_apprentissage`, `ontologie_libelles`, `chatbot_etudes`.
 
 Marchés publics : `marches`, `marches_evenements`, `marches_projets`, `marches_validations_humaines`,
-`marches_regles_validations`, `marches_calculs`, `juridique_documents`, `juridique_passages`.
+`marches_regles_validations`, `marches_calculs`, `marches_plan_lignes`, `juridique_documents`,
+`juridique_passages`.
 
 Transverse : `audit_journal`.
 
@@ -139,3 +140,90 @@ ces données.
 3. Enregistrer d'autres sources officielles (AFI, APII, FIPA) avec `POST /api/dalila/sources`, puis planifier
    `python -m app.dalila.sources` chaque semaine (cron ou tâche Windows).
 4. Lancer `pytest` : les tests d'exactitude comparent chaque chiffre affiché à la base.
+
+## Importer le plan prévisionnel de passation
+
+Le plan prévisionnel annuel de l'AFI est une donnée interne : comme afi.sql, il reste dans `backend/data/private/`
+et n'est jamais versionné. Le plan 2026 a été reçu en PDF ; il a été transcrit à la main dans
+`data/private/plan_2026.yaml`. Cette transcription est à faire relire par la direction des marchés.
+
+```bash
+cd backend
+python -m app.marches.import_plan data/private/plan_2026.yaml --controle   # vérifie le fichier, n'écrit rien
+python -m app.marches.import_plan data/private/plan_2026.yaml              # base définie par AFI_DATABASE_URL
+python -m app.marches.import_plan data/private/plan_2026.yaml --base sqlite:///var/afi_reel.db
+```
+
+L'import remplace les lignes de l'année du fichier ; les autres années ne changent pas. Pour un plan révisé,
+l'avancement saisi et le lien avec un marché sont repris sur les lignes dont le numéro et l'objet sont inchangés.
+Les autres lignes qui avaient un avancement sont listées dans le rapport, pour être ressaisies (les saisies
+restent dans le journal d'audit, action `plan.jalon`). L'import est journalisé (`plan.import`, avec des
+compteurs seulement).
+
+### Format du fichier
+
+```yaml
+annee: 2031
+intitule: "Plan prévisionnel de passation 2031"
+source: "Plan transmis par la direction des marchés"
+cout_unite: kdt            # kdt (milliers de dinars) ou dt
+cout_total: 1430           # total du document ; l'import vérifie qu'il égale la somme des lignes
+lignes:
+  - numero: 1
+    objet: "Objet du marché (français ou arabe)"
+    cout_estime: 1000
+    delai_execution_jours: 300
+    mode: appel_offres
+    procedure: normale
+    financement: "AFI"
+    marche_ref: AO-2031-01   # facultatif : marché déjà suivi dans l'outil
+    jalons: {cahier_charges: "2030-09", lancement: "2030-10", ouverture_offres: "2030-11",
+             commission_achats: "2030-11", transmission_commission: "2030-12", avis_commission: "2031-01",
+             publication_resultats: "2031-01", notification: "2031-02", demarrage: "2031-03"}
+```
+
+Les neuf jalons sont ceux du plan de l'AFI : préparation du cahier des charges, lancement, ouverture des offres,
+travaux de la commission des achats, transmission à la commission de contrôle, avis de la commission, publication
+des résultats, notification, démarrage de l'exécution. Ils sont prévus **au mois près**.
+
+L'import refuse un fichier dont l'année, un numéro de ligne, un jalon ou un mois est invalide. Il signale sans
+bloquer :
+
+- un total déclaré différent de la somme des lignes ;
+- des jalons dans un ordre incohérent (par exemple une notification prévue après le démarrage), qui sont
+  probablement des erreurs de saisie à confirmer ;
+- un `marche_ref` qui ne correspond à aucun marché suivi : le lien est ignoré.
+
+### Avancement et glissement
+
+L'avancement d'une ligne vient de trois sources, de la plus forte à la plus faible :
+
+1. une date saisie par la passation, avec la pièce qui la justifie (`POST /api/marches/plan/{id}/jalons`) ;
+2. le marché lié (`POST /api/marches/plan/{id}/marche`) : ses événements datent les jalons (publication,
+   ouverture des plis, dossier complet transmis à la commission, avis de la commission, ordre de service de
+   commencement), et sa phase actuelle implique que les jalons précédents sont atteints ;
+3. un jalon atteint implique que les jalons précédents le sont aussi.
+
+Le **glissement** est l'écart entre la date du jour et le dernier jour du mois prévu pour le plus ancien jalon
+échu et non atteint. Une ligne sans aucun avancement enregistré est classée **« à renseigner »**, jamais « en
+retard » : l'outil ne sait pas si le marché a avancé hors de l'outil. Une ligne liée à un marché que
+l'utilisateur ne voit pas n'en tire aucun avancement, et l'écran l'indique (« hors de votre périmètre »).
+
+### Résultat sur le plan 2026 reçu (décembre 2026)
+
+| Élément | Valeur |
+|---|---|
+| Lignes | 26, pour un coût estimé total de 61,2 millions de dinars (égal au total du document) |
+| Anomalies signalées | 1 : une ligne prévoit la notification après le démarrage de l'exécution |
+| État au 10 décembre 2026 | 26 lignes « à renseigner » : aucun avancement n'est encore enregistré ni lié |
+
+Choix de transcription, à confirmer : quand un jalon cite deux mois, le second est retenu ; une faute de frappe
+sur un nom de mois a été corrigée ; trois lignes dont la colonne « mode » contient un libellé budgétaire ont un
+mode laissé vide.
+
+### Tests
+
+`tests/data/plan_fictif.yaml` est un plan **fictif** (année 2031, objets inventés, total volontairement faux,
+lien vers un marché inexistant, ordre de jalons incohérent). `tests/test_marches_plan_penalites.py` vérifie la
+lecture, l'import, les statuts, l'avancement déduit d'un marché, le RBAC et les assistants. Les données de
+démonstration contiennent six lignes fictives, dont quatre liées aux marchés de démonstration.

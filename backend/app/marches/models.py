@@ -50,8 +50,11 @@ class Marche(Base):
     date_insertion_tuneps: Mapped[date | None] = mapped_column(Date, nullable=True)
     date_ouverture: Mapped[date | None] = mapped_column(Date, nullable=True)
     delai_execution_jours: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    penalite_pour_mille_jour: Mapped[float | None] = mapped_column(Float, nullable=True)  # clause CCAP
-    penalite_plafond_pct: Mapped[float | None] = mapped_column(Float, nullable=True)  # clause CCAP
+    montant_attribue_ht: Mapped[float | None] = mapped_column(Float, nullable=True)  # base des pénalités (note AFI)
+    montant_final_ht: Mapped[float | None] = mapped_column(Float, nullable=True)  # après avenants / règlement définitif
+    penalite_denominateur_jour: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 1/N par jour (400, 600…)
+    penalite_pour_mille_jour: Mapped[float | None] = mapped_column(Float, nullable=True)  # ancienne saisie (‰ par jour)
+    penalite_plafond_pct: Mapped[float | None] = mapped_column(Float, nullable=True)  # clause CCAP (≤ 5 % note AFI)
     statut_approbation: Mapped[str | None] = mapped_column(String(40), nullable=True)
     responsable: Mapped[str | None] = mapped_column(String(120), nullable=True)
     observations: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -151,6 +154,50 @@ class CalculEcheance(Base):
     empreinte: Mapped[str] = mapped_column(String(64))
     par: Mapped[str] = mapped_column(String(80))
     le: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+JALONS_PLAN = (
+    "cahier_charges", "lancement", "ouverture_offres", "commission_achats", "transmission_commission",
+    "avis_commission", "publication_resultats", "notification", "demarrage",
+)
+JALONS_PLAN_LIBELLES = {
+    "cahier_charges": "Préparation du cahier des charges",
+    "lancement": "Lancement de la mise en concurrence",
+    "ouverture_offres": "Ouverture des offres",
+    "commission_achats": "Prise en charge par la commission des achats",
+    "transmission_commission": "Transmission à la commission des marchés",
+    "avis_commission": "Avis de la commission des marchés",
+    "publication_resultats": "Publication des résultats",
+    "notification": "Notification du marché",
+    "demarrage": "Démarrage de l'exécution",
+}
+
+
+class PlanLigne(Base):
+    """Ligne du plan prévisionnel annuel de passation : jalons prévus (mois) et avancement constaté.
+
+    Les jalons prévus sont au mois près (« AAAA-MM »), comme dans le plan officiel. L'avancement est soit dérivé
+    du marché lié (phase et événements datés), soit saisi par le service des marchés avec sa pièce.
+    """
+    __tablename__ = "marches_plan_lignes"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    annee: Mapped[int] = mapped_column(Integer, index=True)
+    numero: Mapped[int] = mapped_column(Integer)
+    objet: Mapped[str] = mapped_column(String(500))
+    cout_estime_dt: Mapped[float | None] = mapped_column(Float, nullable=True)
+    delai_execution_jours: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    mode_passation: Mapped[str | None] = mapped_column(String(40), nullable=True)  # appel_offres | consultation…
+    procedure: Mapped[str | None] = mapped_column(String(40), nullable=True)  # normale | simplifiee
+    financement: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    jalons_prevus_json: Mapped[str] = mapped_column(Text, default="{}")  # {jalon: "AAAA-MM"}
+    jalons_realises_json: Mapped[str] = mapped_column(Text, default="{}")  # {jalon: {date, piece, par, le}}
+    marche_id: Mapped[int | None] = mapped_column(ForeignKey("marches.id"), nullable=True)
+    source: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    anomalies_json: Mapped[str] = mapped_column(Text, default="[]")
+    demo: Mapped[bool] = mapped_column(Boolean, default=False)
+    cree_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+    marche: Mapped[Marche | None] = relationship()
 
 
 class DocumentJuridique(Base):

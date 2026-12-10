@@ -151,6 +151,91 @@ T: dict[str, dict[str, str]] = {
     },
 }
 
+# Pénalités de retard (note AFI) et plan prévisionnel — gabarits dialectaux à relire par un locuteur natif.
+_PENALITES_PLAN: dict[str, dict[str, str]] = {
+    "fr": {
+        "penalite_regle": ("Pénalités de retard (note AFI) : jours de retard × taux fixé par le marché ({taux}) × "
+                           "montant du marché hors TVA, plafonnées à {plafond} % du montant final hors TVA ; "
+                           "applicables sans mise en demeure préalable."),
+        "penalite_calcul": "Estimation : {montant} — {base}.",
+        "penalite_impossible": "Estimation impossible : {base}",
+        "penalite_infos": ("Pour une estimation, indiquez le nombre de jours de retard, le taux du marché (ex. 1/1000) "
+                           "et le montant du marché HORS TVA — ou une référence de marché (ex. AO-2026-01)."),
+        "penalite_ttc": ("La note AFI calcule les pénalités sur le montant HORS TVA : indiquez le montant HT "
+                         "(je n'utilise pas le montant TTC)."),
+        "plan_synthese": ("Plan prévisionnel {annee} : {n} ligne(s), coût estimé {cout}. En glissement : {g} ; "
+                          "à renseigner : {r} ; dans les temps : {d} ; exécution démarrée : {t}."),
+        "plan_ligne": "- n° {numero} — {objet} : {statut}, {jours} j (prochain jalon : {jalon}, prévu {prevu})",
+        "plan_glissements": "Lignes en glissement :",
+        "plan_a_renseigner": "Jalons échus sans avancement enregistré (à renseigner) :",
+        "plan_vide": "Aucun plan prévisionnel n'est chargé.",
+        "plan_dg": "Plan {annee} : {g} ligne(s) en glissement, {r} à renseigner, sur {n}.",
+    },
+    "ar": {
+        "penalite_regle": ("غرامات التأخير (مذكرة الوكالة): عدد أيام التأخير × النسبة المحددة بالصفقة ({taux}) × "
+                           "مبلغ الصفقة دون اعتبار الأداء على القيمة المضافة، على ألا تتجاوز {plafond} % من المبلغ "
+                           "النهائي للصفقة دون اعتبار الأداء، وتطبق دون تنبيه مسبق."),
+        "penalite_calcul": "التقدير: {montant} — {base}.",
+        "penalite_impossible": "لا يمكن التقدير: {base}",
+        "penalite_infos": ("للتقدير، حدّد عدد أيام التأخير والنسبة المحددة بالصفقة (مثال 1/1000) ومبلغ الصفقة دون "
+                           "اعتبار الأداء على القيمة المضافة، أو مرجع الصفقة (مثال AO-2026-01)."),
+        "penalite_ttc": "تحتسب الغرامات على المبلغ دون اعتبار الأداء على القيمة المضافة: حدّد هذا المبلغ.",
+        "plan_synthese": ("المخطط التقديري {annee}: {n} صفقة، بكلفة تقديرية {cout}. في تأخير: {g}؛ "
+                          "دون معطيات تقدم: {r}؛ في الآجال: {d}؛ انطلق إنجازها: {t}."),
+        "plan_ligne": "- عدد {numero} — {objet}: {statut}، {jours} يوماً (المرحلة الموالية: {jalon}، مبرمجة {prevu})",
+        "plan_glissements": "الصفقات المتأخرة:",
+        "plan_a_renseigner": "مراحل حلّ أجلها دون تسجيل تقدم (يجب التحيين):",
+        "plan_vide": "لم يتم تحميل أي مخطط تقديري.",
+        "plan_dg": "مخطط {annee}: {g} صفقة متأخرة و{r} دون معطيات تقدم، من جملة {n}.",
+    },
+    "tn": {
+        "penalite_regle": ("خطايا التأخير (مذكرة الوكالة): أيام التأخير × النسبة اللي في الصفقة ({taux}) × مبلغ "
+                           "الصفقة بلا TVA، وما تفوتش {plafond} % من المبلغ النهائي بلا TVA، وتتطبق بلا تنبيه مسبق."),
+        "penalite_calcul": "التقدير: {montant} — {base}.",
+        "penalite_impossible": "ما نجمش نقدّر: {base}",
+        "penalite_infos": ("باش نقدّر، قلّي قداش من نهار تأخير، النسبة اللي في الصفقة (كيما 1/1000) ومبلغ الصفقة "
+                           "بلا TVA، ولا مرجع الصفقة (كيما AO-2026-01)."),
+        "penalite_ttc": "الخطايا تتحسب على المبلغ بلا TVA: عطيني المبلغ HT.",
+        "plan_synthese": ("المخطط التقديري {annee}: {n} صفقة، الكلفة {cout}. متأخرين: {g}؛ ناقصين معطيات: {r}؛ "
+                          "في الوقت: {d}؛ بداو الخدمة: {t}."),
+        "plan_ligne": "- عدد {numero} — {objet}: {statut}، {jours} نهار (المرحلة الجاية: {jalon}، مبرمجة {prevu})",
+        "plan_glissements": "الصفقات المتأخرة:",
+        "plan_a_renseigner": "مراحل فات وقتها وما تسجل فيها حتى تقدم:",
+        "plan_vide": "ما فماش مخطط تقديري محمّل.",
+        "plan_dg": "مخطط {annee}: {g} متأخرين و{r} ناقصين معطيات، من {n}.",
+    },
+    "tn_latn": {
+        "penalite_regle": ("Khtaya el ta2khir (note AFI): ayyem el ta2khir × el taux elli fel marché ({taux}) × "
+                           "montant el marché HT, w ma tfoutech {plafond} % mel montant final HT; tetetba9 bla "
+                           "mise en demeure."),
+        "penalite_calcul": "Estimation: {montant} — {base}.",
+        "penalite_impossible": "Ma najjemch n9adder: {base}",
+        "penalite_infos": ("Bech n9adder, 9olli 9addech men nhar ta2khir, el taux mta3 el marché (kima 1/1000) w "
+                           "el montant HT — wala référence mta3 el marché (kima AO-2026-01)."),
+        "penalite_ttc": "El khtaya tet7seb 3al montant HT: a3tini el montant HT.",
+        "plan_synthese": ("Plan prévisionnel {annee}: {n} ligne(s), coût {cout}. En glissement: {g}; "
+                          "à renseigner: {r}; fel wa9t: {d}; bdew el khedma: {t}."),
+        "plan_ligne": "- n° {numero} — {objet}: {statut}, {jours} j (jalon jay: {jalon}, prévu {prevu})",
+        "plan_glissements": "Lignes en glissement:",
+        "plan_a_renseigner": "Jalons fetou w ma tsajjel 7atta avancement:",
+        "plan_vide": "Ma fama 7atta plan prévisionnel chargé.",
+        "plan_dg": "Plan {annee}: {g} en glissement, {r} à renseigner, men {n}.",
+    },
+}
+for _k, _v in _PENALITES_PLAN.items():
+    T[_k].update(_v)
+
+STATUTS_PLAN = {
+    "fr": {"termine": "exécution démarrée", "en_glissement": "en glissement", "non_renseigne": "à renseigner",
+           "dans_les_temps": "dans les temps"},
+    "ar": {"termine": "انطلق الإنجاز", "en_glissement": "في تأخير", "non_renseigne": "دون معطيات تقدم",
+           "dans_les_temps": "في الآجال"},
+    "tn": {"termine": "بدات الخدمة", "en_glissement": "متأخرة", "non_renseigne": "ناقصة معطيات",
+           "dans_les_temps": "في الوقت"},
+    "tn_latn": {"termine": "bdet el khedma", "en_glissement": "en glissement", "non_renseigne": "à renseigner",
+                "dans_les_temps": "fel wa9t"},
+}
+
 ACTIONS_LIBELLES = {
     "fr": None,  # libellé français fourni par le garde-fou
     "ar": {

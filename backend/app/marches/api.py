@@ -24,13 +24,15 @@ from .dashboard import build_dashboard
 from .deadlines import DeadlineError, DeadlineInput, Interruption, Piece, Prorogation, Suspension, compute_deadline
 from .evaluation import arithmetic_control
 from .guard import ACTIONS
-from .models import (EVENEMENT_TYPES, PHASE_LIBELLES, PHASES, CalculEcheance, DocumentJuridique, Marche,
-                     MarcheEvenement, ProjetDocument, RegleValidation, ValidationHumaine)
+from . import plan as plan_mod
+from .models import (EVENEMENT_TYPES, JALONS_PLAN, JALONS_PLAN_LIBELLES, PHASE_LIBELLES, PHASES, CalculEcheance,
+                     DocumentJuridique, Marche, MarcheEvenement, PlanLigne, ProjetDocument, RegleValidation,
+                     ValidationHumaine)
 from .projets import TYPES as PROJET_TYPES
 from .projets import draft_content, statut_initial
-from .rules import (STATUTS_VALIDATION, calendar, effective_delay_rules, effective_thresholds, indicative_params,
-                    referential_versions, rule_summary, source_citation)
-from .suivi import avenants_summary, contract_status, event_dict, market_deadlines
+from .rules import (STATUTS_VALIDATION, calendar, effective_delay_rules, effective_penalty_rule, effective_thresholds,
+                    indicative_params, referential_versions, rule_summary, source_citation)
+from .suivi import avenants_summary, contract_status, event_dict, market_deadlines, penalty_rate
 from .thresholds import ThresholdError, check_simplified, list_categories
 
 router = APIRouter(prefix="/api/marches", tags=["marchés publics"])
@@ -140,6 +142,9 @@ class MarcheIn(BaseModel):
     estimation_ttc: float | None = Field(default=None, ge=0)
     date_ouverture: date | None = None
     delai_execution_jours: int | None = Field(default=None, gt=0)
+    montant_attribue_ht: float | None = Field(default=None, ge=0)
+    penalite_denominateur_jour: int | None = Field(default=None, ge=1, le=100_000)  # 1/N du montant HT par jour
+    penalite_plafond_pct: float | None = Field(default=None, ge=0, le=100)
     observations: str | None = None
 
 
@@ -164,6 +169,17 @@ class ProjetIn(BaseModel):
 class ValidationHumaineIn(BaseModel):
     decision: Literal["valide", "a_revoir"]
     commentaire: str | None = Field(default=None, max_length=2000)
+
+
+class JalonPlanIn(BaseModel):
+    jalon: str
+    date: date
+    piece_reference: str = Field(min_length=1, max_length=120)
+    commentaire: str | None = Field(default=None, max_length=1000)
+
+
+class LienPlanIn(BaseModel):
+    marche_ref: str | None = Field(default=None, max_length=40)
 
 
 class LigneIn(BaseModel):
@@ -208,6 +224,8 @@ def _market_summary(m: Marche) -> dict[str, Any]:
         "montant_engage": m.montant_engage, "montant_paye": m.montant_paye, "attributaire": m.attributaire,
         "commission": m.commission, "date_ouverture": m.date_ouverture.isoformat() if m.date_ouverture else None,
         "delai_execution_jours": m.delai_execution_jours, "statut_approbation": m.statut_approbation,
+        "montant_attribue_ht": m.montant_attribue_ht, "montant_final_ht": m.montant_final_ht,
+        "penalite_taux_jour": penalty_rate(m)[1], "penalite_plafond_pct": m.penalite_plafond_pct,
         "demo": m.demo,
     }
 
@@ -248,8 +266,14 @@ def referentiel(_user: User = Depends(require("marches.read"))) -> dict[str, Any
 def list_rules(db: Session = Depends(get_db), _user: User = Depends(require("marches.read"))) -> dict[str, Any]:
     rules = effective_delay_rules(db)
     seuils = effective_thresholds(db)
+    pen = effective_penalty_rule(db)
     return {
         "delais": [rule_summary(r) for r in rules.values()],
+        "penalites": {**{k: pen.get(k) for k in ("id", "libelle", "categorie", "champ", "base", "taux_jour",
+                                                  "taux_usuels", "plafond_pct", "plafond_base", "application",
+                                                  "cumul", "statut_validation", "validated_by", "validated_at",
+                                                  "note_afi_ref", "commentaire")},
+                      "source": source_citation(pen.get("source"))},
         "seuils": {"id": "SEUILS-SIMPLIFIEE", "statut_validation": seuils.get("statut_validation"),
                    "source": source_citation(seuils.get("source")), "origine_valeur": seuils.get("origine_valeur"),
                    "categories": list_categories(seuils), "regles_obligatoires": seuils.get("regles_obligatoires")},
@@ -261,8 +285,12 @@ def list_rules(db: Session = Depends(get_db), _user: User = Depends(require("mar
 def validate_rule(regle_id: str, body: ValidationRegleIn, db: Session = Depends(get_db),
                   user: User = Depends(require("juridique.validate"))) -> dict[str, Any]:
     rules = effective_delay_rules(db)
-    if regle_id not in rules and regle_id != "SEUILS-SIMPLIFIEE":
+    pen_id = effective_penalty_rule(None).get("id", "P-RETARD")
+    if regle_id not in rules and regle_id not in ("SEUILS-SIMPLIFIEE", pen_id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Règle inconnue")
+    if regle_id == pen_id and body.statut == "valide" and not body.note_afi_ref:
+        raise HTTPException(422, "La règle de pénalités se valide sur la base de la note AFI "
+                                 "(note_afi_ref obligatoire : numéro et date de la note).")
     if body.statut not in STATUTS_VALIDATION:
         raise HTTPException(422, "Statut invalide")
     rule = rules.get(regle_id, {})
@@ -286,6 +314,10 @@ def validate_rule(regle_id: str, body: ValidationRegleIn, db: Session = Depends(
     if regle_id == "SEUILS-SIMPLIFIEE":
         cfg = effective_thresholds(db)
         return {"id": regle_id, "statut_validation": cfg["statut_validation"], "source": source_citation(cfg["source"])}
+    if regle_id == pen_id:
+        pen = effective_penalty_rule(db)
+        return {"id": regle_id, "statut_validation": pen["statut_validation"], "note_afi_ref": pen.get("note_afi_ref"),
+                "source": source_citation(pen.get("source"))}
     return rule_summary(effective_delay_rules(db)[regle_id])
 
 
@@ -362,10 +394,12 @@ def control(body: ControleIn, db: Session = Depends(get_db), user: User = Depend
 @router.get("/dg/tableau-de-bord")
 def dashboard(date_reference: date | None = None, db: Session = Depends(get_db),
               user: User = Depends(require("marches.dg.read"))) -> dict[str, Any]:
+    today = date_reference or date.today()
     marches = [m for m in db.execute(select(Marche).order_by(Marche.reference)).scalars() if _visible(user, m)]
     projets = db.execute(select(ProjetDocument)).scalars().all()
-    return build_dashboard(marches, projets, effective_delay_rules(db), calendar(), indicative_params(),
-                           date_reference or date.today())
+    _annee, etats = plan_mod.charger_etats(db, today, lambda m: _visible(user, m))
+    return build_dashboard(marches, projets, effective_delay_rules(db), calendar(), indicative_params(), today,
+                           regle_penalite=effective_penalty_rule(db), plan_etats=etats)
 
 
 @router.post("/assistant")
@@ -523,6 +557,66 @@ def validate_piece(event_id: int, db: Session = Depends(get_db),
     return event_dict(ev)
 
 
+# ----------------------------------------------------------------------------------------------- plan prévisionnel
+@router.get("/plan")
+def plan_previsionnel(annee: int | None = Query(default=None, ge=2000, le=2100), date_reference: date | None = None,
+                      db: Session = Depends(get_db), user: User = Depends(require("marches.read"))) -> dict[str, Any]:
+    today = date_reference or date.today()
+    an, etats = plan_mod.charger_etats(db, today, lambda m: _visible(user, m), annee)
+    seuil = int(indicative_params().get("dg", {}).get("plan_glissement_alerte_jours", 30))
+    return {
+        "annee": an, "annees": plan_mod.annees(db), "date_reference": today.isoformat(),
+        "jalons": [{"code": j, "libelle": JALONS_PLAN_LIBELLES[j]} for j in JALONS_PLAN],
+        "lignes": etats, "synthese": plan_mod.synthese(etats, today, seuil) if etats else None,
+        "avertissement": ("Jalons prévus au mois près (plan officiel). Glissement calculé à la fin du mois prévu ; "
+                          "sans avancement enregistré, la ligne est « à renseigner ». Aide au pilotage — "
+                          "Décision = humain habilité."),
+    }
+
+
+def _plan_ligne(db: Session, ligne_id: int) -> PlanLigne:
+    ligne = db.get(PlanLigne, ligne_id)
+    if ligne is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Ligne du plan introuvable")
+    return ligne
+
+
+@router.post("/plan/{ligne_id}/jalons", status_code=201)
+def plan_record_milestone(ligne_id: int, body: JalonPlanIn, db: Session = Depends(get_db),
+                          user: User = Depends(require("marches.passation.write"))) -> dict[str, Any]:
+    """Enregistre la date réelle d'un jalon du plan, avec sa pièce (fait constaté, pas une décision)."""
+    if body.jalon not in JALONS_PLAN:
+        raise HTTPException(422, f"Jalon inconnu : {body.jalon}")
+    ligne = _plan_ligne(db, ligne_id)
+    realises = json.loads(ligne.jalons_realises_json or "{}")
+    avant = realises.get(body.jalon)
+    realises[body.jalon] = {"date": body.date.isoformat(), "piece": body.piece_reference, "par": user.id,
+                            "commentaire": body.commentaire, "origine": "saisie du service des marchés"}
+    ligne.jalons_realises_json = json.dumps(realises, ensure_ascii=False)
+    audit.append(db, actor=user.id, role=user.role, module="marches", action="plan.jalon",
+                 object_type="plan_ligne", object_id=f"{ligne.annee}-{ligne.numero}",
+                 details={"jalon": body.jalon, "date": body.date.isoformat(), "piece": body.piece_reference,
+                          "remplace": avant}, commit=False)
+    db.commit()
+    return plan_mod.etat_ligne(ligne, date.today(), ligne.marche is None or _visible(user, ligne.marche))
+
+
+@router.post("/plan/{ligne_id}/marche")
+def plan_link_market(ligne_id: int, body: LienPlanIn, db: Session = Depends(get_db),
+                     user: User = Depends(require("marches.passation.write"))) -> dict[str, Any]:
+    """Lie (ou délie) une ligne du plan à un marché suivi : son avancement sera dérivé du marché."""
+    ligne = _plan_ligne(db, ligne_id)
+    m = _get_market(db, body.marche_ref, user) if body.marche_ref else None
+    ligne.marche_id = m.id if m else None
+    db.flush()
+    db.refresh(ligne)
+    audit.append(db, actor=user.id, role=user.role, module="marches", action="plan.lien_marche",
+                 object_type="plan_ligne", object_id=f"{ligne.annee}-{ligne.numero}",
+                 details={"marche": m.reference if m else None}, commit=False)
+    db.commit()
+    return plan_mod.etat_ligne(ligne, date.today(), True)
+
+
 # ----------------------------------------------------------------------------------------------- marchés
 @router.get("")
 def list_markets(date_reference: date | None = None, db: Session = Depends(get_db),
@@ -571,7 +665,7 @@ def market_detail(ref: str, date_reference: date | None = None, db: Session = De
                    for p in PHASES],
         "evenements": [event_dict(e) for e in m.evenements],
         "echeances": market_deadlines(m, rules, cal, today),
-        "contrat": contract_status(m, rules, cal, today),
+        "contrat": contract_status(m, rules, cal, today, effective_penalty_rule(db)),
         "avenants": avenants_summary(m),
         "projets": [_projet_dict(p) for p in m.projets],
         "date_reference": today.isoformat(),

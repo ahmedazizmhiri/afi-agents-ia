@@ -20,7 +20,13 @@
    - calendrier officiel des jours fériés 2026–2027 (les fêtes religieuses sont estimées) ;
    - seuils de compétence des commissions ;
    - manuel de procédure simplifiée et CCAG ;
-   - paramètres indicatifs du tableau de bord DG.
+   - paramètres indicatifs du tableau de bord DG ;
+   - numéro et date de la note AFI sur les pénalités de retard, à saisir lors de la validation de la règle
+     `P-RETARD` par le juriste ;
+   - pour chaque marché suivi : montant attribué hors TVA, montant final hors TVA et taux journalier de
+     pénalité du contrat (1/400, 1/600, 1/1000…) ;
+   - relecture de la transcription du plan prévisionnel 2026 (`data/private/plan_2026.yaml`), confirmation de la
+     ligne dont la notification est prévue après le démarrage, et avancement réel des 26 lignes.
 4. **Relecture des dialectes** (tunisien, algérien, libyen) par des locuteurs natifs : les lexiques et les
    gabarits sont complets mais n'ont pas été relus. À faire relire aussi : les noms des secteurs et des
    organismes traduits en anglais, en arabe, en allemand et en turc (`dalila/i18n.py`).
@@ -71,6 +77,13 @@
   Mo au plus). Au-delà, compléter par une sauvegarde native de MariaDB (`mariabackup`). Le chemin MariaDB de
   l'instantané cohérent n'a pas été exécuté ici (tests sous SQLite).
 - **Marchés publics** : pas d'OCR des PDF scannés, pas de connecteur TUNEPS.
+- **Pénalités de retard** : l'estimation porte sur le retard du délai global d'exécution. Les retards sur une
+  partie des prestations (tranches, délais partiels), que la note couvre aussi, ne sont pas encore calculés. Sans
+  montant hors TVA ou sans taux contractuel, l'outil n'estime rien et dit ce qui manque ; il n'utilise jamais le
+  montant TTC. Tant que le montant final n'est pas connu, le plafond de 5 % est calculé sur le montant initial et
+  signalé comme provisoire. L'estimation n'est pas une décision : l'application reste à l'organe habilité.
+- **Plan prévisionnel** : les jalons sont prévus au mois près, donc le glissement l'est aussi. L'avancement vient
+  des saisies de la passation et des marchés liés : un marché conduit hors de l'outil reste « à renseigner ».
 - **Carte** : les fonds OpenStreetMap et Leaflet sont chargés depuis Internet. En mode hors ligne, une liste des
   zones s'affiche à la place.
 
@@ -78,7 +91,8 @@
 
 | Priorité | Élément |
 |---|---|
-| P0 | Confirmation des correspondances d'afi.sql par l'AFI, cahiers des charges des zones, validation juridique des règles |
+| P0 | Confirmation des correspondances d'afi.sql par l'AFI, cahiers des charges des zones, validation juridique des règles (dont `P-RETARD`) |
+| P1 | Saisie de l'avancement réel du plan 2026 et liaison de ses lignes aux marchés suivis ; pénalités des retards partiels |
 | P0 | Raccordement au fournisseur d'identité de l'AFI, mise en service HTTPS et des sauvegardes (voir [exploitation.md](exploitation.md)) |
 | P1 | Évaluation de la voix hébergée avec de vrais enregistrements (dialectes compris) et choix du modèle ; relecture native des gabarits dialectaux et des libellés traduits |
 | P2 | Connecteur TUNEPS, OCR, alertes par e-mail pour les échéances des marchés |

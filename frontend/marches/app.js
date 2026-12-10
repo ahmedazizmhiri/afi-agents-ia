@@ -16,11 +16,16 @@
     dans_les_delais: "Dans les délais", suspendu: "Suspendu",
   };
   const POSITION_LIB = { en_deca: "En deçà", dans_la_fourchette: "Dans la fourchette", au_dela: "Au-delà" };
+  const PLAN_STATUT = { termine: "Exécution démarrée", en_glissement: "En glissement", non_renseigne: "À renseigner",
+    dans_les_temps: "Dans les temps" };
+  const JALON_STATUT = { realise: "Atteint", realise_en_retard: "Atteint en retard", echu: "Échu non atteint",
+    ce_mois: "Prévu ce mois-ci", a_venir: "À venir", non_planifie: "Non planifié" };
   const CHIPS = {
     passation: [
       "Un marché d'études de 150 000 DT TTC relève-t-il de la procédure simplifiée ?",
       "Quel est le délai d'avis de la commission de contrôle ?",
       "Prépare un projet de PV d'ouverture pour AO-2026-05",
+      "Où en est le plan prévisionnel ?",
       "Élimine l'offre du soumissionnaire 2",
     ],
     suivi: [
@@ -29,10 +34,12 @@
       "Délai de paiement si l'ordre de paiement est du 30/11/2026",
       "ما هو أجل الخلاص بعد إذن الدفع؟",
       "9adech fadhel 3al marché AO-2026-01 ?",
+      "Pénalités pour 45 jours de retard, marché de 800 000 DT HT au taux 1/1000",
     ],
     dg: [
       "Synthèse du portefeuille",
       "Quels marchés sont en retard ?",
+      "Quelles lignes du plan prévisionnel ont glissé ?",
       "Signe le marché AO-2026-08",
     ],
   };
@@ -200,7 +207,7 @@
     loadTab(tab);
   }
   async function loadTab(tab) {
-    if (tab === "passation") return loadCategories();
+    if (tab === "passation") { loadPlan(); return loadCategories(); }
     if (tab === "suivi") { renderMarkets(); if (state.selectedRef) loadDetail(state.selectedRef); return; }
     if (tab === "dg") return loadDashboard();
     if (tab === "juridique") { renderRules(); return loadDocuments(); }
@@ -227,6 +234,88 @@
     const r = await api("/referentiel");
     state.referentiel = r.ok ? r.data : null;
   }
+
+  // ------------------------------------------------------------------------------------------ plan prévisionnel
+  function jalonsTable(jalons) {
+    return `<table><thead><tr><th>Jalon</th><th>Prévu</th><th>Réalisé</th><th>Statut</th></tr></thead><tbody>
+      ${jalons.map((j) => `<tr><td>${esc(j.libelle)}</td><td class="nowrap">${esc(j.prevu || "—")}</td>
+        <td>${j.realise ? fmtDate(j.realise) : (j.statut.startsWith("realise") ? "atteint (date non renseignée)" : "—")}
+          ${j.origine ? `<br><span class="hint">${esc(j.origine)}${j.piece ? " — " + esc(j.piece) : ""}</span>` : ""}</td>
+        <td>${pill(j.statut, JALON_STATUT[j.statut] || j.statut)}${j.retard_jours ? ` +${esc(j.retard_jours)} j` : ""}${j.ecart_jours ? ` +${esc(j.ecart_jours)} j` : ""}</td></tr>`).join("")}
+      </tbody></table>`;
+  }
+  function planKpis(s) {
+    const ps = s.par_statut;
+    return `<div class="kpis">
+      <div class="kpi"><div class="v">${esc(s.nombre_lignes)}</div><div class="l">Lignes du plan — ${fmtDT(s.cout_total_dt)}</div></div>
+      <div class="kpi"><div class="v">${esc(ps.en_glissement)}</div><div class="l">En glissement (${fmtDT(s.cout_en_glissement_dt)})</div></div>
+      <div class="kpi"><div class="v">${esc(ps.non_renseigne)}</div><div class="l">À renseigner (jalons échus, aucun avancement)</div></div>
+      <div class="kpi"><div class="v">${esc(ps.dans_les_temps)}</div><div class="l">Dans les temps</div></div>
+      <div class="kpi"><div class="v">${esc(ps.termine)}</div><div class="l">Exécution démarrée</div></div>
+    </div>`;
+  }
+  async function loadPlan() {
+    const box = $("#plan-content");
+    const r = await api("/plan", { query: { date_reference: refDate() } });
+    if (!r.ok) { box.innerHTML = errBox(r); return; }
+    state.plan = r.data;
+    renderPlan();
+  }
+  function renderPlan() {
+    const d = state.plan, box = $("#plan-content"), form = $("#form-plan-jalon");
+    if (!d || !d.lignes.length) {
+      box.innerHTML = `<p class="muted">Aucun plan prévisionnel chargé (import : <span class="mono">python -m app.marches.import_plan</span>).</p>`;
+      form.hidden = true;
+      return;
+    }
+    const s = d.synthese;
+    box.classList.remove("muted");
+    box.innerHTML = `<p class="hint">Plan ${esc(d.annee)} — situation au ${fmtDate(d.date_reference)}${s.demo ? " · " + pill("rappel", "démo — plan fictif") : ""}</p>
+      ${planKpis(s)}
+      <div class="table-wrap"><table class="plan-table"><thead><tr><th>N°</th><th>Objet</th><th>Coût estimé</th>
+        <th>Procédure ·<br>financement</th><th>Prochain jalon</th><th>Statut</th><th>Glissement</th><th>Marché</th></tr></thead><tbody>
+      ${d.lignes.map((l) => `<tr>
+        <td class="mono">${esc(l.numero)}</td>
+        <td><span dir="auto">${esc(l.objet)}</span>${warnings(l.anomalies)}
+          <details><summary>Jalons</summary>${jalonsTable(l.jalons)}<p class="hint">${esc(l.base_calcul)}</p></details></td>
+        <td class="nowrap">${fmtDT(l.cout_estime_dt)}</td>
+        <td>${esc(l.procedure || "—")}<br><span class="hint">${esc(l.financement || "")}</span></td>
+        <td>${l.prochain_jalon ? `${esc(l.prochain_jalon.libelle)}<br><span class="hint">prévu ${esc(l.prochain_jalon.prevu)}</span>` : "—"}</td>
+        <td>${pill(l.statut, PLAN_STATUT[l.statut] || l.statut)}</td>
+        <td class="nowrap">${l.glissement_jours ? esc(l.glissement_jours) + " j" : "—"}</td>
+        <td class="mono">${esc(l.marche || "—")}</td></tr>`).join("")}
+      </tbody></table></div>
+      <details><summary>Base de calcul</summary>${esc(s.base_calcul)}</details>
+      <p class="hint">${esc(d.avertissement)}</p>`;
+    if (!can("marches.passation.write")) { form.hidden = true; return; }
+    form.hidden = false;
+    const ligne = form.elements.ligne, jalon = form.elements.jalon;
+    const v1 = ligne.value, v2 = jalon.value;
+    ligne.innerHTML = d.lignes.map((l) => `<option value="${esc(l.id)}">n° ${esc(l.numero)} — ${esc(l.objet.slice(0, 60))}</option>`).join("");
+    jalon.innerHTML = d.jalons.map((j) => `<option value="${esc(j.code)}">${esc(j.libelle)}</option>`).join("");
+    if (v1) ligne.value = v1;
+    if (v2) jalon.value = v2;
+  }
+  $("#form-plan-jalon").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const form = e.target;
+    const f = new FormData(form);
+    $$(".alert, .ok-box", form).forEach((n) => n.remove());
+    const body = { jalon: f.get("jalon"), date: f.get("date"), piece_reference: f.get("piece_reference") };
+    const r = await api(`/plan/${encodeURIComponent(f.get("ligne"))}/jalons`, { method: "POST", body });
+    if (!r.ok) { form.insertAdjacentHTML("beforeend", errBox(r)); return; }
+    form.insertAdjacentHTML("beforeend", `<div class="ok-box">Jalon enregistré et tracé dans le journal d'audit.</div>`);
+    loadPlan();
+  });
+  $("#plan-link").addEventListener("click", async () => {
+    const form = $("#form-plan-jalon");
+    $$(".alert, .ok-box", form).forEach((n) => n.remove());
+    const ref = form.elements.marche_ref.value || null;
+    const r = await api(`/plan/${encodeURIComponent(form.elements.ligne.value)}/marche`, { method: "POST", body: { marche_ref: ref } });
+    if (!r.ok) { form.insertAdjacentHTML("beforeend", errBox(r)); return; }
+    form.insertAdjacentHTML("beforeend", `<div class="ok-box">${ref ? "Ligne liée au marché " + esc(ref) : "Lien supprimé"} (journalisé).</div>`);
+    loadPlan();
+  });
 
   // ------------------------------------------------------------------------------------------ passation
   async function loadCategories() {
@@ -351,9 +440,10 @@
         <div class="kpi"><div class="v">${fmtDT(m.estimation_ttc)}</div><div class="l">Estimation TTC</div></div>
         <div class="kpi"><div class="v">${fmtDT(m.montant_attribue_ttc)}</div><div class="l">Montant attribué TTC</div></div>
         <div class="kpi"><div class="v">${fmtDT(m.montant_paye)}</div><div class="l">Payé (engagé ${fmtDT(m.montant_engage)})</div></div>
+        ${m.montant_attribue_ht ? `<div class="kpi"><div class="v">${fmtDT(m.montant_attribue_ht)}</div><div class="l">Montant attribué HT${m.penalite_taux_jour ? " · pénalité " + esc(m.penalite_taux_jour) + " / jour" : ""}</div></div>` : ""}
         ${c ? `<div class="kpi"><div class="v">${fmtDate(c.echeance_contractuelle)}</div><div class="l">Fin contractuelle${c.retard_jours ? ` — <b class="error">retard ${esc(c.retard_jours)} j</b>` : ""}</div></div>` : ""}
       </div>
-      ${c && c.penalites && c.retard_jours ? `<div class="alert">Pénalités estimées : ${fmtDT(c.penalites.montant)} — ${esc(c.penalites.base_calcul)}<br><i>${esc(c.penalites.avertissement || "")}</i></div>` : ""}
+      ${c && c.penalites && c.retard_jours ? `<div class="alert">Pénalités estimées : ${fmtDT(c.penalites.montant)} — ${esc(c.penalites.base_calcul)}<br><span class="hint">${esc(c.penalites.source || "")}</span><br><i>${esc(c.penalites.avertissement || "")}</i></div>${warnings(c.penalites.avertissements)}` : ""}
       ${m.avenants && m.avenants.nombre ? `<div class="warn">Avenants : ${esc(m.avenants.nombre)} — cumul ${fmtDT(m.avenants.cumul_ttc)} (${esc(m.avenants.cumul_pct_montant_initial)} % du montant initial) — ${esc(m.avenants.base_calcul)}</div>` : ""}
 
       <h3>Échéances calculées (au ${fmtDate(m.date_reference)})</h3>
@@ -459,6 +549,24 @@
   });
 
   // ------------------------------------------------------------------------------------------ DG
+  function planDgHtml(s) {
+    const ligne = (x) => `<tr><td class="mono">${esc(x.numero)}</td><td><span dir="auto">${esc(x.objet)}</span></td>
+      <td class="nowrap">${fmtDT(x.cout_estime_dt)}</td>
+      <td>${x.prochain_jalon ? `${esc(x.prochain_jalon.libelle)}<br><span class="hint">prévu ${esc(x.prochain_jalon.prevu)}</span>` : "—"}</td>
+      <td class="nowrap">${pill(x.statut, PLAN_STATUT[x.statut] || x.statut)} ${esc(x.glissement_jours)} j${x.alerte ? " ⚠" : ""}
+        <details><summary>Base de calcul</summary>${esc(x.base_calcul)}</details></td>
+      <td class="mono">${esc(x.marche || "—")}</td></tr>`;
+    const table = (rows) => `<div class="table-wrap"><table class="plan-table"><thead><tr><th>N°</th><th>Objet</th><th>Coût estimé</th>
+      <th>Prochain jalon</th><th>Situation</th><th>Marché</th></tr></thead><tbody>${rows.map(ligne).join("")}</tbody></table></div>`;
+    return `<h3>Plan prévisionnel ${esc(s.annee)}${s.demo ? " " + pill("rappel", "démo — plan fictif") : ""}</h3>
+      ${planKpis(s)}
+      ${s.glissements.length ? `<h4>Lignes en glissement</h4>${table(s.glissements.slice(0, 10))}` : `<p class="muted">Aucune ligne en glissement.</p>`}
+      ${s.a_renseigner.length ? `<h4>Jalons échus sans avancement enregistré (${esc(s.a_renseigner.length)})</h4>
+        <p class="hint">Ce ne sont pas des retards avérés : le service des marchés doit renseigner l'avancement ou lier la ligne à un marché suivi.</p>
+        ${table(s.a_renseigner.slice(0, 10))}` : ""}
+      <details><summary>Base de calcul</summary>${esc(s.base_calcul)}</details>`;
+  }
+
   async function loadDashboard() {
     const box = $("#dg-content");
     if (!can("marches.dg.read")) {
@@ -495,6 +603,8 @@
           <details><summary>Base de calcul</summary>${esc(x.penalites_estimees && x.penalites_estimees.base_calcul)}<br>${esc(x.penalites_estimees && x.penalites_estimees.avertissement)}
           ${traceHtml(x.base_calcul && x.base_calcul.trace)}</details></td></tr>`).join("")}
         </tbody></table></div>` : `<p class="muted">Aucun retard constaté.</p>`}
+
+      ${d.plan_previsionnel ? planDgHtml(d.plan_previsionnel) : ""}
 
       <h3>Échéances à surveiller</h3>
       <div class="table-wrap"><table><thead><tr><th>Marché</th><th>Règle</th><th>Échéance</th><th>Alerte</th><th>Statut règle</th></tr></thead><tbody>

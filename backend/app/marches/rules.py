@@ -41,6 +41,10 @@ def indicative_params() -> dict[str, Any]:
     return _load("parametres_indicatifs.yaml")
 
 
+def penalty_rule_base() -> dict[str, Any]:
+    return _load("penalites.yaml").get("regle", {})
+
+
 @lru_cache(maxsize=1)
 def calendar() -> HolidayCalendar:
     return HolidayCalendar(_load("jours_feries.yaml"))
@@ -52,6 +56,7 @@ def referential_versions() -> dict[str, Any]:
         "seuils": _load("seuils.yaml").get("version_referentiel"),
         "jours_feries": _load("jours_feries.yaml").get("version_referentiel"),
         "parametres_indicatifs": _load("parametres_indicatifs.yaml").get("version_referentiel"),
+        "penalites": _load("penalites.yaml").get("version_referentiel"),
     }
 
 
@@ -83,6 +88,22 @@ def effective_thresholds(db: Session | None) -> dict[str, Any]:
     for row in rows:
         _apply_overlay(cfg, row)
     return cfg
+
+
+def effective_penalty_rule(db: Session | None) -> dict[str, Any]:
+    """Règle de pénalités de retard (note AFI) avec la dernière validation juridique superposée."""
+    rule = copy.deepcopy(penalty_rule_base())
+    if db is None:
+        return rule
+    from .models import RegleValidation
+
+    rows = db.execute(
+        select(RegleValidation).where(RegleValidation.regle_id == rule.get("id", "P-RETARD"))
+        .order_by(RegleValidation.id)
+    ).scalars().all()
+    for row in rows:
+        _apply_overlay(rule, row)
+    return rule
 
 
 def _apply_overlay(rule: dict[str, Any], row: Any) -> None:

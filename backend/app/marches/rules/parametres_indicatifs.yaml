@@ -10,6 +10,7 @@ dg:
   avenant_cumul_alerte_pct: 20       # cumul des avenants / montant initial déclenchant une alerte
   taux_paiement_alerte_pct: 50       # paiements / engagements en dessous duquel une alerte est levée (marchés en exécution)
   echeance_proche_jours: 7           # horizon des échéances « à surveiller »
+  plan_glissement_alerte_jours: 30   # glissement d'une ligne du plan prévisionnel au-delà duquel une alerte est levée
 
 evaluation:
   # Écart négatif par rapport à l'estimation administrative au-delà duquel une offre est SIGNALÉE comme

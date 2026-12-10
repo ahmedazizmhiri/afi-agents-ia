@@ -1,0 +1,40 @@
+# Règle de pénalités de retard — Agent Marchés publics AFI
+# ---------------------------------------------------------------------------------------------
+# Données, pas code. Contenu repris de la note AFI « Pénalités de retard » (غرامات التأخير), transmise à
+# l'équipe projet le 2026-12-10. La note elle-même n'est pas versée dans le dépôt public. Son numéro et sa date
+# sont à renseigner lors de la validation (POST /api/marches/regles/P-RETARD/valider, note_afi_ref).
+#
+# Le taux journalier est une donnée CONTRACTUELLE propre à chaque marché (champ penalite_denominateur_jour :
+# 400, 600, 1000…). La note fixe la base (montant hors TVA) et le plafond (5 % du montant final hors TVA).
+version_referentiel: 1
+date_referentiel: "2026-12-10"
+
+regle:
+  id: P-RETARD
+  libelle: "Pénalités de retard d'exécution (marché entier ou partie des prestations)"
+  categorie: contractuel
+  source:
+    texte: "Note AFI « Pénalités de retard » (غرامات التأخير)"
+    article: null
+    version: "note transmise le 2026-12-10 — n° et date à renseigner"
+    date_effet: null
+    lien: null
+  champ: >-
+    Titulaire du marché (entreprise ou bureau d'études), en cas de retard dans l'exécution de l'ensemble du
+    marché ou d'une partie des prestations qui en font l'objet.
+  base: "montant du marché hors TVA"
+  taux_jour: "fraction du montant fixée par le marché, par jour de retard"
+  taux_usuels: ["1/400", "1/600", "1/1000"]
+  plafond_pct: 5
+  plafond_base: "montant final du marché hors TVA"
+  application: "sans mise en demeure préalable ni autre formalité"
+  cumul: >-
+    L'application des pénalités n'empêche ni la réclamation d'indemnités pour le préjudice causé par le retard
+    ou par d'autres manquements contractuels, ni le droit de l'AFI de résilier le marché.
+  statut_validation: a_valider
+  validated_by: null
+  validated_at: null
+  commentaire: >-
+    Formule : retard (jours) × taux contractuel × montant HT, plafonnée à 5 % du montant final HT. Le montant
+    TTC n'est jamais utilisé comme base. Les retards partiels (tranches) suivent la même formule ; le prototype ne
+    calcule aujourd'hui que le retard sur le délai global d'exécution.

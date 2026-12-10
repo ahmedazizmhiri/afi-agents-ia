@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 from datetime import date
+from types import SimpleNamespace
 from typing import Any
 
 from sqlalchemy import select
@@ -20,15 +21,16 @@ from ..core import audit
 from ..core.rbac import User
 from ..core.textnorm import normalize, numbers_in
 from . import guard, legal
+from . import plan as plan_mod
 from .dashboard import build_dashboard
 from .deadlines import DeadlineError, DeadlineInput, compute_deadline
-from .i18n import ACTIONS_LIBELLES, ALERTES, T, detect, key
+from .i18n import ACTIONS_LIBELLES, ALERTES, STATUTS_PLAN, T, detect, key
 from .models import PHASE_LIBELLES, Marche, ProjetDocument
 from .projets import TYPES as PROJET_TYPES
 from .projets import draft_content, statut_initial
-from .rules import (calendar, effective_delay_rules, effective_thresholds, indicative_params, rule_summary,
-                    source_citation)
-from .suivi import avenants_summary, contract_status, market_deadlines
+from .rules import (calendar, effective_delay_rules, effective_penalty_rule, effective_thresholds, indicative_params,
+                    rule_summary, source_citation)
+from .suivi import avenants_summary, contract_status, market_deadlines, penalty_estimate
 from .thresholds import ThresholdError, check_simplified, fmt_dt
 
 ASSISTANTS = ("passation", "suivi", "dg")
@@ -59,6 +61,14 @@ _CATEGORIES_KW: list[tuple[str, re.Pattern[str]]] = [
     ("etudes_autres", re.compile(r"\betudes?\b|دراسه|دراسات|dirasa")),
     ("fournitures_services_autres", re.compile(r"fournitures?|services?|\bbiens?\b|اقتناء|تزود|خدمات|مواد")),
 ]
+
+_PENALITE = re.compile(r"\b(penalites?|penalty|penalties|amendes? de retard)\b|"
+                       r"(غرامات|غرامه|خطايا|خطيه|khtaya|khtiya|5taya|5tiya|ghramet|ghrama)")
+_TAUX = re.compile(r"\b1\s*/\s*(\d{2,5})\b")
+_JOURS = re.compile(r"\b(\d{1,4})\s*(?:j|jrs?|jours?|days?|nhar|nhara|يوم|يوما|ايام)(?!\w)")
+_MILLIONS = re.compile(r"(\d+(?:[.,]\d+)?)\s*(?:millions?|mdt|مليون|malyoun|melyoun)\b")
+_PLAN = re.compile(r"\b(plan previsionnel|plan annuel|plan de passation|plan des marches|plan 20\d\d|gliss\w*)\b|"
+                   r"(المخطط التقديري|مخطط الصفقات|المخطط السنوي|البرنامج التقديري)")
 
 _RULE_KW: list[tuple[str, re.Pattern[str]]] = [
     ("D-REGLEMENT-DEF", re.compile(r"reglement definitif|decompte final|reception definitive|التسويه النهائيه|الختم النهائي")),
@@ -226,13 +236,17 @@ def answer(db: Session, user: User, *, assistant: str, message: str, lang: str |
                 lines.append(t["delai_suspendu"].format(libelle=lbl))
             out["avertissements"].extend(d["avertissements"])
             out["sources"].append({"regle": d["regle"]["id"], **d["source"]})
-        cs = contract_status(m, rules, cal, today)
+        cs = contract_status(m, rules, cal, today, effective_penalty_rule(db))
         av = avenants_summary(m)
         out["donnees"] = {"reference": m.reference, "echeances": deadlines, "contrat": cs, "avenants": av}
         if cs and cs["retard_jours"]:
             pen = cs["penalites"]
             lines.append(f"- Retard : {cs['retard_jours']} j — pénalités estimées : "
                          f"{fmt_dt(pen['montant']) if pen.get('montant') is not None else '—'} ({pen['base_calcul']})")
+            out["avertissements"].extend(pen.get("avertissements") or [])
+            regle_pen = effective_penalty_rule(db)
+            out["sources"].append({"regle": regle_pen.get("id", "P-RETARD"),
+                                   **source_citation(regle_pen.get("source"))})
         if av["nombre"]:
             lines.append(f"- Avenants : {av['nombre']} — cumul {av['cumul_pct_montant_initial']} % ({av['base_calcul']})")
         if out["sources"]:
@@ -243,6 +257,16 @@ def answer(db: Session, user: User, *, assistant: str, message: str, lang: str |
                 if line not in seen:
                     seen.add(line)
                     lines.append(line)
+        return _finish(out, lines, t, k)
+
+    # 3b-bis. Pénalités de retard : règle de la note AFI, et estimation si les trois données sont fournies
+    if _PENALITE.search(norm):
+        _penalty_answer(db, norm, t, out, lines)
+        return _finish(out, lines, t, k)
+
+    # 3b-ter. Plan prévisionnel de passation : avancement et glissements
+    if _PLAN.search(norm):
+        _plan_answer(db, user, today, t, k, out, lines)
         return _finish(out, lines, t, k)
 
     # 3c. Calcul d'un délai à partir d'une date
@@ -293,7 +317,10 @@ def answer(db: Session, user: User, *, assistant: str, message: str, lang: str |
     # 3a. Assistant Direction Générale
     if assistant == "dg":
         projets = db.execute(select(ProjetDocument)).scalars().all()
-        dash = build_dashboard(visibles, projets, rules, cal, indicative_params(), today)
+        _an, etats = plan_mod.charger_etats(db, today, lambda x: user.sees_marche(x.reference, x.direction,
+                                                                                  x.confidentialite))
+        dash = build_dashboard(visibles, projets, rules, cal, indicative_params(), today,
+                               regle_penalite=effective_penalty_rule(db), plan_etats=etats)
         mt = dash["montants"]
         out["intention"] = "tableau_de_bord"
         out["donnees"] = dash
@@ -301,6 +328,10 @@ def answer(db: Session, user: User, *, assistant: str, message: str, lang: str |
             n=dash["portefeuille"]["nombre_marches"], eng=fmt_dt(mt["engage"]), paye=fmt_dt(mt["paye"]),
             taux=f"{mt['taux_paiement_pct']} %" if mt["taux_paiement_pct"] is not None else "—",
             nret=len(dash["retards"]), nrisk=len(dash["risques"]), ndec=len(dash["decisions_attendues"])))
+        pp = dash.get("plan_previsionnel")
+        if pp:
+            lines.append(t["plan_dg"].format(annee=pp["annee"], g=pp["par_statut"]["en_glissement"],
+                                             r=pp["par_statut"]["non_renseigne"], n=pp["nombre_lignes"]))
         for r in dash["risques"][:5]:
             lines.append(f"- [{r['niveau']}] {r['reference']} : {r['description']}")
         for d in dash["decisions_attendues"][:5]:
@@ -367,6 +398,87 @@ def answer(db: Session, user: User, *, assistant: str, message: str, lang: str |
     out["intention"] = "aide"
     lines.append(t[f"aide_{assistant}"])
     return _finish(out, lines, t, k)
+
+
+def _penalty_answer(db: Session, norm: str, t: dict[str, str], out: dict[str, Any], lines: list[str]) -> None:
+    """Règle P-RETARD (note AFI) ; estimation déterministe si jours, taux 1/N et montant HT sont donnés."""
+    regle = effective_penalty_rule(db)
+    src = {"regle": regle.get("id", "P-RETARD"), **source_citation(regle.get("source"))}
+    out["intention"] = "penalites"
+    m_taux = _TAUX.search(norm)
+    m_jours = _JOURS.search(_TAUX.sub(" ", norm))
+    cleaned = _JOURS.sub(" ", _TAUX.sub(" ", norm))
+    m_mil = _MILLIONS.search(cleaned)
+    amounts = [n for n in numbers_in(cleaned) if n >= 1000]
+    amount = float(m_mil.group(1).replace(",", ".")) * 1_000_000 if m_mil else (max(amounts) if amounts else None)
+    taux_lbl = f"1/{m_taux.group(1)}" if m_taux else " ; ".join(regle.get("taux_usuels") or [])
+    lines.append(t["penalite_regle"].format(taux=taux_lbl, plafond=regle.get("plafond_pct", 5)))
+    est_ttc = bool(re.search(r"\bttc\b|باعتبار الاداءات", norm)) and not re.search(
+        r"\bht\b|hors tva|hors tax\w*|دون اعتبار|bla tva", norm)
+    estimation = None
+    if m_taux and m_jours and amount and not est_ttc:
+        marche = SimpleNamespace(montant_attribue_ht=amount, montant_final_ht=None, penalite_plafond_pct=None,
+                                 penalite_denominateur_jour=int(m_taux.group(1)), penalite_pour_mille_jour=None)
+        estimation = penalty_estimate(marche, int(m_jours.group(1)), regle)  # type: ignore[arg-type]
+        if estimation["montant"] is None:
+            lines.append(t["penalite_impossible"].format(base=estimation["base_calcul"]))
+        else:
+            lines.append(t["penalite_calcul"].format(montant=fmt_dt(estimation["montant"]),
+                                                     base=estimation["base_calcul"]))
+        out["avertissements"].extend(estimation["avertissements"])
+        out["avertissements"].append(estimation["avertissement"])
+    elif est_ttc:
+        lines.append(t["penalite_ttc"])
+    else:
+        lines.append(t["penalite_infos"])
+        if regle.get("statut_validation") != "valide":
+            out["avertissements"].append("Règle P-RETARD à valider par l'administrateur juridique "
+                                         "(référence de la note AFI à compléter).")
+    out["donnees"] = {"regle": {k: regle.get(k) for k in ("id", "libelle", "base", "taux_jour", "taux_usuels",
+                                                          "plafond_pct", "plafond_base", "application", "cumul",
+                                                          "statut_validation")},
+                      "estimation": estimation,
+                      "entrees": {"jours": int(m_jours.group(1)) if m_jours else None, "taux": taux_lbl if m_taux else None,
+                                  "montant_ht": amount if not est_ttc else None}}
+    out["sources"].append(src)
+    lines.append(t["sources"])
+    lines.append(_source_line(t, src))
+
+
+def _plan_answer(db: Session, user: User, today: date, t: dict[str, str], k: str, out: dict[str, Any],
+                 lines: list[str], limit: int = 5) -> None:
+    """Synthèse du plan prévisionnel : glissements, puis lignes sans avancement enregistré."""
+    out["intention"] = "plan_previsionnel"
+    annee, etats = plan_mod.charger_etats(db, today, lambda x: user.sees_marche(x.reference, x.direction,
+                                                                                x.confidentialite))
+    if not etats:
+        lines.append(t["plan_vide"])
+        return
+    seuil = int(indicative_params().get("dg", {}).get("plan_glissement_alerte_jours", 30))
+    syn = plan_mod.synthese(etats, today, seuil)
+    out["donnees"] = {"synthese": syn}
+    ps = syn["par_statut"]
+    lines.append(t["plan_synthese"].format(annee=annee, n=syn["nombre_lignes"], cout=fmt_dt(syn["cout_total_dt"]),
+                                           g=ps["en_glissement"], r=ps["non_renseigne"], d=ps["dans_les_temps"],
+                                           t=ps["termine"]))
+    labels = STATUTS_PLAN.get(k, STATUTS_PLAN["fr"])
+    for titre, items in (("plan_glissements", syn["glissements"]), ("plan_a_renseigner", syn["a_renseigner"])):
+        if not items:
+            continue
+        lines.append(t[titre])
+        for it in items[:limit]:
+            objet = it["objet"] if len(it["objet"]) <= 90 else it["objet"][:89] + "…"
+            pj = it["prochain_jalon"] or {}
+            lines.append(t["plan_ligne"].format(numero=it["numero"], objet=objet, statut=labels[it["statut"]],
+                                                jours=it["glissement_jours"], jalon=pj.get("libelle", "—"),
+                                                prevu=pj.get("prevu", "—")))
+        if len(items) > limit:
+            lines.append(f"  (+{len(items) - limit})")
+    out["avertissements"].append("Jalons prévus au mois près : glissement compté depuis la fin du mois prévu ; "
+                                 "une ligne sans avancement enregistré est « à renseigner », pas « en retard ».")
+    if syn["demo"]:
+        out["avertissements"].append("Plan de démonstration (fictif) : le plan réel s'importe avec "
+                                     "python -m app.marches.import_plan.")
 
 
 def _fr_date(iso: str | None) -> str:

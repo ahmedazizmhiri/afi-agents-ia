@@ -1,0 +1,37 @@
+# Plan prévisionnel FICTIF pour les tests : objets, montants et dates inventés (aucune donnée AFI).
+annee: 2031
+intitule: "Plan prévisionnel de passation 2031 (fictif)"
+source: "Jeu de test fictif"
+cout_unite: kdt
+cout_total: 1500   # volontairement faux : la somme des lignes vaut 1 430
+lignes:
+  - numero: 1
+    objet: "Travaux fictifs — Zone test Alpha"
+    cout_estime: 1000
+    delai_execution_jours: 300
+    mode: appel_offres
+    procedure: normale
+    financement: "AFI"
+    marche_ref: AO-2026-01
+    jalons: {cahier_charges: "2030-09", lancement: "2030-10", ouverture_offres: "2030-11",
+             commission_achats: "2030-11", transmission_commission: "2030-12", avis_commission: "2031-01",
+             publication_resultats: "2031-01", notification: "2031-02", demarrage: "2031-03"}
+  - numero: 2
+    objet: "Étude fictive — Zone test Bêta"
+    cout_estime: 80
+    delai_execution_jours: 60
+    mode: appel_offres
+    procedure: simplifiee
+    financement: "État"
+    marche_ref: XX-9999-99      # marché inexistant : le lien doit être ignoré et signalé
+    jalons: {cahier_charges: "2031-02", lancement: "2031-03", ouverture_offres: "2031-04",
+             notification: "2031-06", demarrage: "2031-05"}   # ordre incohérent : anomalie attendue
+  - numero: 3
+    objet: "مهمة مراقبة أشغال — منطقة اختبار (وهمية)"
+    cout_estime: 350
+    delai_execution_jours: 180
+    mode: appel_offres
+    procedure: normale
+    financement: "AFI + financement extérieur"
+    jalons: {cahier_charges: "2031-05", lancement: "2031-06", ouverture_offres: "2031-07",
+             notification: "2031-09", demarrage: "2031-10"}
