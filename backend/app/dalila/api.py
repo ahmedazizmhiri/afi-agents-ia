@@ -64,6 +64,7 @@ class ChatOut(BaseModel):
     comprehension: dict | None = None
     format: str | None = None  # forme demandée : detail, synthese, tableau
     reprise: bool = False  # demande de forme seule : la dernière question de fond a été rejouée
+    agent: dict | None = None  # mode agent : modèle, outils appelés (étapes), synthèse acceptée ou rejetée
 
 
 @carte_router.post("/carte/chatbot", response_model=ChatOut)

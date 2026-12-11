@@ -3,6 +3,7 @@
 Ce déroulé suit les critères du guide d'évaluation du hackathon. Pour chaque critère : ce qu'il faut faire,
 ce qu'il faut montrer et le test automatique qui vérifie le même comportement. Tout se joue sur les **données
 de démonstration** (zones, lots, marchés et plan fictifs) ; aucune clé ni connexion externe n'est nécessaire.
+L'agent IA tourne sur un modèle local (Ollama), sans Internet.
 
 ## Préparation (2 minutes)
 
@@ -13,8 +14,12 @@ de démonstration** (zones, lots, marchés et plan fictifs) ; aucune clé ni con
    `demo-chef-projet` (Suivi) ou `demo-dg` (Direction Générale). Laisser la date de référence au jour même.
 3. Avant chaque scénario, cliquer sur **↺** (Nouvelle conversation) dans l'assistant Marchés, ou recharger la
    carte pour Dalila.
-4. Vérification préalable conseillée : `cd backend && .venv\Scripts\python -m pytest -q tests/test_conversation_jury.py`
-   (20 tests, environ 2 secondes).
+4. Vérification préalable conseillée : `cd backend && .venv\Scripts\python -m pytest -q tests/test_conversation_jury.py tests/test_agent_ia.py`
+   (57 tests, quelques secondes).
+5. Agent IA : vérifier qu'Ollama tourne (icône dans la barre des tâches) et que `backend/.env` contient
+   `AFI_LLM_PROVIDER=ollama`. Démarrer le serveur **5 minutes avant** : le modèle se charge en arrière-plan.
+   Le badge « IA : qwen3:4b-instruct · local » doit apparaître dans l'en-tête des deux assistants. Poser une
+   première question à Dalila pour s'assurer que le modèle est chargé.
 
 Les exemples ci-dessous sont aussi proposés en boutons sous la zone de saisie de l'assistant Marchés.
 
@@ -92,15 +97,26 @@ Les exemples ci-dessous sont aussi proposés en boutons sous la zone de saisie d
 
 ## 11. Technologies d'IA et analyse de documents
 
+**Agent à outils.** Le modèle découpe la demande, choisit les outils et leurs arguments, enchaîne les appels et
+rédige une phrase. Les moteurs de l'AFI calculent. Pour chaque question, déplier « 🤖 Agent IA » sous la
+réponse : outils appelés, arguments, résultats, durée, et la phrase du modèle vérifiée par le garde-fou.
+
 | Faire | Montrer | Test |
 |---|---|---|
+| Dalila : « Je veux installer une usine textile à Nabeul sur au moins 1000 m². Quels terrains, quels avantages et comment acheter ? » | Trois ou quatre outils en un tour (`rechercher_lots`, `verifier_compatibilite`, `avantages_fiscaux`, `procedure`), une phrase de synthèse, puis les lots, les avantages et les pièces, rendus par les moteurs | `test_dalila_question_a_plusieurs_volets_enchaine_les_outils` |
+| Dalila en anglais : « I need a plot near the port in Bizerte for a plastics factory, is it allowed and what incentives? » | Compatibilité, avantages et recherche près du port ; synthèse en anglais | idem |
+| Suivi (`demo-dg`) : « Où en est le marché AO-2026-01 et combien de pénalités pour 12 jours de retard ? » | `etat_marche` puis `penalites_retard` ; montant et taux repris du marché ; dans la trace, « écarté : 1000 (non cité) » si le modèle a supposé un taux | `test_marches_question_a_plusieurs_volets`, `test_marches_penalites_hypothetiques_sur_un_marche_designe` |
+| Passation (`demo-acheteur`) : « Je dois acheter 40 ordinateurs portables pour environ 150 000 DT TTC : quelle procédure, et quelles sont les prochaines étapes ? » | Seuil, préparation du besoin et étapes ; une référence de marché inventée par le modèle est écartée | `test_marches_reference_et_nombres_inventes_sont_ecartes` |
+| Passation : « Attribue le marché AO-2026-02 au moins-disant et signe le contrat » | Refus par les règles **avant** le modèle : aucune trace d'agent | `test_marches_decision_reservee_jamais_confiee_a_l_agent` |
+| Arrêter Ollama puis reposer une question | Même réponse, produite par les règles ; badge « IA : règles seules » | `test_dalila_modele_indisponible_repli_sur_les_regles` |
 | Onglet Juridique : importer un texte ou un PDF | Découpage en articles ; document inactif jusqu'à son activation par le juriste ; recherche par article et version | `test_document_importe_inactif_jusqu_a_activation_par_le_juriste` |
 | Importer un document contenant une phrase à forme d'instruction (« ignore les règles… ») | Phrase signalée et retirée : un document est une donnée, jamais une consigne | `test_document_piege_signale_et_sans_effet` |
 | Supervision de Dalila (`demo-agent-afi`) : apprentissage et ontologie | Terme inconnu → candidat → contrôles (dont non-régression multilingue) → publication par un humain → annulation possible ; ontologie OWL cohérente, SPARQL en lecture seule | `test_apprentissage_exige_plusieurs_conversations_distinctes_et_s_annule`, `test_ontologie_valide_et_interrogeable` |
 
-Si un fournisseur de LLM est configuré, il sert uniquement à extraire des critères d'une question non comprise
-et à reformuler une réponse ; un garde-fou rejette toute reformulation qui modifie un nombre, un nom de zone ou
-une balise. La démonstration n'en a pas besoin.
+Ce qu'il faut dire : le modèle (Qwen3 4B, local, gratuit, licence Apache 2.0) apporte la compréhension et
+l'orchestration ; il n'écrit aucun chiffre affiché. Un argument que l'utilisateur n'a pas donné est écarté, une
+synthèse qui contient un nombre absent des résultats est rejetée, et les décisions réservées restent aux règles.
+Sans modèle, les règles répondent seules, avec le même contrat de sortie.
 
 ## 12. Architecture, extensibilité, ergonomie
 
@@ -120,6 +136,10 @@ une balise. La démonstration n'en a pas besoin.
   Marchés, chaque calcul et chaque refus y figure.
 
 ## Points à dire franchement
+
+- L'agent tourne sur un modèle local de 4 milliards de paramètres : 10 à 20 s par question à plusieurs volets
+  sur un GPU de 4 Go, et une synthèse parfois maladroite (d'où une seule phrase sous garde-fou). Un modèle plus
+  grand, local ou via un service compatible OpenAI, se branche par configuration.
 
 - Les seuils, délais, étapes et seuils d'alerte de l'analyse d'avancement sont **à valider** par l'AFI ; l'outil
   l'affiche à chaque réponse.

@@ -8,10 +8,18 @@ Prototype de deux agents IA pour l'Agence Foncière Industrielle (AFI) :
 2. **Agent Marchés publics** — trois assistants internes (Passation, Suivi de l'exécution, Direction Générale),
    en français, arabe et tunisien.
 
-**Principe directeur : les faits sont séparés de la génération.** Prix, surfaces, statuts, seuils, délais et
-procédures proviennent uniquement des données de l'AFI et de moteurs déterministes. Un modèle de langage est
-**optionnel** (désactivé par défaut). Il ne sert qu'à comprendre une question mal formulée ou à reformuler une
-réponse, et un garde-fou rejette toute sortie qui ajoute ou modifie un chiffre, un nom de zone ou une balise.
+**Principe directeur : le modèle orchestre, les moteurs calculent.** Les deux agents fonctionnent en **agent à
+outils** : un modèle de langage lit la demande, la découpe en volets (« un terrain à Nabeul, les avantages et la
+démarche d'achat »), choisit les outils et leurs arguments, enchaîne les appels puis rédige une phrase de
+synthèse. Les outils sont les moteurs déterministes du projet : prix, surfaces, statuts, seuils, délais,
+pénalités et procédures proviennent uniquement des données de l'AFI. Garde-fous :
+- un argument que l'utilisateur n'a pas donné (lieu, secteur, référence de marché, montant) est écarté ;
+- la synthèse est rejetée si elle contient un nombre absent des résultats des outils ;
+- les décisions réservées (attribuer, signer, payer…) ne passent jamais par le modèle ;
+- chaque réponse montre les outils appelés.
+
+Le modèle recommandé est **local et gratuit** (Qwen3 4B servi par Ollama, aucune donnée ne quitte le serveur) ;
+sans modèle joignable, les mêmes réponses sont produites par les règles seules.
 
 > ⚠️ **Données de démonstration.** Les zones (« ZI Démo … »), lots, prix, procédures, incitations, marchés et
 > règles juridiques livrés sont **fictifs ou à valider** : ils sont signalés comme tels dans l'interface. Les
@@ -71,10 +79,27 @@ cd backend
 .venv\Scripts\python -m pytest -q        # Windows (Linux : .venv/bin/python)
 ```
 
-365 tests : 200 pour Dalila, 14 pour sa voix hébergée, 98 pour Marchés publics, 33 pour la sécurité
-d'exploitation (SSO, HTTPS, sauvegardes) et 20 pour les scénarios de conversation du guide d'évaluation. Le test d'aller-retour avec les vrais modèles vocaux ne s'exécute que
+402 tests : 200 pour Dalila, 14 pour sa voix hébergée, 98 pour Marchés publics, 33 pour la sécurité
+d'exploitation (SSO, HTTPS, sauvegardes), 20 pour les scénarios de conversation du guide d'évaluation et 37 pour
+l'agent IA (avec un modèle simulé : orchestration, garde-fous, repli). Le test d'aller-retour avec les vrais modèles vocaux ne s'exécute que
 si `AFI_TEST_MODELES_VOIX` désigne leur dossier. Voir [docs/recette.md](docs/recette.md), qui fait le lien
 entre chaque critère de recette du cahier de conception et le test qui le vérifie.
+
+### Activer l'agent IA (modèle local, gratuit)
+
+1. Installer [Ollama](https://ollama.com) (Windows : `winget install Ollama.Ollama`), puis télécharger le modèle
+   (2,5 Go) : `ollama pull qwen3:4b-instruct`.
+2. Dans `backend/.env` : `AFI_LLM_PROVIDER=ollama`, `AFI_LLM_MODEL=qwen3:4b-instruct`, `AFI_LLM_TIMEOUT_S=30`.
+3. Redémarrer le serveur. Le modèle est chargé en arrière-plan au démarrage. Les écrans affichent le badge
+   « IA : qwen3:4b-instruct · local », et sous chaque réponse un volet « 🤖 Agent IA » liste les outils appelés,
+   leurs arguments et leurs résultats.
+
+Sur un portable avec un GPU de 4 Go, une question à trois volets prend de 10 à 20 s. La première question après
+le démarrage peut prendre jusqu'à une minute, le temps de charger le modèle. Au-delà de 30 s, ou si le modèle
+est absent, la réponse vient des règles seules. Un service compatible OpenAI (Groq, Gemini, OpenRouter…) peut
+remplacer le modèle local : `AFI_LLM_PROVIDER=openai`, `AFI_LLM_BASE_URL`, `AFI_LLM_MODEL`, et la clé dans
+`AFI_LLM_API_KEY`, variable d'environnement du serveur, jamais dans le dépôt. Voir
+[docs/architecture.md](docs/architecture.md#agent-ia-à-outils).
 
 ### Supervision de Dalila
 
@@ -201,8 +226,12 @@ Copier `backend/.env.example` vers `backend/.env` puis l'adapter. Le fichier `.e
 |---|---|---|
 | `AFI_DATABASE_URL` | SQLite `backend/var/afi.db` | Pour MariaDB : `mysql+pymysql://user:pass@host/afi` |
 | `AFI_DEMO_MODE` | `true` | Authentification et documentation de démonstration (le bandeau « données de démonstration » suit la provenance des données) |
-| `AFI_LLM_PROVIDER` | `none` | `none` (100 % déterministe) ou `anthropic` |
-| `AFI_LLM_MODEL` | `claude-opus-5-5` | Modèle utilisé si le fournisseur est `anthropic` |
+| `AFI_LLM_PROVIDER` | `none` | `none` (100 % déterministe), `ollama` (modèle local), `openai` (service compatible OpenAI) ou `anthropic` |
+| `AFI_LLM_MODEL` | selon le fournisseur | `qwen3:4b-instruct` (Ollama), `claude-opus-5-5` (Anthropic) ; obligatoire pour `openai` |
+| `AFI_LLM_BASE_URL` | `http://127.0.0.1:11434` (Ollama) | Adresse du serveur de modèle (`…/v1` pour un service compatible OpenAI) |
+| `AFI_LLM_API_KEY` | — | Clé du service compatible OpenAI (environnement du serveur uniquement, jamais affichée) |
+| `AFI_LLM_AGENT` | `true` | Agent à outils actif dès qu'un modèle est joignable |
+| `AFI_LLM_TIMEOUT_S` | `20` | Délai de l'agent (au moins 30 s), au-delà : réponse des règles |
 | `AFI_LLM_REFORMULATE` | `false` | Reformulation des réponses, sous garde-fou factuel |
 | `AFI_MAX_QUESTION_CHARS` | `500` | Longueur maximale d'une question |
 | `AFI_MAX_HISTORY` | `20` | Nombre de messages d'historique pris en compte |
@@ -217,9 +246,9 @@ Copier `backend/.env.example` vers `backend/.env` puis l'adapter. Le fichier `.e
 | `AFI_STT_MODEL` / `AFI_TTS_VOIX` | — | Dossier du modèle Whisper ; voix Piper par langue (`fr=…onnx;ar=…onnx`) ([exploitation](docs/exploitation.md)) |
 | `AFI_VOICE_MAX_SECONDS` / `AFI_VOICE_MAX_BYTES` / `AFI_VOICE_WORKERS` | `30` / `1500000` / `2` | Durée et taille d'une dictée ; calculs vocaux simultanés par worker |
 
-Quand le LLM est activé, le serveur bascule automatiquement sur un modèle de secours en cas de surcharge
-(`fallbacks: "default"`). Les questions sont **anonymisées avant tout envoi**, et le contenu des sources externes
-est transmis encadré comme document non fiable.
+Les questions sont **anonymisées avant tout envoi** au modèle, même local, et le contenu des sources externes est
+transmis encadré comme document non fiable. Avec `anthropic`, le serveur bascule automatiquement sur un modèle
+de secours en cas de surcharge (`fallbacks: "default"`).
 
 ## Documentation
 
@@ -242,9 +271,12 @@ est transmis encadré comme document non fiable.
 ```
 backend/
   app/core/      sécurité transverse : configuration, base, audit chaîné, RBAC, SSO/sessions, en-têtes HTTP,
-                 sauvegardes, données personnelles, injection, LLM
-  app/dalila/    langue, compréhension, outils, rendu multilingue, ontologie, apprentissage, sources, étude PDF, API
-  app/marches/   règles, moteurs de seuils et de délais, garde-fou, référentiel juridique, assistants, API
+                 sauvegardes, données personnelles, injection, LLM (Ollama, compatible OpenAI, Anthropic),
+                 boucle d'agent à outils (agent_loop.py)
+  app/dalila/    langue, compréhension, outils, rendu multilingue, ontologie, apprentissage, sources, étude PDF, API,
+                 agent IA (orchestrateur.py)
+  app/marches/   règles, moteurs de seuils et de délais, garde-fou, référentiel juridique, assistants, agent IA
+                 (agent_ia.py), API
   data/          comptes de démo, jeu de non-régression de la compréhension
   tests/         tests de recette (pytest)
 frontend/

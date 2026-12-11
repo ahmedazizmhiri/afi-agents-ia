@@ -18,7 +18,7 @@ from ..core import audit
 from ..core.db import get_db
 from ..core.pii import scrub
 from ..core.rbac import User, current_user, require
-from . import legal
+from . import agent_ia, legal
 from .assistants import ASSISTANTS, answer
 from .dashboard import build_dashboard
 from .deadlines import DeadlineError, DeadlineInput, Interruption, Piece, Prorogation, Suspension, compute_deadline
@@ -432,16 +432,24 @@ def assistant(body: AssistantIn, db: Session = Depends(get_db),
               user: User = Depends(require("marches.read"))) -> dict[str, Any]:
     if body.assistant == "dg" and not user.can("marches.dg.read"):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Habilitation manquante : marches.dg.read")
-    res = answer(db, user, assistant=body.assistant, message=body.message, lang=body.lang,
-                 marche_ref=body.marche_ref, today=body.date_reference,
-                 contexte=body.contexte.model_dump(exclude_none=True) if body.contexte else None)
+    contexte = body.contexte.model_dump(exclude_none=True) if body.contexte else None
+    # Mode agent (modèle de langage + outils déterministes) ; None : réponse des règles seules
+    res = agent_ia.repondre(db, user, assistant=body.assistant, message=body.message, lang=body.lang,
+                            marche_ref=body.marche_ref, today=body.date_reference, contexte=contexte)
+    trace = res.pop("_trace", None) if res is not None and "_trace" in res else None
+    if res is None or trace is not None:
+        res = answer(db, user, assistant=body.assistant, message=body.message, lang=body.lang,
+                     marche_ref=body.marche_ref, today=body.date_reference, contexte=contexte)
+        if trace is not None:
+            res["agent"] = trace  # tentative de l'agent, repli sur les règles
     entry = audit.append(
         db, actor=user.id, role=user.role, module="marches",
         action="assistant.refus_action_reservee" if res["refus"] else "assistant.question",
         object_type="assistant", object_id=body.assistant,
         details={"question": scrub(body.message).text, "lang": res["lang"], "intention": res["intention"],
                  "refus": res["refus"], "action": res["donnees"].get("action") if res["refus"] else None,
-                 "reprise": res.get("reprise", False)})
+                 "reprise": res.get("reprise", False),
+                 "agent": [e["outil"] for e in res["agent"]["etapes"]] if res.get("agent") else None})
     res["audit_id"] = entry.id
     return res
 

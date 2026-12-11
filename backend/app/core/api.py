@@ -40,6 +40,15 @@ def health() -> dict:
     }
 
 
+@router.get("/ia/statut")
+def ia_statut() -> dict:
+    """Moteur d'IA en service, pour le badge des écrans (aucune clé ni adresse interne n'est exposée)."""
+    provider = get_provider()
+    actif = bool(get_settings().llm_agent and provider.supports_tools and provider.available())
+    return {"agent": actif, "fournisseur": provider.name, "modele": getattr(provider, "model", "") or None,
+            "local": provider.name == "ollama"}
+
+
 @router.get("/demo/users")
 def demo_users() -> list[dict]:
     settings = get_settings()

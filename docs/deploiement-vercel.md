@@ -14,7 +14,10 @@ sauvegardes.
 | `.vercelignore` | Fichiers jamais envoyés : `backend/data/private`, `backend/var`, exports `.sql`, bases `.db`, tableurs, PDF, `.env`. Vercel inclut tout le dossier dans la fonction : si l'un de ces fichiers s'y trouve, le déploiement échoue au lieu de l'envoyer |
 
 Aucune variable d'environnement n'est nécessaire : les réglages par défaut sont ceux de la démonstration (jetons
-de démo, sans LLM, voix du navigateur).
+de démo, sans LLM, voix du navigateur). Le modèle local (Ollama) n'est pas joignable depuis Vercel : en ligne,
+les réponses viennent des règles seules (badge « IA : règles seules »). Pour y montrer l'agent, définir dans
+les variables d'environnement du projet Vercel `AFI_LLM_PROVIDER=openai`, `AFI_LLM_BASE_URL`, `AFI_LLM_MODEL`
+et `AFI_LLM_API_KEY` (service compatible OpenAI), jamais dans le dépôt.
 
 ## Déployer en ligne de commande (méthode utilisée)
 

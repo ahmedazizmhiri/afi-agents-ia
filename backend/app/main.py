@@ -11,7 +11,7 @@ from fastapi import FastAPI
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from .core import db, oidc
+from .core import db, llm, oidc
 from .core.api import router as core_router
 from .core.auth_api import router as auth_router
 from .core.config import FRONTEND_DIR, ConfigError, check_settings, get_settings
@@ -32,6 +32,7 @@ def bootstrap() -> None:
         dalila_seed.seed(s)
         marches_seed.seed(s)
     voice.warm_up()
+    llm.warm_up()
 
 
 @asynccontextmanager

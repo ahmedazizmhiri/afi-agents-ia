@@ -1,7 +1,8 @@
 # Critères de recette et tests associés
 
-Pour lancer les tests : `cd backend && .venv\Scripts\python -m pytest -q`. Résultat : 365 tests, durée inférieure
-à 15 secondes, sans LLM ni réseau. Le test d'aller-retour avec les vrais modèles vocaux est ignoré, sauf si
+Pour lancer les tests : `cd backend && .venv\Scripts\python -m pytest -q`. Résultat : 402 tests, durée inférieure
+à 15 secondes, sans réseau. Les tests de l'agent IA utilisent un modèle simulé (scripté) : ils vérifient
+l'orchestration et les garde-fous, pas la qualité d'un modèle réel. Le test d'aller-retour avec les vrais modèles vocaux est ignoré, sauf si
 `AFI_TEST_MODELES_VOIX` désigne le dossier produit par `python -m app.dalila.voice telecharger`.
 
 ## Dalila
@@ -174,6 +175,29 @@ déroulé de démonstration correspondant est dans [demonstration-jury.md](demon
 Vérifié aussi dans Chrome (1 440 px et 390 px) : bandeau du sujet en cours, tableau rendu sans HTML venu du
 serveur (boutons de lot cliquables dans les cellules de la carte), bouton « Nouvelle conversation », langue EN,
 bouton de dictée, aucune erreur de console ni débordement.
+
+## Agent IA à outils
+
+Tests : `test_agent_ia.py` (37 tests).
+
+| Critère | Test |
+|---|---|
+| Question à plusieurs volets : plusieurs outils enchaînés, phrase de synthèse, blocs déterministes et balises conservés | `test_dalila_question_a_plusieurs_volets_enchaine_les_outils`, `test_marches_question_a_plusieurs_volets` |
+| Synthèse contenant un nombre absent des résultats : rejetée, les blocs restent (séparateurs de milliers français et anglais reconnus) | `test_dalila_synthese_avec_un_nombre_invente_est_rejetee`, `test_garde_fou_de_synthese`, `test_garde_fou_accepte_le_separateur_anglais_des_milliers` |
+| Synthèse dans une autre langue que celle du visiteur : rejetée ; une seule ligne gardée | `test_dalila_synthese_dans_une_autre_langue_est_rejetee`, `test_dalila_seule_la_premiere_ligne_de_la_synthese_est_gardee` |
+| Argument non cité par l'utilisateur (secteur, lieu, référence, montant) : écarté et signalé dans la trace | `test_dalila_secteur_invente_par_le_modele_est_ecarte`, `test_dalila_lieu_invente_par_le_modele_est_ecarte`, `test_marches_reference_et_nombres_inventes_sont_ecartes`, `test_dalila_nombre_invente_par_le_modele_est_ecarte`, `test_trace_signale_les_arguments_ecartes` ; un secteur évoqué par un mot composé (« Textilfabrik ») est gardé : `test_dalila_secteur_evoque_par_un_mot_compose_est_garde` |
+| Critère compris par les règles mais oublié par le modèle : repris | `test_dalila_critere_oublie_par_le_modele_est_repris_de_la_question` |
+| Modèle indisponible ou aucun outil choisi : réponse des règles, identique | `test_dalila_modele_indisponible_repli_sur_les_regles`, `test_dalila_aucun_outil_choisi_repli_sur_les_regles` |
+| Outil inconnu ou en échec : erreur rendue au modèle, réponse maintenue | `test_dalila_outil_inconnu_ne_casse_pas_la_reponse`, `test_outil_en_echec_rend_une_erreur_au_modele` |
+| Boucle bornée en nombre d'étapes et en durée (réponse sous 35 s) | `test_boucle_bornee_en_etapes_et_en_duree` |
+| Décision réservée : refus par les règles, jamais confiée au modèle ; un outil ne contourne pas le garde-fou | `test_marches_decision_reservee_jamais_confiee_a_l_agent`, `test_marches_question_libre_ne_contourne_pas_le_garde_fou` |
+| RBAC : l'outil « vue Direction générale » n'est proposé qu'aux habilités | `test_marches_vue_dg_reservee_aux_habilites` |
+| Dialecte : pas de synthèse du modèle (blocs rédigés dans le dialecte) | `test_dalila_dialecte_sans_synthese_du_modele` |
+| Fournisseurs : Ollama natif, compatible OpenAI, appel d'outil écrit dans le texte, serveur injoignable | `test_fournisseur_ollama_format_natif`, `test_fournisseur_compatible_openai`, `test_appel_d_outil_ecrit_dans_le_texte`, `test_fournisseur_injoignable_renvoie_none` |
+| Clé d'API jamais affichée | `test_cle_d_api_jamais_affichee` |
+
+Mesures avec le vrai modèle (Qwen3 4B sur Ollama, portable avec RTX 2050 4 Go) : voir
+[architecture.md](architecture.md#agent-ia-à-outils).
 
 ## Sécurité d'exploitation
 

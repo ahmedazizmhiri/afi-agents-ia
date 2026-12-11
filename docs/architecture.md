@@ -12,14 +12,63 @@ Navigateur ── /carte/ (Leaflet + widget Dalila)            ── POST /cart
    config, db, audit chaîné    langue → compréhension →      règles YAML versionnées,
    RBAC, données perso,        décision → outils →           moteurs seuils/délais,
    anti-injection, LLM         rendu multilingue → voix      garde-fou, référentiel
-   optionnel + garde-fou       ontologie, apprentissage,     juridique, assistants,
-                               sources, étude PDF            tableau de bord DG
+   (Ollama local, compatible   ontologie, apprentissage,     juridique, assistants,
+   OpenAI, Anthropic) +        sources, étude PDF,           tableau de bord DG,
+   boucle d'agent à outils     agent IA (orchestrateur)      agent IA (agent_ia)
                                    │
                 SQLite (démo) / MariaDB (production) via SQLAlchemy 2
 ```
 
 Le backend est une API HTTP Python, l'une des deux options prévues par les exigences BNF : il peut fonctionner à
 côté du site Laravel 8 existant. Le site appelle `POST /carte/chatbot` et peut intégrer le widget tel quel.
+
+## Agent IA à outils
+
+Les deux agents fonctionnent en **agent à outils** dès qu'un modèle de langage est joignable
+(`AFI_LLM_PROVIDER=ollama` par exemple). Le modèle **orchestre** ; les moteurs déterministes **calculent**.
+
+```
+question ─► garde-fous d'entrée (longueur, données perso, décisions réservées, hors périmètre, demande de forme)
+         ─► lecture préalable par les règles (intentions, critères) donnée au modèle comme indice
+         ─► boucle d'agent (core/agent_loop.py), 3 tours d'outils au plus, 30 s au plus :
+               le modèle choisit 1 à 4 outils par tour avec des arguments structurés
+               chaque outil = moteur déterministe existant ; son résultat (texte rendu, chiffres) revient au modèle
+               argument non cité par l'utilisateur (lieu, secteur, référence, montant) ─► écarté et signalé
+         ─► synthèse du modèle (une phrase) ─► garde-fou : nombre absent des résultats, balise ou gabarit ─► rejet
+         ─► réponse = synthèse vérifiée + blocs déterministes (balises, sources, langue du visiteur) + trace
+modèle absent, délai dépassé, aucun outil choisi ─► réponse des règles seules (même contrat de sortie)
+```
+
+| Agent | Outils (moteurs appelés) |
+|---|---|
+| Dalila (`dalila/orchestrateur.py`) | `rechercher_lots`, `fiche_zone`, `verifier_compatibilite`, `avantages_fiscaux`, `procedure`, `comparer`, `organismes_utiles`, `chercher_information` (fiches validées), `demarrer_etude_projet` : chacun passe par `agent.decide()` |
+| Marchés publics (`marches/agent_ia.py`) | `etat_marche`, `prochaines_etapes`, `verifier_seuil`, `preparer_besoin`, `calculer_delai`, `penalites_retard`, `plan_previsionnel`, `analyser_avancement`, `recherche_juridique`, `alertes_suivi`, `vue_direction` (si habilité), `preparer_projet_document`, `question_libre` : chacun interroge `assistants.answer()` avec une question canonique, sous le RBAC de l'utilisateur |
+
+Points de conception :
+- **Fournisseurs interchangeables** (`core/llm.py`) : Ollama (API native, outils, `think: false`, modèle gardé
+  en mémoire 60 min et chargé au démarrage du serveur), tout service compatible OpenAI (`/chat/completions`),
+  Anthropic. Un appel d'outil écrit dans le texte (`<tool_call>{…}</tool_call>`), fréquent chez les petits
+  modèles, est aussi reconnu.
+- **Ancrage des arguments** : Dalila n'accepte qu'un lieu ou un secteur cité par le visiteur (message,
+  questions précédentes, dernière recherche, zone ouverte sur la carte ; un mot composé comme « Textilfabrik »
+  compte), et qu'un nombre écrit par le visiteur ou lu par les règles (« 2 ha » → 20 000 m²). Les assistants des marchés n'acceptent
+  qu'une référence citée, sélectionnée ou en cours, et qu'un nombre écrit par l'utilisateur. Le reste est
+  écarté et apparaît dans la trace (« écarté : 1000 (non cité) »).
+- **Synthèse** : une phrase dans la langue du visiteur (français, anglais, arabe standard, allemand, turc).
+  Pour les dialectes, aucune synthèse du modèle n'est affichée : les blocs déterministes, déjà rédigés dans le
+  dialecte, suffisent.
+- **Trace** : la réponse porte `agent` (modèle, fournisseur, étapes avec outil, arguments, résultat résumé,
+  durée, synthèse acceptée ou motif de rejet). Les deux interfaces l'affichent dans un volet replié
+  « 🤖 Agent IA », et `GET /api/ia/statut` alimente le badge du modèle en service. Le journal d'audit des
+  marchés enregistre les outils appelés.
+- **Synthèse** contrôlée : une seule ligne ; dans la langue du visiteur (sinon rejetée) ; aucun nombre absent
+  des résultats (séparateurs de milliers français et anglais reconnus) ; aucune balise ni gabarit non rempli.
+- **Mesures** (portable, RTX 2050 4 Go, Qwen3 4B Instruct, modèle chargé), 10 questions de démonstration en
+  français, anglais, arabe, tunisien et allemand : toutes traitées par l'agent, de 5 à 17 s (12 s en moyenne),
+  outils pertinents ; 6 synthèses affichées, 3 rejetées par les garde-fous (langue ou nombre), aucune pour le
+  tunisien (par conception) ; un budget inventé par le modèle (100 000 DT pour « 100 dinars le mètre ») a été
+  écarté. La lecture du contexte est rapide (environ 2 500 jetons en 0,7 s) ; l'écriture plafonne à une dizaine
+  de jetons par seconde, d'où une synthèse limitée à une phrase et 120 jetons.
 
 ## Parcours d'une question posée à Dalila
 
@@ -34,9 +83,10 @@ côté du site Laravel 8 existant. Le site appelle `POST /carte/chatbot` et peut
    gère l'élision française et les suffixes turcs, et tolère les fautes de frappe sur les lieux et les secteurs.
    Les nombres sont extraits avec leurs unités (m², ha, DT, mille, malyoun…), et chaque hypothèse est explicite :
    « malyoun » vaut 1 000 DT ; un « alf » isolé est ambigu, donc Dalila pose la question.
-4. **LLM optionnel** : seulement si la question n'est pas comprise et qu'un fournisseur est configuré. Le modèle
-   reçoit le texte anonymisé et renvoie une extraction structurée (schéma JSON). Un nombre proposé n'est retenu
-   que s'il figure dans la question.
+4. **Agent IA** (si un modèle est joignable) : voir « Agent IA à outils » ci-dessus. Les salutations,
+   remerciements et demandes d'aide restent aux règles (aucune attente). Sans agent, et seulement si la
+   question n'est pas comprise, le modèle peut encore renvoyer une extraction structurée (schéma JSON) ; un
+   nombre proposé n'est retenu que s'il figure dans la question.
 5. **Décision** (`dalila/agent.py`) : un plan est composé de blocs de faits. Les relances (« et à Sousse ? »)
    reprennent les critères précédents, et le contexte de la carte (zone sélectionnée) est pris en compte.
    Les critères sont comptés par groupe (lieu, surface, budget, proximité, activité) : « non, plutôt 2 000 m² »
@@ -130,7 +180,8 @@ Chaque étape est écrite au journal d'audit.
 
 | Choix | Raison | Contrepartie assumée |
 |---|---|---|
-| Moteurs déterministes, LLM facultatif | Un montant, un délai ou une pénalité doit être exact, reproductible et explicable (base de calcul affichée). Le prototype fonctionne sans clé ni réseau. | Compréhension limitée au vocabulaire indexé ; le LLM, s'il est activé, ne sert qu'à extraire ou reformuler, sous garde-fou |
+| Agent à outils : le modèle orchestre, les moteurs déterministes calculent | Un montant, un délai ou une pénalité doit être exact, reproductible et explicable (base de calcul affichée) ; le modèle apporte la compréhension des demandes à plusieurs volets et l'enchaînement des outils | Latence du modèle local (10 à 20 s) ; sans modèle, compréhension limitée au vocabulaire indexé (les règles répondent seules) |
+| Modèle local par défaut (Ollama, Qwen3 4B, licence Apache 2.0) | Gratuit, aucune donnée ne quitte le serveur de l'AFI, aucun compte ni clé | Un GPU est recommandé ; la qualité de la synthèse d'un modèle de 4 milliards de paramètres est encadrée par le garde-fou et limitée à une phrase |
 | Règles en YAML versionné avec source et statut de validation | Le service juridique valide une règle sans toucher au code ; une règle non validée est toujours présentée comme telle | Les valeurs de seuils et de délais restent « à valider » tant que l'AFI ne les a pas confirmées |
 | API Python (FastAPI) à côté du site Laravel | Option prévue par les exigences ; le site appelle `POST /carte/chatbot` et intègre le widget tel quel | Deux piles à exploiter |
 | SQLAlchemy 2 : SQLite en démo, MariaDB en production | Même code, démo installable en une commande, base de production de l'AFI | Pas de fonctionnalité propre à un moteur |

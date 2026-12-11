@@ -806,8 +806,68 @@
       <span class="meta">${esc(d.intention)} · ${esc(d.lang)}${d.reprise ? " · reprise de la question précédente" : ""} · audit n° ${esc(d.audit_id)}</span>`,
       d.refus ? "bot refus" : "bot", d.direction);
     if (d.format === "tableau" && d.tableau) div.insertBefore(renderTable(d.tableau), div.querySelector(".meta"));
+    if (d.agent) div.insertBefore(agentTrace(d.agent), div.querySelector(".meta"));
     if (d.donnees && d.donnees.projet && state.tab === "suivi" && state.selectedRef) loadDetail(state.selectedRef);
   });
+
+  // ---------------------------------------------------------------------------------------------------
+  // Agent IA : badge du modèle en service et trace des outils appelés (repliée sous chaque réponse)
+  // ---------------------------------------------------------------------------------------------------
+  function agentTrace(a) {
+    const steps = a.etapes || [];
+    const secs = ((a.duree_ms || 0) / 1000).toFixed(1).replace(".", ",");
+    const ok = a.ok && steps.some((s) => s.ok);
+    const head = ok
+      ? `🤖 Agent IA · ${steps.length} outil${steps.length > 1 ? "s" : ""} appelé${steps.length > 1 ? "s" : ""} · ${secs} s`
+      : `🤖 Agent IA : ${a.erreur || "aucun outil choisi"} — réponse par les règles`;
+    const det = document.createElement("details");
+    det.className = "agent-trace";
+    det.dir = "ltr";
+    det.lang = "fr";
+    const sum = document.createElement("summary");
+    sum.textContent = head;
+    det.append(sum);
+    const ol = document.createElement("ol");
+    steps.forEach((s) => {
+      const li = document.createElement("li");
+      if (!s.ok) li.className = "ko";
+      const args = Object.entries(s.arguments || {})
+        .map(([k, v]) => `${k}=${Array.isArray(v) ? v.join(",") : v}`).join(", ");
+      const b = document.createElement("b");
+      b.textContent = s.libelle || s.outil;
+      const code = document.createElement("code");
+      code.textContent = `${s.outil}(${args})`;
+      const res = document.createElement("span");
+      res.textContent = "→ " + (s.resultat || "");
+      li.append(b, " ", code, " ", res);
+      ol.append(li);
+    });
+    det.append(ol);
+    const notes = [`Modèle : ${a.modele || "?"} (${a.fournisseur === "ollama" ? "local, sur le serveur de l'AFI" : a.fournisseur}).`];
+    if (a.synthese) notes.push("Phrase d'introduction rédigée par le modèle et vérifiée par le garde-fou (aucun nombre hors des résultats des outils).");
+    if (a.synthese_rejetee) notes.push(`Synthèse du modèle rejetée par le garde-fou : ${a.synthese_rejetee}.`);
+    notes.push("Chiffres, références et règles : moteurs déterministes de l'AFI. Arguments non cités par l'utilisateur : écartés.");
+    const p = document.createElement("p");
+    p.className = "agent-note";
+    p.textContent = notes.join(" ");
+    det.append(p);
+    return det;
+  }
+
+  async function initIaBadge() {
+    const badge = document.getElementById("ia-badge");
+    if (!badge) return;
+    try {
+      const r = await fetch("/api/ia/statut");
+      const s = await r.json();
+      badge.textContent = s.agent ? `IA : ${s.modele}${s.local ? " · local" : ""}` : "IA : règles seules";
+      badge.title = s.agent
+        ? "Agent à outils actif : le modèle découpe la demande et choisit les outils ; les moteurs de l'AFI calculent."
+        : "Aucun modèle de langage joignable : réponses par les règles déterministes.";
+      badge.classList.toggle("on", !!s.agent);
+      badge.hidden = false;
+    } catch (_) { /* badge facultatif */ }
+  }
 
   // Tableau construit nœud par nœud (textContent) : aucune donnée n'est interprétée comme du HTML.
   function renderTable(t) {
@@ -998,4 +1058,5 @@
   }
   $("#logout-btn").addEventListener("click", logout);
   initSession();
+  initIaBadge();
 })();

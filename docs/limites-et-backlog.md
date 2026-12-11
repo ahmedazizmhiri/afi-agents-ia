@@ -81,6 +81,14 @@
   Mo au plus). Au-delà, compléter par une sauvegarde native de MariaDB (`mariabackup`). Le chemin MariaDB de
   l'instantané cohérent n'a pas été exécuté ici (tests sous SQLite).
 - **Marchés publics** : pas d'OCR des PDF scannés, pas de connecteur TUNEPS.
+- **Agent IA** : le modèle local de 4 milliards de paramètres demande 10 à 20 s par question à plusieurs volets
+  sur un GPU de 4 Go. Il peut oublier un volet ou en ajouter un. Un argument non cité est écarté ; un critère
+  compris par les règles mais oublié par le modèle est repris. Sa phrase de synthèse peut rester maladroite :
+  le garde-fou contrôle les nombres, pas les nuances. Les requêtes sont traitées une à une par Ollama : en cas
+  d'affluence, les questions au-delà de 30 s d'attente reçoivent la réponse des règles. L'agent des marchés ne
+  reçoit pas l'historique de la conversation, seulement le contexte (marché ou besoin en cours, dernière
+  question). Pour la production : un GPU de 8 Go ou plus, ou un modèle plus grand derrière un service interne
+  compatible OpenAI, puis une évaluation sur les questions réelles avant mise en service.
 - **Conversation** : le contexte des assistants Marchés vit dans l'onglet du navigateur (il disparaît au
   rechargement ou avec ↺). Les corrections reconnues portent sur la quantité, le montant, la catégorie et
   l'objet d'un besoin, et, pour Dalila, sur les critères de recherche. Les formes « détail », « synthèse » et

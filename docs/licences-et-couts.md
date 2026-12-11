@@ -47,7 +47,15 @@ Ces points sont à valider par le juriste de l'AFI avant la mise en service.
 
 - **Sans LLM** (configuration par défaut) : coût logiciel nul. Un petit serveur (2 vCPU, 2 à 4 Go de RAM)
   suffit, car les réponses sont calculées en quelques millisecondes.
-- **Avec LLM** (`AFI_LLM_PROVIDER=anthropic`) : facturation au nombre de jetons. Le modèle n'est appelé que pour
+- **Agent IA sur modèle local** (`AFI_LLM_PROVIDER=ollama`, recommandé) : coût logiciel nul. Ollama est sous
+  licence MIT et Qwen3 4B Instruct sous licence Apache 2.0 (usage commercial permis). Le modèle occupe 2,5 Go
+  sur disque. Il lui faut environ 3,5 Go de mémoire, de préférence sur un GPU : 10 à 20 s par question à
+  plusieurs volets avec un GPU de 4 Go partagé avec le processeur. Un GPU de 8 Go ou plus garde tout le modèle
+  en mémoire vidéo et réduit ce délai. Aucune donnée ne quitte le serveur.
+- **Agent IA sur un service compatible OpenAI** (`AFI_LLM_PROVIDER=openai`) : selon l'offre du fournisseur.
+  Les offres gratuites (Groq, Google Gemini, OpenRouter…) imposent des quotas et peuvent utiliser les données
+  envoyées. Elles conviennent pour une démonstration sur des données fictives, pas pour la production.
+- **Avec LLM Anthropic** (`AFI_LLM_PROVIDER=anthropic`) : facturation au nombre de jetons. Le modèle n'est appelé que pour
   les questions **non comprises** par le moteur de règles, et pour la reformulation si elle est activée. Le coût
   dépend donc du taux d'incompréhension, visible dans `GET /api/dalila/statistiques`. Mesurer ce taux pendant
   une phase pilote avant de dimensionner un budget.

@@ -218,3 +218,15 @@ body { display: flex; flex-direction: column; background: var(--afi-pale); }
   .f-range { min-width: 0; }
   .f-statuts, .f-actions { flex: 1 1 100%; }
 }
+
+/* Agent IA : badge du modèle et trace des outils */
+.ia-badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 10px;
+  background: #e8edf2; color: #4a5866; vertical-align: middle; white-space: nowrap; }
+.ia-badge.on { background: #dff3e6; color: #0b6b33; }
+.agent-trace { margin-top: 6px; font-size: 12px; white-space: normal; text-align: left; }
+.agent-trace summary { cursor: pointer; color: #195a8d; font-weight: 600; }
+.agent-trace ol { margin: 4px 0 2px; padding-inline-start: 18px; }
+.agent-trace li { margin: 2px 0; }
+.agent-trace li.ko { color: #a3460f; }
+.agent-trace code { font-size: 11px; background: rgba(25,90,141,.08); padding: 0 3px; border-radius: 3px; overflow-wrap: anywhere; }
+.agent-trace .agent-note { margin: 4px 0 0; color: #5b6875; font-size: 11px; }

@@ -558,6 +558,7 @@
     const { body, choices } = renderMessage(data.message);
     const msg = el("div", { class: "msg bot", dir: data.direction || "auto", lang: data.lang === "tn" || data.lang === "dz" || data.lang === "ly" ? "ar" : data.lang }, body);
     if (choices) msg.append(choices);
+    if (data.agent) msg.append(agentTrace(data.agent));
     const meta = el("div", { class: "meta", dir: "ltr" });
     if (data.source) meta.append(el("span", { text: "Source : " + data.source }));
     if (state.tts && data.tts?.notice) meta.append(el("span", { class: "notice", text: "🔊 " + data.tts.notice }));
@@ -578,6 +579,65 @@
   }
 
   function scrollDown() { const box = $("#messages"); box.scrollTop = box.scrollHeight; }
+
+  // ---------------------------------------------------------------------------------------------------
+  // Agent IA : badge du modèle en service et trace des outils appelés (repliée sous chaque réponse)
+  // ---------------------------------------------------------------------------------------------------
+  function agentTrace(a) {
+    const steps = a.etapes || [];
+    const secs = ((a.duree_ms || 0) / 1000).toFixed(1).replace(".", ",");
+    const ok = a.ok && steps.some((s) => s.ok);
+    const head = ok
+      ? `🤖 Agent IA · ${steps.length} outil${steps.length > 1 ? "s" : ""} appelé${steps.length > 1 ? "s" : ""} · ${secs} s`
+      : `🤖 Agent IA : ${a.erreur || "aucun outil choisi"} — réponse par les règles`;
+    const det = document.createElement("details");
+    det.className = "agent-trace";
+    det.dir = "ltr";
+    det.lang = "fr";
+    const sum = document.createElement("summary");
+    sum.textContent = head;
+    det.append(sum);
+    const ol = document.createElement("ol");
+    steps.forEach((s) => {
+      const li = document.createElement("li");
+      if (!s.ok) li.className = "ko";
+      const args = Object.entries(s.arguments || {})
+        .map(([k, v]) => `${k}=${Array.isArray(v) ? v.join(",") : v}`).join(", ");
+      const b = document.createElement("b");
+      b.textContent = s.libelle || s.outil;
+      const code = document.createElement("code");
+      code.textContent = `${s.outil}(${args})`;
+      const res = document.createElement("span");
+      res.textContent = "→ " + (s.resultat || "");
+      li.append(b, " ", code, " ", res);
+      ol.append(li);
+    });
+    det.append(ol);
+    const notes = [`Modèle : ${a.modele || "?"} (${a.fournisseur === "ollama" ? "local, sur le serveur de l'AFI" : a.fournisseur}).`];
+    if (a.synthese) notes.push("Phrase d'introduction rédigée par le modèle et vérifiée par le garde-fou (aucun nombre hors des résultats des outils).");
+    if (a.synthese_rejetee) notes.push(`Synthèse du modèle rejetée par le garde-fou : ${a.synthese_rejetee}.`);
+    notes.push("Chiffres, références et règles : moteurs déterministes de l'AFI. Arguments non cités par l'utilisateur : écartés.");
+    const p = document.createElement("p");
+    p.className = "agent-note";
+    p.textContent = notes.join(" ");
+    det.append(p);
+    return det;
+  }
+
+  async function initIaBadge() {
+    const badge = document.getElementById("ia-badge");
+    if (!badge) return;
+    try {
+      const r = await fetch("/api/ia/statut");
+      const s = await r.json();
+      badge.textContent = s.agent ? `IA : ${s.modele}${s.local ? " · local" : ""}` : "IA : règles seules";
+      badge.title = s.agent
+        ? "Agent à outils actif : le modèle découpe la demande et choisit les outils ; les moteurs de l'AFI calculent."
+        : "Aucun modèle de langage joignable : réponses par les règles déterministes.";
+      badge.classList.toggle("on", !!s.agent);
+      badge.hidden = false;
+    } catch (_) { /* badge facultatif */ }
+  }
 
   // ---------------------------------------------------------------------------------------------------
   // Dialogue
@@ -777,6 +837,7 @@
   initMap();
   initFiltres();
   initComposer();
+  initIaBadge();
   loadVoice().finally(initMic);
   loadZones().catch(() => { $("#map-fallback").hidden = false; });
   greet().catch(() => {});

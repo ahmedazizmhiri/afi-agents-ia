@@ -47,11 +47,14 @@ class ConfigError(RuntimeError):
 class Settings:
     database_url: str
     demo_mode: bool
-    # Moteur LLM : "none" (100 % déterministe) ou "anthropic". Interchangeable par configuration (BNF10).
+    # Moteur LLM (BNF10) : "none" (100 % déterministe), "ollama" (modèle local, gratuit, données sur place),
+    # "openai" (service compatible OpenAI : Groq, Gemini, OpenRouter…) ou "anthropic".
     llm_provider: str
     llm_model: str
     llm_timeout_s: float
     llm_reformulate: bool
+    llm_base_url: str  # adresse du serveur de modèle (Ollama : http://127.0.0.1:11434 ; OpenAI-compatible : …/v1)
+    llm_agent: bool  # l'agent à outils orchestre les réponses quand un modèle est joignable
     # Dalila
     max_question_chars: int
     max_history_messages: int
@@ -76,6 +79,7 @@ class Settings:
     backup_dir: Path
     backup_keep: int
     backup_key: str = field(default="", repr=False)  # clé de chiffrement des sauvegardes (jamais affichée)
+    llm_api_key: str = field(default="", repr=False)  # clé du service de modèle (jamais affichée ni journalisée)
 
     @property
     def https(self) -> bool:
@@ -119,9 +123,11 @@ def get_settings() -> Settings:
         database_url=os.environ.get("AFI_DATABASE_URL", default_db),
         demo_mode=_bool("AFI_DEMO_MODE", True),
         llm_provider=os.environ.get("AFI_LLM_PROVIDER", "none").strip().lower(),
-        llm_model=os.environ.get("AFI_LLM_MODEL", "claude-opus-5-5"),
+        llm_model=os.environ.get("AFI_LLM_MODEL", "").strip(),
         llm_timeout_s=float(os.environ.get("AFI_LLM_TIMEOUT_S", "20")),
         llm_reformulate=_bool("AFI_LLM_REFORMULATE", False),
+        llm_base_url=os.environ.get("AFI_LLM_BASE_URL", "").strip().rstrip("/"),
+        llm_agent=_bool("AFI_LLM_AGENT", True),
         max_question_chars=int(os.environ.get("AFI_MAX_QUESTION_CHARS", "500")),
         max_history_messages=int(os.environ.get("AFI_MAX_HISTORY", "20")),
         learning_min_sessions=int(os.environ.get("AFI_LEARNING_MIN_SESSIONS", "3")),
@@ -142,4 +148,5 @@ def get_settings() -> Settings:
         backup_dir=Path(os.environ.get("AFI_BACKUP_DIR", VAR_DIR / "sauvegardes")),
         backup_keep=int(os.environ.get("AFI_BACKUP_KEEP", "14")),
         backup_key=os.environ.get("AFI_BACKUP_KEY", "").strip(),
+        llm_api_key=os.environ.get("AFI_LLM_API_KEY", "").strip(),
     )

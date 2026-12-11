@@ -21,7 +21,7 @@ from ..core import pii
 from ..core.config import get_settings
 from ..core.llm import LLMProvider, get_provider, guard_reformulation
 from ..core.textnorm import fmt_num, normalize
-from . import formats, i18n, learning, ontology, sources, study, tools
+from . import formats, i18n, learning, ontology, orchestrateur, sources, study, tools
 from .i18n import t
 from .lang import LangResult, detect
 from .models import ChatbotLog, ChatbotSession, Zone
@@ -634,6 +634,60 @@ def decide(db: Session, p: Parsed, state: dict, contexte: dict, lang: LangResult
 
 
 # ---------------------------------------------------------------------------------------------------------
+# Mode agent
+# ---------------------------------------------------------------------------------------------------------
+_SANS_AGENT = frozenset({"greeting", "thanks", "cancel", "help", "contact", "about", "status"})
+
+
+def agent_actif(provider: LLMProvider) -> bool:
+    return bool(get_settings().llm_agent and provider.supports_tools and provider.available())
+
+
+def _merite_agent(p: Parsed) -> bool:
+    """Salutations, remerciements, aide : les règles répondent aussi bien, sans attendre le modèle."""
+    return not p.ambiguites and not set(p.intents) <= _SANS_AGENT
+
+
+def _merge_plans(plans: list[Plan]) -> Plan:
+    out = Plan(action="clarification", compris=False)
+    seen_sources: set = set()
+    seen_text: set = set()
+    for pl in plans:
+        for b in pl.blocks:
+            if b.kind == "text":
+                if b.data.get("key") in seen_text:
+                    continue
+                seen_text.add(b.data.get("key"))
+            out.blocks.append(b)
+        for c in pl.choices:
+            if c not in out.choices:
+                out.choices.append(c)
+        for src in pl.sources:
+            key = (src.get("titre"), src.get("lien"))
+            if key not in seen_sources:
+                seen_sources.add(key)
+                out.sources.append(src)
+        out.facts.update(pl.facts)
+        out.compris = out.compris or pl.compris
+        if out.action in {"clarification", "inconnu"} and pl.action not in {"clarification", "inconnu"}:
+            out.action = pl.action
+        elif out.action == "clarification" and pl.action == "inconnu" and not pl.compris and len(plans) == 1:
+            out.action = pl.action
+    out.choices = out.choices[:4]
+    if not out.blocks:
+        out.blocks.append(Block("text", {"key": "unknown"}))
+        out.action = "inconnu"
+    return out
+
+
+def _remember(state: dict, plan: Plan, text: str, lang: LangResult) -> None:
+    if plan.action in _FORMES_RENDUES:
+        state["derniere_question"] = {"texte": text, "lang": lang.lang}
+    elif plan.action in _AUTRES_SUJETS:
+        state.pop("derniere_question", None)
+
+
+# ---------------------------------------------------------------------------------------------------------
 # Point d'entrée
 # ---------------------------------------------------------------------------------------------------------
 def respond(db: Session, message: str, history: list[dict] | None = None, lang_hint: str | None = None,
@@ -694,7 +748,31 @@ def respond(db: Session, message: str, history: list[dict] | None = None, lang_h
         plan = Plan(blocks=[Block("text", {"key": "offtopic"})], action="hors_sujet",
                     choices=["choice_search", "choice_proc", "choice_incent"])
         return _finish(db, row, state, plan, lang, scrubbed, message, moteur, started, session_id)
-    if p.intents == ["unknown"] and provider.available():
+    # Mode agent : le modèle de langage découpe la demande et enchaîne les outils (voir orchestrateur.py).
+    # Toute défaillance (modèle absent, délai, aucun outil choisi) laisse la main aux règles ci-dessous.
+    trace = None
+    if not reprise and agent_actif(provider) and _merite_agent(p):
+        ctx = orchestrateur.Contexte(db=db, state=state, contexte=contexte, lang=lang, session_id=session_id,
+                                     message=scrubbed.text, index=index, parsed=p)
+        run = orchestrateur.run(provider, ctx, history, demo=tools.donnees_demo(db),
+                                deadline_s=max(settings.llm_timeout_s, 30.0))
+        trace = run.trace()
+        if run.ok and ctx.plans:
+            plan = _merge_plans(ctx.plans)
+            plan.mode = mode
+            _remember(state, plan, scrubbed.text, lang)
+            if not plan.compris:
+                learning.record_unknown(db, tokens=p.inconnus, lang=lang.variant, session_hash=_session_hash(session_id),
+                                        question=scrubbed.text, llm_suggestions=p.suggestions_llm)
+            synthese = run.synthese if lang.lang not in orchestrateur.DIALECTES else None
+            trace["synthese"] = synthese is not None
+            reply = _finish(db, row, state, plan, lang, scrubbed, message, f"agent:{provider.model}"[:40], started,
+                            session_id, synthese=synthese)
+            reply["agent"] = trace
+            reply["comprehension"] = {"intentions": [s["outil"] for s in trace["etapes"]], "confiance": 1.0,
+                                      "criteres": {}}
+            return reply
+    if p.intents == ["unknown"] and provider.available() and trace is None:
         p = enrich_with_llm(p, scrubbed.text, provider)
         moteur = p.moteur
     plan = decide(db, p, state, contexte, lang, session_id, message=scrubbed.text if not reprise else question)
@@ -707,6 +785,8 @@ def respond(db: Session, message: str, history: list[dict] | None = None, lang_h
         learning.record_unknown(db, tokens=p.inconnus, lang=lang.variant, session_hash=_session_hash(session_id),
                                 question=scrubbed.text, llm_suggestions=p.suggestions_llm)
     reply = _finish(db, row, state, plan, lang, scrubbed, message, moteur, started, session_id, provider=provider)
+    if trace is not None:
+        reply["agent"] = trace  # tentative de l'agent (repli sur les règles), visible dans la trace
     reply["comprehension"] = {"intentions": p.intents, "confiance": p.confiance, "criteres": {
         k: v for k, v in p.to_dict().items()
         if k in {"gouvernorats", "zones", "surface_min", "surface_max", "budget_max", "prix_m2_max", "proximites",
@@ -715,11 +795,14 @@ def respond(db: Session, message: str, history: list[dict] | None = None, lang_h
 
 
 def _finish(db: Session, row: ChatbotSession, state: dict, plan: Plan, lang: LangResult, scrubbed: pii.ScrubResult,
-            raw_message: str, moteur: str, started: float, session_id: str, provider: LLMProvider | None = None) -> dict:
+            raw_message: str, moteur: str, started: float, session_id: str, provider: LLMProvider | None = None,
+            synthese: str | None = None) -> dict:
     settings = get_settings()
     v = lang.variant
     demo = tools.donnees_demo(db)
     text = render(plan, v, demo)
+    if synthese:  # synthèse de l'agent (vérifiée par le garde-fou), puis les blocs déterministes
+        text = f"{synthese}\n\n{text}"
 
     # Reformulation optionnelle par LLM, acceptée seulement si le garde-fou factuel valide le résultat
     # (jamais sur une forme demandée : tableau, synthèse ou détail restent tels que rendus)
@@ -735,6 +818,8 @@ def _finish(db: Session, row: ChatbotSession, state: dict, plan: Plan, lang: Lan
     spoken = dataclasses.replace(plan, mode=None) if plan.mode == formats.TABLEAU else plan
     tts_text, tts_lang, tts_notice = (render(spoken, v, demo) if spoken is not plan else text,
                                       TTS_LANG.get(lang.lang, "ar-SA"), None)
+    if synthese and spoken is not plan:
+        tts_text = f"{synthese}\n\n{tts_text}"
     if lang.lang in {"tn", "dz", "ly"}:
         tts_text = render(spoken, "ar", demo)
         tts_lang, tts_notice = "ar-SA", t(v, "voice_notice")
