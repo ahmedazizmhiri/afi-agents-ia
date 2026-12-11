@@ -71,7 +71,7 @@ cd backend
 .venv\Scripts\python -m pytest -q        # Windows (Linux : .venv/bin/python)
 ```
 
-364 tests : 200 pour Dalila, 14 pour sa voix hébergée, 98 pour Marchés publics, 32 pour la sécurité
+365 tests : 200 pour Dalila, 14 pour sa voix hébergée, 98 pour Marchés publics, 33 pour la sécurité
 d'exploitation (SSO, HTTPS, sauvegardes) et 20 pour les scénarios de conversation du guide d'évaluation. Le test d'aller-retour avec les vrais modèles vocaux ne s'exécute que
 si `AFI_TEST_MODELES_VOIX` désigne leur dossier. Voir [docs/recette.md](docs/recette.md), qui fait le lien
 entre chaque critère de recette du cahier de conception et le test qui le vérifie.

@@ -1,4 +1,17 @@
-# Déploiement Vercel : le préréglage FastAPI lit les dépendances à la racine du dépôt.
-# Une seule liste à maintenir : celle du backend.
+# Vercel deployment: runtime dependencies, read by the FastAPI preset at the repository root.
+# Same list as backend/requirements.txt, without the uvicorn server (Vercel runs the app itself).
+# The analyser used by Vercel does not follow "-r" includes; backend/tests/test_exploitation.py checks both lists match.
 fastapi>=0.115
--r backend/requirements.txt
+sqlalchemy>=2.0
+pydantic>=2.7
+pyyaml>=6.0
+rdflib>=7.0
+fpdf2>=2.7
+uharfbuzz>=0.40
+python-multipart>=0.0.9
+pyjwt[crypto]>=2.8
+cryptography>=42
+anthropic>=1.0
+pymysql>=1.1
+owlrl>=7.0
+pypdf>=4.0

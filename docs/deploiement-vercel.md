@@ -9,28 +9,33 @@ sauvegardes.
 | Fichier | Rôle |
 |---|---|
 | `index.py` (racine) | Point d'entrée détecté par le préréglage FastAPI de Vercel. Il ajoute `backend/` au chemin Python, place les fichiers d'exécution dans `/tmp/afi`, puis charge `app.main:app` |
-| `requirements.txt` (racine) | Renvoie à `backend/requirements.txt` (une seule liste à maintenir) |
+| `requirements.txt` (racine) | Mêmes dépendances que `backend/requirements.txt`, sans le serveur uvicorn. L'analyseur de Vercel ne suit pas les inclusions `-r` ; un test vérifie que les deux listes concordent |
 | `.python-version` | Python 3.12 |
-| `.vercelignore` | Liste d'autorisation : seuls `index.py`, les dépendances, `backend/` et `frontend/` sont envoyés. `backend/data/private`, `backend/var`, les tests, les exports `.sql` et les bases `.db` restent exclus |
+| `.vercelignore` | Fichiers jamais envoyés : `backend/data/private`, `backend/var`, exports `.sql`, bases `.db`, tableurs, PDF, `.env`. Vercel inclut tout le dossier dans la fonction : si l'un de ces fichiers s'y trouve, le déploiement échoue au lieu de l'envoyer |
 
 Aucune variable d'environnement n'est nécessaire : les réglages par défaut sont ceux de la démonstration (jetons
 de démo, sans LLM, voix du navigateur).
 
-## Déployer
+## Déployer en ligne de commande (méthode utilisée)
 
-**Depuis GitHub (recommandé).** Sur vercel.com, *Add New… → Project*, importer le dépôt, puis *Deploy* sans
-rien changer. Seuls les fichiers versionnés sont déployés, donc aucune donnée réelle. Chaque `git push` sur
-`main` redéploie.
-
-**En ligne de commande.** `vercel deploy` envoie les fichiers du dossier courant. Pour n'envoyer que les
-fichiers versionnés, déployer depuis une copie propre :
+`vercel deploy` envoie le dossier courant, et la fonction Python embarque tout ce qu'il contient. On déploie
+donc depuis une copie qui ne contient que l'application, tirée des fichiers versionnés :
 
 ```bash
-npx vercel login                       # une fois
-git archive --prefix=afi-agents-ia/ HEAD | tar -x -C /chemin/temporaire
+mkdir -p /chemin/temporaire/afi-agents-ia
+git archive HEAD index.py requirements.txt .python-version .vercelignore backend/app backend/data frontend \
+  | tar -x -C /chemin/temporaire/afi-agents-ia
 cd /chemin/temporaire/afi-agents-ia
+npx vercel login          # une fois ; sans compte : « npx vercel --temporary », déploiement à réclamer ensuite
 npx vercel deploy --prod
 ```
+
+La CLI prépare la fonction sur le poste avant l'envoi : elle demande `uv` dans le `PATH`
+(`pip install uv`). Sous Windows, elle crée aussi des liens symboliques, ce qui exige le mode développeur de
+Windows (Paramètres → Système → Espace développeurs).
+
+**Depuis GitHub (non testé ici).** Sur vercel.com, *Add New… → Project*, importer le dépôt, puis *Deploy*.
+Seuls les fichiers versionnés partent, donc aucune donnée réelle, et chaque `git push` sur `main` redéploie.
 
 ## Limites de la démonstration en ligne
 

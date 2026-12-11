@@ -1,21 +1,12 @@
-# Vercel CLI : seuls les fichiers ci-dessous sont envoyés (liste d'autorisation).
-# Les données réelles de l'AFI (backend/data/private, backend/var, exports .sql, bases .db) ne quittent
-# jamais le poste, même si `vercel deploy` est lancé depuis une copie de travail qui les contient.
-/*
-!index.py
-!requirements.txt
-!.python-version
-!backend
-!frontend
-
+# Vercel CLI : fichiers jamais envoyés. Les données réelles de l'AFI ne quittent pas le poste.
+# Vercel inclut tout le dossier déployé dans la fonction Python : si un fichier exclu ici s'y trouve, le
+# déploiement échoue (ENOENT) au lieu de l'envoyer. Déployer depuis une copie propre qui ne contient que
+# l'application (voir docs/deploiement-vercel.md).
 backend/data/private
 backend/var
-backend/tests
-backend/.venv
-backend/.pytest_cache
-backend/.env
-backend/.env.*
-**/__pycache__
+**/.venv
+**/.env
+**/.env.*
 **/*.sql
 **/*.db
 **/*.sqlite

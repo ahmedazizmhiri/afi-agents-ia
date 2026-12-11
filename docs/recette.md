@@ -1,6 +1,6 @@
 # Critères de recette et tests associés
 
-Pour lancer les tests : `cd backend && .venv\Scripts\python -m pytest -q`. Résultat : 364 tests, durée inférieure
+Pour lancer les tests : `cd backend && .venv\Scripts\python -m pytest -q`. Résultat : 365 tests, durée inférieure
 à 15 secondes, sans LLM ni réseau. Le test d'aller-retour avec les vrais modèles vocaux est ignoré, sauf si
 `AFI_TEST_MODELES_VOIX` désigne le dossier produit par `python -m app.dalila.voice telecharger`.
 
@@ -203,6 +203,7 @@ est simulé, mais ses jetons RS256 sont réellement signés et il contrôle PKCE
 | Rotation des archives, ancres conservées | `test_retention_et_ancres` |
 | Réécriture du journal détectée par les ancres | `test_controle_du_journal_par_les_ancres` |
 | Ligne de commande et codes de retour | `test_ligne_de_commande` |
+| Démonstration Vercel : dépendances alignées sur le backend, données réelles exclues de l'envoi | `test_deploiement_vercel_dependances_et_exclusions` |
 
 ## Vérification de l'interface
 
