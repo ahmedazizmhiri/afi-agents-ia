@@ -89,6 +89,10 @@
   reçoit pas l'historique de la conversation, seulement le contexte (marché ou besoin en cours, dernière
   question). Pour la production : un GPU de 8 Go ou plus, ou un modèle plus grand derrière un service interne
   compatible OpenAI, puis une évaluation sur les questions réelles avant mise en service.
+- **Analyse de document** : environ 45 s par document avec le modèle local ; au-delà de 9 000 caractères, seuls
+  les paragraphes les plus pertinents (mots-clés des marchés) sont transmis ; pas d'OCR, donc un PDF scanné
+  n'est pas lu. La liste des pièces usuelles et les catégories déduites de l'objet sont indicatives et à valider
+  par l'AFI. Les champs sont fixes (huit) ; comparer plusieurs offres entre elles n'est pas encore proposé.
 - **Conversation** : le contexte des assistants Marchés vit dans l'onglet du navigateur (il disparaît au
   rechargement ou avec ↺). Les corrections reconnues portent sur la quantité, le montant, la catégorie et
   l'objet d'un besoin, et, pour Dalila, sur les critères de recherche. Les formes « détail », « synthèse » et

@@ -366,6 +366,47 @@
       ${traceHtml(d.trace)}${warnings(d.avertissements)}${sourceHtml(d.source)}${decisionHtml(d.decision)}`;
   });
 
+  // Analyse de document : extraction par le modèle, citations vérifiées par le serveur, contrôles par les règles
+  const DOC_STATUT = { retenu: "✅ retenu", ecarte: "⚠️ écarté", absent: "— absent" };
+  $("#doc-exemple").addEventListener("click", async () => {
+    const r = await fetch("/static/marches/exemple_cahier_des_charges.txt");
+    $("#form-doc").elements.texte.value = r.ok ? await r.text() : "";
+    $("#form-doc").elements.fichier.value = "";
+  });
+  $("#form-doc").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const form = e.target;
+    const out = $("#doc-result");
+    const fd = new FormData();
+    if (form.elements.fichier.files[0]) fd.append("fichier", form.elements.fichier.files[0]);
+    else fd.append("texte", form.elements.texte.value);
+    out.classList.remove("muted");
+    out.innerHTML = `<p class="muted">Analyse en cours… Avec le modèle local, comptez jusqu'à une minute.</p>`;
+    const btn = form.querySelector("button[type=submit]");
+    btn.disabled = true;
+    const t0 = performance.now();
+    const r = await api("/documents/analyser", { method: "POST", form: fd });
+    btn.disabled = false;
+    if (!r.ok) { out.innerHTML = errBox(r); return; }
+    const d = r.data;
+    const secs = ((performance.now() - t0) / 1000).toFixed(1).replace(".", ",");
+    const moteur = d.moteur === "regles" ? "règles seules (extraction par motifs)" : `agent IA — ${d.moteur.split(":").slice(1).join(":")} (local)`;
+    const rows = Object.entries(d.champs).map(([, c]) => `<tr class="doc-${esc(c.statut)}">
+        <th scope="row">${esc(c.libelle)}</th><td>${esc(c.valeur || "—")}</td>
+        <td class="citation">${c.citation ? `« ${esc(c.citation)} »` : "—"}</td>
+        <td>${esc(DOC_STATUT[c.statut] || c.statut)}<br><small>${esc(c.motif)}</small></td></tr>`).join("");
+    const ctrl = (d.controles || []).map((c) => `<li class="${c.niveau === "alerte" ? "warn-item" : ""}">${esc(c.message)}</li>`).join("");
+    const retirees = (d.consignes_retirees || []).length
+      ? `<div class="warn">Consigne cachée retirée du document (jamais transmise au modèle) : « ${esc(d.consignes_retirees.join(" » ; « "))} »</div>` : "";
+    out.innerHTML = `<h2>Analyse du document</h2>
+      <p class="muted">Moteur : ${esc(moteur)} · ${secs} s${d.erreur_modele ? ` · ${esc(d.erreur_modele)}` : ""} · audit n° ${esc(d.audit_id)}</p>
+      ${retirees}
+      <div class="table-wrap"><table class="doc-table"><thead><tr><th>Champ</th><th>Valeur</th><th>Citation du document</th><th>Vérification</th></tr></thead>
+      <tbody>${rows}</tbody></table></div>
+      <h3>Contrôles par les règles</h3><ul class="doc-controles">${ctrl}</ul>
+      ${decisionHtml(d.decision)}`;
+  });
+
   $("#form-projet").addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);

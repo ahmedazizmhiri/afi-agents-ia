@@ -70,6 +70,27 @@ Points de conception :
   écarté. La lecture du contexte est rapide (environ 2 500 jetons en 0,7 s) ; l'écriture plafonne à une dizaine
   de jetons par seconde, d'où une synthèse limitée à une phrase et 120 jetons.
 
+### Analyse de document (Passation)
+
+`POST /api/marches/documents/analyser` (`marches/analyse_document.py`, droit `marches.read`) reçoit un PDF avec
+texte (10 Mo au plus) ou un texte collé.
+
+```
+document ─► texte (pypdf) ─► consignes cachées retirées (sanitize_external) ─► paragraphes les plus pertinents (9 000 car.)
+         ─► modèle : sortie JSON contrainte par schéma, 8 champs, chacun {valeur, citation}
+            (sans modèle : extraction par motifs)
+         ─► serveur : citation retrouvée dans le document ? (exacte, ou à 90 % près) ; nombres de la valeur
+            présents dans la citation ? sinon champ écarté avec son motif
+         ─► règles : seuil (check_simplified), taux et plafond de pénalités (note AFI), pièces usuelles absentes
+         ─► audit « document.analyse » : empreinte SHA-256, champs retenus et écartés, jamais le texte
+```
+
+Le document est encadré comme donnée non fiable (`wrap_untrusted`) : une phrase qui ressemble à une consigne
+(« ignore les instructions précédentes… ») est retirée avant l'envoi et affichée comme retirée. La réponse ne
+donne que des signalements : la commission décide. Mesure sur l'exemple fictif
+(`frontend/marches/exemple_cahier_des_charges.txt`) : 8 champs sur 8 retenus en 45 s environ avec Qwen3 4B
+local ; 7 sur 8 sans modèle, avec les mêmes signalements.
+
 ## Parcours d'une question posée à Dalila
 
 1. **Garde-fous d'entrée** : longueur limitée à 500 caractères et historique à 20 messages. Les données

@@ -1,6 +1,6 @@
 # Critères de recette et tests associés
 
-Pour lancer les tests : `cd backend && .venv\Scripts\python -m pytest -q`. Résultat : 402 tests, durée inférieure
+Pour lancer les tests : `cd backend && .venv\Scripts\python -m pytest -q`. Résultat : 407 tests, durée inférieure
 à 15 secondes, sans réseau. Les tests de l'agent IA utilisent un modèle simulé (scripté) : ils vérifient
 l'orchestration et les garde-fous, pas la qualité d'un modèle réel. Le test d'aller-retour avec les vrais modèles vocaux est ignoré, sauf si
 `AFI_TEST_MODELES_VOIX` désigne le dossier produit par `python -m app.dalila.voice telecharger`.
@@ -178,7 +178,7 @@ bouton de dictée, aucune erreur de console ni débordement.
 
 ## Agent IA à outils
 
-Tests : `test_agent_ia.py` (37 tests).
+Tests : `test_agent_ia.py` (42 tests).
 
 | Critère | Test |
 |---|---|
@@ -195,6 +195,11 @@ Tests : `test_agent_ia.py` (37 tests).
 | Dialecte : pas de synthèse du modèle (blocs rédigés dans le dialecte) | `test_dalila_dialecte_sans_synthese_du_modele` |
 | Fournisseurs : Ollama natif, compatible OpenAI, appel d'outil écrit dans le texte, serveur injoignable | `test_fournisseur_ollama_format_natif`, `test_fournisseur_compatible_openai`, `test_appel_d_outil_ecrit_dans_le_texte`, `test_fournisseur_injoignable_renvoie_none` |
 | Clé d'API jamais affichée | `test_cle_d_api_jamais_affichee` |
+| Analyse de document : chaque citation du modèle est vérifiée par le serveur ; citation introuvable ou valeur dont un nombre manque à la citation : champ écarté ; consigne cachée retirée avant l'envoi, document encadré comme donnée ; signalements (seuil, taux et plafond de pénalités, pièces usuelles) ; audit | `test_analyse_document_citations_verifiees_par_le_serveur` |
+| Analyse de document sans modèle : extraction par motifs, mêmes signalements | `test_analyse_document_sans_modele_par_motifs` |
+| Analyse d'un PDF avec texte (retours à la ligne du PDF recollés) | `test_analyse_document_pdf` |
+| Document vide ou trop court : refusé (422) | `test_analyse_document_vide_refusee` |
+| Citation exacte malgré typographie (apostrophes, espaces), citation retrouvée à quelques mots près, citation introuvable | `test_citation_approchee_et_introuvable` |
 
 Mesures avec le vrai modèle (Qwen3 4B sur Ollama, portable avec RTX 2050 4 Go) : voir
 [architecture.md](architecture.md#agent-ia-à-outils).

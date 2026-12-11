@@ -18,7 +18,7 @@ from ..core import audit
 from ..core.db import get_db
 from ..core.pii import scrub
 from ..core.rbac import User, current_user, require
-from . import agent_ia, legal
+from . import agent_ia, analyse_document, legal
 from .assistants import ASSISTANTS, answer
 from .dashboard import build_dashboard
 from .deadlines import DeadlineError, DeadlineInput, Interruption, Piece, Prorogation, Suspension, compute_deadline
@@ -523,6 +523,37 @@ async def legal_ingest_pdf(fichier: UploadFile = File(...), intitule: str = Form
                  commit=False)
     db.commit()
     return {"document": legal.document_dict(doc), "rapport": report}
+
+
+@router.post("/documents/analyser")
+def analyser_document(fichier: UploadFile | None = File(None), texte: str | None = Form(None),
+                      db: Session = Depends(get_db), user: User = Depends(require("marches.read"))) -> dict[str, Any]:
+    """Analyse d'un cahier des charges, d'un avis ou d'une offre : extraction par le modèle avec citations
+    vérifiées, puis contrôles déterministes. Le document n'est pas conservé ; seule son empreinte est tracée."""
+    if fichier is not None and fichier.filename:
+        data = fichier.file.read(10 * 1024 * 1024 + 1)
+        if len(data) > 10 * 1024 * 1024:
+            raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "Document trop volumineux (10 Mo max)")
+        if data[:5] == b"%PDF-":
+            try:
+                contenu = analyse_document.texte_pdf(data)
+            except Exception as exc:  # PDF illisible
+                raise HTTPException(422, f"PDF illisible : {exc}") from exc
+        else:
+            contenu = data.decode("utf-8", errors="replace")
+    else:
+        contenu = texte or ""
+    if len(contenu.strip()) < 40:
+        raise HTTPException(422, "Document vide ou illisible (PDF scanné sans texte ? L'OCR n'est pas pris en charge).")
+    res = analyse_document.analyser(db, contenu[:400_000])
+    entry = audit.append(db, actor=user.id, role=user.role, module="marches", action="document.analyse",
+                 object_type="document", object_id=res["empreinte"][:16],
+                 details={"empreinte": res["empreinte"], "caracteres": res["caracteres"], "moteur": res["moteur"],
+                          "retenus": [k for k, v in res["champs"].items() if v["statut"] == "retenu"],
+                          "ecartes": [k for k, v in res["champs"].items() if v["statut"] == "ecarte"],
+                          "consignes_retirees": len(res["consignes_retirees"])})
+    res["audit_id"] = entry.id
+    return res
 
 
 @router.post("/juridique/documents/{doc_id}/activer")

@@ -210,7 +210,7 @@ class OllamaProvider(LLMProvider):
         if self._think:
             payload["think"] = False
         try:
-            data = _post_json(f"{self.base_url}/api/chat", payload, min(timeout or self.timeout_s, self.timeout_s))
+            data = _post_json(f"{self.base_url}/api/chat", payload, timeout or self.timeout_s)
         except urllib.error.HTTPError as exc:
             body = exc.read().decode("utf-8", "replace")
             if self._think and "think" in body:
@@ -253,8 +253,9 @@ class OllamaProvider(LLMProvider):
         return turn.content if turn and turn.content else None
 
     def extract(self, *, system: str, user: str, schema: dict[str, Any]) -> dict[str, Any] | None:
+        # Extraction d'un document : sortie plus longue qu'une réponse de conversation, délai étendu
         turn = self.chat([{"role": "system", "content": system}, {"role": "user", "content": user}],
-                         max_tokens=1500, json_schema=schema)
+                         max_tokens=1500, json_schema=schema, timeout=max(self.timeout_s, 120))
         try:
             data = json.loads(turn.content) if turn and turn.content else None
         except json.JSONDecodeError:

@@ -79,9 +79,9 @@ cd backend
 .venv\Scripts\python -m pytest -q        # Windows (Linux : .venv/bin/python)
 ```
 
-402 tests : 200 pour Dalila, 14 pour sa voix hébergée, 98 pour Marchés publics, 33 pour la sécurité
-d'exploitation (SSO, HTTPS, sauvegardes), 20 pour les scénarios de conversation du guide d'évaluation et 37 pour
-l'agent IA (avec un modèle simulé : orchestration, garde-fous, repli). Le test d'aller-retour avec les vrais modèles vocaux ne s'exécute que
+407 tests : 200 pour Dalila, 14 pour sa voix hébergée, 98 pour Marchés publics, 33 pour la sécurité
+d'exploitation (SSO, HTTPS, sauvegardes), 20 pour les scénarios de conversation du guide d'évaluation et 42 pour
+l'agent IA (avec un modèle simulé : orchestration, garde-fous, repli, analyse de documents). Le test d'aller-retour avec les vrais modèles vocaux ne s'exécute que
 si `AFI_TEST_MODELES_VOIX` désigne leur dossier. Voir [docs/recette.md](docs/recette.md), qui fait le lien
 entre chaque critère de recette du cahier de conception et le test qui le vérifie.
 
@@ -198,6 +198,12 @@ sauvegarde.
   pour 65 % du délai » : écart, rythme, projection, effort de rattrapage, pénalités projetées, seuils indicatifs).
 - **Direction Générale** : marchés les plus critiques classés avec leurs motifs et actions recommandées, et
   synthèse en cinq parties.
+- **Analyse de document** (Passation) : un cahier des charges, un avis ou une offre (PDF avec texte, ou texte
+  collé) ; le modèle extrait huit informations (objet, nature, montant, délai, date limite, pénalités, caution,
+  pièces) avec une citation du document. Le serveur vérifie chaque citation et écarte ce qu'il ne retrouve pas,
+  puis les règles signalent les écarts : seuil, taux et plafond de pénalités différents de la note AFI, pièces
+  usuelles absentes. Les consignes cachées dans le document sont retirées avant l'envoi au modèle. Sans modèle,
+  une extraction par motifs prend le relais (`POST /api/marches/documents/analyser`).
 - **Hors périmètre** : une question sans rapport (calcul, culture générale) reçoit un refus poli avec le rappel du
   domaine de l'assistant.
 - **Moteurs déterministes** de seuils et de délais (jours fériés, suspensions, prorogations), règles versionnées
@@ -276,13 +282,13 @@ backend/
   app/dalila/    langue, compréhension, outils, rendu multilingue, ontologie, apprentissage, sources, étude PDF, API,
                  agent IA (orchestrateur.py)
   app/marches/   règles, moteurs de seuils et de délais, garde-fou, référentiel juridique, assistants, agent IA
-                 (agent_ia.py), API
+                 (agent_ia.py), analyse de document (analyse_document.py), API
   data/          comptes de démo, jeu de non-régression de la compréhension
   tests/         tests de recette (pytest)
 frontend/
   carte/         carte Leaflet et widget Dalila
   supervision/   supervision de Dalila (agents AFI)
-  marches/       espace interne Marchés publics
+  marches/       espace interne Marchés publics (et cahier des charges d'exemple, fictif)
 deploy/          nginx (HTTPS), service systemd, sauvegarde quotidienne
 index.py         point d'entrée de la démonstration en ligne sur Vercel (avec requirements.txt, .vercelignore)
 ```

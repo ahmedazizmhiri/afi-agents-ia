@@ -85,6 +85,23 @@
         </div>
 
         <div class="grid2">
+          <form id="form-doc" class="card">
+            <h2>Analyser un document — agent IA</h2>
+            <p class="hint">Cahier des charges, avis ou offre (PDF avec texte, ou texte). Le modèle extrait les
+              informations clés avec une citation du document ; le serveur vérifie chaque citation et écarte ce
+              qu'il ne retrouve pas, puis applique les règles (seuils, note AFI sur les pénalités). Les consignes
+              cachées dans le document sont retirées. Signalements seulement : la commission décide.</p>
+            <label>Fichier (PDF ou .txt) <input type="file" name="fichier" accept=".pdf,.txt,application/pdf,text/plain"></label>
+            <label>ou texte collé <textarea name="texte" rows="6" spellcheck="false" placeholder="Coller ici le texte du document…"></textarea></label>
+            <div class="row">
+              <button type="button" id="doc-exemple" class="secondary">Charger l'exemple (fictif)</button>
+              <button type="submit">Analyser</button>
+            </div>
+          </form>
+          <div id="doc-result" class="card result muted">Résultat de l'analyse : champs extraits, citations vérifiées, contrôles.</div>
+        </div>
+
+        <div class="grid2">
           <form id="form-projet" class="card">
             <h2>Préparer un projet de document</h2>
             <p class="hint">Statut « projet — à valider par l'organe habilité ». L'assistant ne décide jamais.</p>

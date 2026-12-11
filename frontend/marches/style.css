@@ -172,3 +172,12 @@ ul.trace { margin: .3rem 0; padding-inline-start: 1.1rem; font-size: .82rem; }
 .agent-trace li.ko { color: #a3460f; }
 .agent-trace code { font-size: 11px; background: rgba(25,90,141,.08); padding: 0 3px; border-radius: 3px; overflow-wrap: anywhere; }
 .agent-trace .agent-note { margin: 4px 0 0; color: #5b6875; font-size: 11px; }
+
+/* Analyse de document */
+#doc-result { grid-column: 1 / -1; }
+.doc-table { font-size: .8rem; }
+.doc-table .citation { font-style: italic; color: #3d4a57; max-width: 22rem; }
+.doc-table tr.doc-ecarte td { background: #fff4e5; }
+.doc-table tr.doc-absent td { color: var(--grey); }
+.doc-controles { padding-inline-start: 1.1rem; font-size: .85rem; }
+.doc-controles .warn-item { color: #a3460f; }

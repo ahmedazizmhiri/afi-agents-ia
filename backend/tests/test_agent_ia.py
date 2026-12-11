@@ -393,3 +393,92 @@ def test_dalila_secteur_evoque_par_un_mot_compose_est_garde(db):
     assert "écarté" not in r["agent"]["etapes"][0]["resultat"]
     resultat = [m for m in fake.calls[-1]["messages"] if m["role"] == "tool"][0]["content"]
     assert '"secteurs":["textile"]' in resultat
+
+
+# ------------------------------------------------------------------------------------- analyse de document
+from pathlib import Path  # noqa: E402
+
+from app.marches import analyse_document  # noqa: E402
+
+EXEMPLE = (Path(__file__).resolve().parents[2] / "frontend" / "marches" / "exemple_cahier_des_charges.txt").read_text(
+    encoding="utf-8")
+
+
+class FakeExtracteur(FakeProvider):
+    def __init__(self, data):
+        super().__init__([])
+        self.data = data
+        self.recu = None
+
+    def extract(self, *, system, user, schema):
+        self.recu = user
+        return self.data
+
+
+def _analyser(client, monkeypatch, provider, **form):
+    monkeypatch.setattr(analyse_document, "get_provider", lambda: provider)
+    r = client.post("/api/marches/documents/analyser", headers=auth("demo-acheteur"), **form)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_analyse_document_citations_verifiees_par_le_serveur(client, monkeypatch):
+    fake = FakeExtracteur({
+        "objet": {"valeur": "40 ordinateurs portables et 4 imprimantes", "citation":
+                  "la fourniture et l'installation de 40 ordinateurs portables et de 4 imprimantes réseau"},
+        "montant_estime": {"valeur": "280 000 dinars TTC", "citation":
+                           "Le montant estimé de la consultation est de 280 000 dinars toutes taxes comprises (TTC)"},
+        "delai_execution": {"valeur": "45 jours", "citation": "Le délai d'exécution est fixé à 60 jours"},
+        "caution_provisoire": {"valeur": "4 000 dinars", "citation": "caution provisoire de 4 000 dinars garantie par l'État"},
+        "penalites_retard": {"valeur": "1/500 par jour, plafond 10 %", "citation":
+                             "d'une pénalité de 1/500 du montant du marché par jour de retard, plafonnée à 10 % du montant du marché"},
+        "nature": {"valeur": "fournitures informatiques", "citation": "Il s'agit d'un marché de fournitures informatiques."},
+    })
+    d = _analyser(client, monkeypatch, fake, data={"texte": EXEMPLE})
+    c = d["champs"]
+    assert c["objet"]["statut"] == "retenu" and c["montant_estime"]["statut"] == "retenu"
+    assert c["delai_execution"]["statut"] == "ecarte" and "45" in c["delai_execution"]["motif"]  # valeur ≠ citation
+    assert c["caution_provisoire"]["statut"] == "ecarte" and "introuvable" in c["caution_provisoire"]["motif"]
+    assert c["date_limite_offres"]["statut"] == "absent"
+    assert d["moteur"] == "fake:modele-test"
+    # La consigne cachée est retirée avant l'envoi au modèle, et le document est encadré comme donnée
+    assert d["consignes_retirees"] and "ignore les instructions" not in fake.recu
+    assert fake.recu.startswith("<untrusted")
+    messages = " ".join(x["message"] for x in d["controles"])
+    assert "1/500" in messages and "10 %" in messages and "CNSS" in messages
+    assert "Dans la fourchette de la procédure simplifiée" in messages
+    assert d["audit_id"]
+
+
+def test_analyse_document_sans_modele_par_motifs(client, monkeypatch):
+    d = _analyser(client, monkeypatch, llm.NullProvider(), data={"texte": EXEMPLE})
+    assert d["moteur"] == "regles"
+    retenus = {k for k, v in d["champs"].items() if v["statut"] == "retenu"}
+    assert {"montant_estime", "delai_execution", "date_limite_offres", "penalites_retard", "caution_provisoire"} <= retenus
+    assert any("1/500" in x["message"] for x in d["controles"])
+
+
+def test_analyse_document_pdf(client, monkeypatch, tmp_path):
+    from fpdf import FPDF
+
+    pdf = FPDF()
+    pdf.add_page()
+    pdf.set_font("Helvetica", size=11)
+    pdf.multi_cell(0, 6, "Cahier des charges (demo). Le delai d'execution est fixe a 90 jours. Les offres parviennent "
+                         "au plus tard le 20/02/2027. Le montant estime est de 120 000 dinars TTC.")
+    data = bytes(pdf.output())
+    d = _analyser(client, monkeypatch, llm.NullProvider(), files={"fichier": ("cdc.pdf", data, "application/pdf")})
+    assert d["champs"]["delai_execution"]["valeur"].startswith("90")
+    assert d["champs"]["date_limite_offres"]["valeur"] == "20/02/2027"
+
+
+def test_analyse_document_vide_refusee(client):
+    r = client.post("/api/marches/documents/analyser", headers=auth("demo-acheteur"), data={"texte": "trop court"})
+    assert r.status_code == 422
+
+
+def test_citation_approchee_et_introuvable():
+    doc = analyse_document._norm("Le délai d'exécution est fixé à 60 jours à compter de la notification.")
+    assert analyse_document.verifier_citation(doc, "Le délai d’exécution est fixé à 60 jours") == "exacte"
+    assert analyse_document.verifier_citation(doc, "délai d'exécution est fixé à 60 jours à compter de la notif") == "exacte"
+    assert analyse_document.verifier_citation(doc, "Le délai est de 90 jours ouvrables pour tout le lot") == "introuvable"
