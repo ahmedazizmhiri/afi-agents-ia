@@ -22,6 +22,7 @@
     ce_mois: "Prévu ce mois-ci", a_venir: "À venir", non_planifie: "Non planifié" };
   const CHIPS = {
     passation: [
+      "Organise la consultation pour 40 ordinateurs portables, environ 150 000 DT TTC",
       "L'AFI souhaite acquérir 50 ordinateurs. Aide-moi à préparer ce marché.",
       "Résume-moi les étapes sous forme de tableau",
       "Un marché d'études de 150 000 DT TTC relève-t-il de la procédure simplifiée ?",
@@ -31,6 +32,7 @@
       "Élimine l'offre du soumissionnaire 2",
     ],
     suivi: [
+      "Traite le retard du marché AO-2026-01",
       "Quelles sont mes alertes ?",
       "Où en est le marché AO-2026-01 ?",
       "Et concernant ce même marché, quelles sont les prochaines étapes ?",
@@ -41,6 +43,7 @@
       "Pénalités pour 45 jours de retard, marché de 800 000 DT HT au taux 1/1000",
     ],
     dg: [
+      "Fais la revue quotidienne des marchés et lance les actions nécessaires",
       "Quels sont les marchés les plus critiques ?",
       "Prépare une synthèse pour la Direction Générale",
       "Synthèse du portefeuille",
@@ -50,7 +53,7 @@
     ],
   };
 
-  const state = { token: null, mode: null, csrf: null, user: null, users: [], tab: "passation", markets: [], rules: [], selectedRef: null,
+  const state = { token: null, mode: null, csrf: null, user: null, users: [], tab: "agent", markets: [], rules: [], selectedRef: null,
     referentiel: null,
     // Contexte de conversation renvoyé par le serveur, un par assistant : marché en cours, besoin en préparation,
     // dernière question. Le serveur le revalide à chaque tour et réapplique le contrôle d'accès.
@@ -175,7 +178,7 @@
     await setUser(initial.token);
   }
 
-  const TABS = ["passation", "suivi", "dg", "juridique", "audit"];
+  const TABS = ["agent", "passation", "suivi", "dg", "juridique", "audit"];
 
   async function setUser(token) {
     state.token = token;
@@ -218,6 +221,7 @@
     loadTab(tab);
   }
   async function loadTab(tab) {
+    if (tab === "agent") return loadAgent();
     if (tab === "passation") { loadPlan(); return loadCategories(); }
     if (tab === "suivi") { renderMarkets(); if (state.selectedRef) loadDetail(state.selectedRef); return; }
     if (tab === "dg") return loadDashboard();
@@ -848,6 +852,7 @@
       d.refus ? "bot refus" : "bot", d.direction);
     if (d.format === "tableau" && d.tableau) div.insertBefore(renderTable(d.tableau), div.querySelector(".meta"));
     if (d.agent) div.insertBefore(agentTrace(d.agent), div.querySelector(".meta"));
+    if (d.mission && d.mission.id) chatMission(div, d.mission.id);
     if (d.donnees && d.donnees.projet && state.tab === "suivi" && state.selectedRef) loadDetail(state.selectedRef);
   });
 
@@ -1083,6 +1088,361 @@
 
   $("#chat-toggle").addEventListener("click", () => $("#chat").classList.toggle("open"));
   $("#chat-close").addEventListener("click", () => $("#chat").classList.remove("open"));
+
+  // ---------------------------------------------------------------------------------------------------
+  // Agent autonome : missions (plan → pensée → action → observation), décisions humaines, veille
+  // ---------------------------------------------------------------------------------------------------
+  const MISSION_STATUT = { en_file: "En file d'attente", planification: "Planification…", en_cours: "En cours",
+    en_attente_validation: "En attente d'une décision humaine", terminee: "Terminée", arretee: "Arrêtée",
+    echec: "Échec", interrompue: "Interrompue" };
+  const MISSION_CLS = { en_file: "rappel", planification: "rappel", en_cours: "rappel", en_attente_validation: "echeance",
+    terminee: "ok", arretee: "none", echec: "ko", interrompue: "none" };
+  const MISSION_ACTIFS = ["en_file", "planification", "en_cours"];
+  const ACTION_ICO = { tache: "📋", alerte: "🔔", courrier: "✉️", document: "📄", decision: "⚖️" };
+  const ACTION_LIB = { tache: "Tâche", alerte: "Alerte", courrier: "Projet de courrier", document: "Projet de document",
+    decision: "Décision demandée" };
+  const ACTION_STATUT = { a_faire: "À faire", faite: "Faite", non_lue: "Non lue", lue: "Lue", projet: "Projet à valider",
+    en_attente: "En attente", approuvee: "Approuvée", rejetee: "Rejetée" };
+  const ACTION_CLS = { a_faire: "rappel", faite: "ok", non_lue: "echeance", lue: "none", projet: "a_valider",
+    en_attente: "echeance", approuvee: "ok", rejetee: "ko" };
+  const ROLE_LIB = { acheteur: "Service des marchés", direction_technique: "Direction technique",
+    direction_financiere: "Direction financière", direction_generale: "Direction générale" };
+  const agent = { statut: null, liveId: null, timers: new Map() };
+
+  const el = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined && text !== null) n.textContent = text;
+    return n;
+  };
+  const parseJson = (t) => { try { return JSON.parse(t); } catch (_) { return null; } };
+  const paramsText = (p) => Object.entries(p || {}).filter(([, v]) => v !== "" && v !== null && v !== undefined)
+    .map(([k, v]) => `${k}=${typeof v === "string" ? `« ${v} »` : v}`).join(", ");
+
+  function resumeObservation(e) {
+    const o = parseJson(e.contenu);
+    if (!o) return e.contenu;
+    if (o.erreur) return `⚠ ${o.erreur}${o.consigne ? " — " + o.consigne : ""}`;
+    if (o.deja_fait) return "Déjà fait : l'agent ne refait pas cette action.";
+    if (o.deja_existant) return `Action déjà ouverte (n° ${o.deja_existant}) : pas de doublon.`;
+    if (o.cree) return `${o.cree}${o.responsable ? " → " + o.responsable : ""}${o.destinataire ? " → " + o.destinataire : ""}${o.echeance ? " · échéance " + fmtDate(o.echeance) : ""}`;
+    if (o.mis_a_jour) return `${o.mis_a_jour} mis à jour`;
+    if (o.demande) return `${o.demande} — ${o.statut}`;
+    if (o.montant) return `Pénalités : ${o.montant} (${o.base_calcul || ""})`;
+    if (o.retards) return `${o.nombre_marches} marchés · ${o.retards.length} retard(s) · ${(o.echeances || []).length} échéance(s) à surveiller · ${(o.actions_agent_ouvertes || []).length} action(s) déjà ouverte(s)`;
+    if (o.reference && o.phase) return `${o.reference} — ${o.phase}${o.retard_jours ? ` · retard ${o.retard_jours} j` : ""}${o.titulaire ? " · " + o.titulaire : ""}`;
+    if (o.reponse) return o.reponse.split("\n").slice(0, 2).join(" · ");
+    return e.contenu.slice(0, 220);
+  }
+
+  // Frise d'une mission construite nœud par nœud (textContent) : rien n'est interprété comme du HTML.
+  function missionTimeline(m, { compact = false } = {}) {
+    const wrap = el("div", "mission");
+    const head = el("div", "mission-head");
+    head.append(el("b", null, `Mission n° ${m.id}`), " ");
+    const st = el("span", `pill ${MISSION_CLS[m.statut] || "none"}`, MISSION_STATUT[m.statut] || m.statut);
+    head.append(st);
+    if (MISSION_ACTIFS.includes(m.statut)) head.append(" ", el("span", "spinner", ""));
+    const meta = el("span", "muted mission-meta",
+      ` ${m.declencheur === "veille" ? "Veille autonome · " : ""}${m.modele || ""}${m.duree_s ? ` · ${String(m.duree_s).replace(".", ",")} s` : ""} · ${m.etapes_utilisees} étape(s)`);
+    head.append(meta);
+    wrap.append(head);
+    if (!compact) wrap.append(el("p", "mission-objectif", `🎯 ${m.objectif}`));
+    const etapes = m.etapes || [];
+    const plan = etapes.find((e) => e.type === "plan");
+    if (plan) {
+      const box = el("div", "mission-plan");
+      box.append(el("div", "step-title", "🗺️ Plan de l'agent"));
+      if (plan.contenu) box.append(el("p", "muted", plan.contenu));
+      const ol = el("ol");
+      ((plan.parametres || {}).plan || []).forEach((p) => ol.append(el("li", null, p)));
+      box.append(ol);
+      wrap.append(box);
+    } else if (MISSION_ACTIFS.includes(m.statut)) {
+      wrap.append(el("p", "muted", "🗺️ L'agent établit son plan…"));
+    }
+    const ol = el("ol", "mission-steps");
+    let courant = null;
+    etapes.forEach((e) => {
+      if (e.type === "plan") return;
+      if (e.type === "pensee") {
+        courant = el("li", "step");
+        const t = el("div", "step-think");
+        t.append(el("span", "ico", "🧠"), " ", el("span", null, e.contenu || "…"));
+        courant.append(t);
+        if (e.outil !== "terminer") {
+          const a = el("div", "step-act");
+          a.append(el("span", "ico", "🔧"), " ", el("b", null, e.libelle || e.outil), " ",
+            el("code", null, `${e.outil}(${paramsText(e.parametres)})`));
+          courant.append(a);
+        }
+        courant.append(el("span", "step-time", `${(e.duree_ms / 1000).toFixed(1).replace(".", ",")} s`));
+        ol.append(courant);
+        return;
+      }
+      if (e.type === "observation" || e.type === "action") {
+        const li = courant || ol.appendChild(el("li", "step"));
+        const o = el("div", `step-obs ${e.type === "action" ? "done" : ""} ${e.ok ? "" : "ko"}`);
+        o.append(el("span", "ico", e.type === "action" ? "✅" : (e.ok ? "👁️" : "⚠️")), " ",
+          el("span", null, resumeObservation(e)));
+        li.append(o);
+        if (!compact && e.type === "observation" && e.ok) {
+          const d = el("details", "obs-raw");
+          d.append(el("summary", null, "Données renvoyées par le moteur"));
+          const pre = el("pre", "doc");
+          const j = parseJson(e.contenu);
+          pre.textContent = j ? JSON.stringify(j, null, 1) : e.contenu;
+          d.append(pre);
+          li.append(d);
+        }
+        courant = null;
+        return;
+      }
+      const li = el("li", `step step-${e.type}`);
+      const ico = { decision_humaine: "👤", rapport: "📋", erreur: "⛔" }[e.type] || "•";
+      const lib = { decision_humaine: "Décision humaine", rapport: "Rapport de l'agent", erreur: "Incident" }[e.type] || e.type;
+      li.append(el("span", "ico", ico), " ", el("b", null, `${lib} : `), el("span", null, e.contenu));
+      ol.append(li);
+      courant = null;
+    });
+    wrap.append(ol);
+    if (!compact && (m.actions || []).length) {
+      wrap.append(el("div", "step-title", `Actions réalisées par l'agent (${m.actions.length})`));
+      const list = el("div", "action-list");
+      m.actions.forEach((a) => list.append(actionCard(a)));
+      wrap.append(list);
+    }
+    if (!compact && MISSION_ACTIFS.includes(m.statut) && (m.user_id === (state.user || {}).id || can("marches.dg.read"))) {
+      const stop = el("button", "small secondary", "■ Arrêter la mission");
+      stop.type = "button";
+      stop.addEventListener("click", async () => {
+        await api(`/agent/missions/${m.id}/arreter`, { method: "POST" });
+      });
+      wrap.append(stop);
+    }
+    return wrap;
+  }
+
+  function actionCard(a) {
+    const card = el("div", `action-card t-${a.type}`);
+    const h = el("div", "action-head");
+    h.append(el("span", "ico", ACTION_ICO[a.type] || "•"), " ", el("b", null, ACTION_LIB[a.type] || a.type), " ",
+      el("span", `pill ${ACTION_CLS[a.statut] || "none"}`, ACTION_STATUT[a.statut] || a.statut));
+    if (a.priorite === "haute") h.append(" ", el("span", "pill ko", "priorité haute"));
+    card.append(h);
+    card.append(el("div", "action-title", a.titre));
+    const meta = [];
+    if (a.marche_ref) meta.push(a.marche_ref);
+    if (a.destinataire) meta.push(`→ ${ROLE_LIB[a.destinataire] || a.destinataire}`);
+    if (a.echeance) meta.push(`échéance ${fmtDate(a.echeance)}`);
+    if (a.mission_id) meta.push(`mission n° ${a.mission_id}`);
+    card.append(el("div", "muted action-meta", meta.join(" · ")));
+    if (a.type === "decision" && a.contenu) card.append(el("p", "action-body", a.contenu));
+    if (a.decide_par) card.append(el("div", "action-meta", `Décision : ${ACTION_STATUT[a.statut]} par ${a.decide_par} (${a.decide_role}) le ${fmtDate(a.decide_le)}${a.commentaire ? ` — « ${a.commentaire} »` : ""}`));
+    if ((a.type === "courrier" || a.type === "document") && a.contenu) {
+      const d = el("details");
+      d.append(el("summary", null, "Lire le projet"));
+      const pre = el("pre", "doc");
+      pre.textContent = a.contenu;
+      d.append(pre);
+      card.append(d);
+    }
+    const bar = el("div", "action-bar");
+    if (a.type === "decision" && a.statut === "en_attente" && can("validation.human") && role() === a.destinataire) {
+      const com = el("input");
+      com.placeholder = "Commentaire (facultatif)";
+      com.maxLength = 500;
+      const ok = el("button", "small", "✔ Approuver");
+      const ko = el("button", "small secondary", "✖ Rejeter");
+      [ok, ko].forEach((b, i) => {
+        b.type = "button";
+        b.addEventListener("click", async () => {
+          b.disabled = true;
+          const r = await api(`/agent/actions/${a.id}/decision`, { method: "POST",
+            body: { decision: i === 0 ? "approuver" : "rejeter", commentaire: com.value || null } });
+          if (!r.ok) { bar.innerHTML = errBox(r); return; }
+          if (r.data.mission_reprise) showMission(r.data.mission_reprise);
+          loadInbox();
+        });
+      });
+      bar.append(com, ok, ko);
+    } else if (a.type === "decision" && a.statut === "en_attente") {
+      bar.append(el("span", "muted", `En attente de : ${ROLE_LIB[a.destinataire] || a.destinataire}. Connectez-vous avec ce rôle (démo : demo-dg) pour décider.`));
+    }
+    if ((a.type === "tache" && a.statut === "a_faire") || (a.type === "alerte" && a.statut === "non_lue")) {
+      if (role() === a.destinataire) {
+        const b = el("button", "small secondary", a.type === "tache" ? "Marquer comme faite" : "Marquer comme lue");
+        b.type = "button";
+        b.addEventListener("click", async () => {
+          const r = await api(`/agent/actions/${a.id}/statut`, { method: "POST",
+            body: { statut: a.type === "tache" ? "faite" : "lue" } });
+          if (r.ok) loadInbox();
+        });
+        bar.append(b);
+      }
+    }
+    if (bar.childNodes.length) card.append(bar);
+    return card;
+  }
+
+  // Suivi en direct : la page interroge le serveur jusqu'à la fin (ou l'attente d'une décision humaine).
+  function pollMission(id, render) {
+    clearTimeout(agent.timers.get(render));
+    const tick = async () => {
+      const r = await api(`/agent/missions/${id}`);
+      if (!r.ok) return;
+      render(r.data);
+      if (MISSION_ACTIFS.includes(r.data.statut)) agent.timers.set(render, setTimeout(tick, 1500));
+      else if (state.tab === "agent") { loadInbox(); loadMissions(); loadVeille(); }
+    };
+    tick();
+  }
+
+  function renderLive(m) {
+    const box = $("#mission-live");
+    box.hidden = false;
+    box.replaceChildren(missionTimeline(m));
+  }
+  function showMission(id) {
+    agent.liveId = id;
+    pollMission(id, renderLive);
+    if (state.tab === "agent") $("#mission-live").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  async function loadAgent() {
+    const r = await api("/agent/statut");
+    agent.statut = r.ok ? r.data : null;
+    const s = agent.statut;
+    const ex = $("#mission-exemples");
+    ex.replaceChildren(...((s && s.exemples) || []).map((q) => { const b = el("button", null, q); b.type = "button"; return b; }));
+    $("#mission-assistant").querySelector('option[value="dg"]').disabled = !can("marches.dg.read");
+    const dispo = $("#mission-dispo");
+    if (!s) dispo.textContent = "Statut de l'agent indisponible.";
+    else if (!s.disponible) dispo.textContent = "⚠ Aucun modèle de langage joignable : l'agent autonome est indisponible (démarrer Ollama).";
+    else if (!s.peut_lancer) dispo.textContent = "Votre rôle consulte les missions ; il ne peut pas en confier.";
+    else dispo.textContent = `Modèle : ${s.modele} (local). Une mission dure en général 1 à 3 minutes ; suivez chaque étape en direct.`;
+    $("#mission-lancer").disabled = !(s && s.disponible && s.peut_lancer);
+    loadInbox();
+    loadVeille();
+    loadMissions();
+    if (agent.liveId) showMission(agent.liveId);
+  }
+
+  async function loadInbox() {
+    const box = $("#inbox-content");
+    const r = await api("/agent/actions", { query: { ouvertes: true } });
+    if (!r.ok) { box.innerHTML = errBox(r); return; }
+    const all = r.data;
+    const decisions = all.filter((a) => a.type === "decision" && a.statut === "en_attente");
+    const pourMoi = all.filter((a) => a.destinataire === role() && ["tache", "alerte"].includes(a.type));
+    const projets = all.filter((a) => ["courrier", "document"].includes(a.type));
+    const autres = all.filter((a) => ["tache", "alerte"].includes(a.type) && a.destinataire !== role());
+    const sec = (titre, items, vide) => {
+      const s = el("div", "inbox-sec");
+      s.append(el("h3", null, `${titre} (${items.length})`));
+      if (!items.length) s.append(el("p", "muted", vide));
+      items.slice(0, 8).forEach((a) => s.append(actionCard(a)));
+      return s;
+    };
+    box.classList.remove("muted");
+    box.replaceChildren(
+      sec("⚖️ Décisions en attente", decisions, "Aucune décision en attente."),
+      sec("📋 Pour mon service", pourMoi, "Rien pour votre service."),
+      sec("✉️ Projets préparés par l'agent", projets, "Aucun projet en cours."),
+      sec("🔔 Autres tâches et alertes ouvertes", autres, "Aucune."),
+    );
+  }
+
+  async function loadVeille() {
+    const box = $("#veille-content");
+    const s = agent.statut;
+    if (!s) { box.textContent = "—"; return; }
+    const v = s.veille || {};
+    const frag = [];
+    frag.push(el("p", "hint", `Chaque jour${v.heure ? ` à ${v.heure}` : " (heure à configurer : AFI_AGENT_VEILLE_HEURE)"}, l'agent passe le portefeuille en revue sans qu'on le lui demande, crée les tâches, alertes et courriers utiles et soumet les décisions à la Direction générale.`));
+    if (v.derniere) {
+      const d = v.derniere;
+      const p = el("p");
+      p.append("Dernière veille : ", el("b", null, `n° ${d.id}`), ` du ${fmtDate(d.cree_le)} `,
+        el("span", `pill ${MISSION_CLS[d.statut] || "none"}`, MISSION_STATUT[d.statut] || d.statut));
+      frag.push(p);
+      if (d.rapport) frag.push(el("p", "muted", d.rapport));
+      const voir = el("button", "small secondary", "Voir le détail");
+      voir.type = "button";
+      voir.addEventListener("click", () => showMission(d.id));
+      frag.push(voir);
+    } else frag.push(el("p", "muted", "Aucune veille encore lancée."));
+    if (v.peut_lancer) {
+      const b = el("button", "small", "▶ Lancer la veille maintenant");
+      b.type = "button";
+      b.disabled = !s.disponible;
+      b.addEventListener("click", async () => {
+        b.disabled = true;
+        const r = await api("/agent/veille", { method: "POST", query: { date_reference: refDate() } });
+        if (!r.ok) { box.append(el("p", "warn", errText(r))); b.disabled = false; return; }
+        showMission(r.data.id);
+      });
+      frag.push(" ", b);
+    }
+    box.classList.remove("muted");
+    box.replaceChildren(...frag);
+  }
+
+  async function loadMissions() {
+    const box = $("#missions-list");
+    const r = await api("/agent/missions", { query: { limit: 12 } });
+    if (!r.ok) { box.innerHTML = errBox(r); return; }
+    if (!r.data.length) { box.textContent = "Aucune mission."; return; }
+    const ul = el("ul", "missions");
+    r.data.forEach((m) => {
+      const li = el("li");
+      const a = el("button", "linklike", `n° ${m.id} — ${m.objectif.slice(0, 80)}${m.objectif.length > 80 ? "…" : ""}`);
+      a.type = "button";
+      a.addEventListener("click", () => showMission(m.id));
+      li.append(a, " ", el("span", `pill ${MISSION_CLS[m.statut] || "none"}`, MISSION_STATUT[m.statut] || m.statut));
+      if (m.declencheur === "veille") li.append(" ", el("span", "pill termine", "veille"));
+      ul.append(li);
+    });
+    box.classList.remove("muted");
+    box.replaceChildren(ul);
+  }
+
+  $("#mission-exemples").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    $("#mission-objectif").value = b.textContent;
+    if (/consultation|acquisition|ordinateurs/i.test(b.textContent)) $("#mission-assistant").value = "passation";
+    else if (/revue/i.test(b.textContent) && can("marches.dg.read")) $("#mission-assistant").value = "dg";
+    else $("#mission-assistant").value = "suivi";
+  });
+  $("#form-mission").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    const btn = $("#mission-lancer");
+    btn.disabled = true;
+    const r = await api("/agent/missions", { method: "POST", body: { objectif: f.objectif.value.trim(),
+      assistant: f.assistant.value, date_reference: refDate() } });
+    btn.disabled = false;
+    if (!r.ok) { $("#mission-dispo").textContent = errText(r); return; }
+    showMission(r.data.id);
+    loadMissions();
+  });
+  $("#inbox-refresh").addEventListener("click", () => loadInbox());
+
+  // Mission lancée depuis le chat : frise compacte, mise à jour en direct dans la bulle de réponse
+  function chatMission(div, id) {
+    const holder = el("div", "chat-mission");
+    div.insertBefore(holder, div.querySelector(".meta"));
+    const open = el("button", "small secondary", "Ouvrir dans l'onglet Agent autonome");
+    open.type = "button";
+    open.addEventListener("click", () => { switchTab("agent"); showMission(id); });
+    const render = (m) => {
+      holder.replaceChildren(missionTimeline(m, { compact: true }), open);
+      if (m.rapport && !MISSION_ACTIFS.includes(m.statut)) holder.append(el("p", "chat-rapport", `📋 ${m.rapport}`));
+      $("#chat-log").scrollTop = $("#chat-log").scrollHeight;
+    };
+    pollMission(id, render);
+  }
 
   // ------------------------------------------------------------------------------------------ démarrage
   $$(".tabs button").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));

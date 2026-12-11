@@ -181,3 +181,53 @@ ul.trace { margin: .3rem 0; padding-inline-start: 1.1rem; font-size: .82rem; }
 .doc-table tr.doc-absent td { color: var(--grey); }
 .doc-controles { padding-inline-start: 1.1rem; font-size: .85rem; }
 .doc-controles .warn-item { color: #a3460f; }
+
+/* Agent autonome : missions, frise des étapes, actions, boîte de décisions */
+.agent-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
+.agent-grid > div { min-width: 0; }
+#form-mission textarea { width: 100%; font: inherit; border: 1px solid var(--line); border-radius: 10px; padding: .6rem; resize: vertical; }
+.mission-exemples { margin: .5rem 0 .2rem; }
+.small-note { font-size: .8rem; margin: .5rem 0 0; }
+.mission-head { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin-bottom: .4rem; }
+.mission-meta { font-size: .8rem; }
+.mission-objectif { margin: .2rem 0 .6rem; font-weight: 600; color: var(--dark); }
+.mission-plan { background: var(--pale); border-radius: 10px; padding: .55rem .8rem; margin-bottom: .6rem; }
+.mission-plan ol { margin: .3rem 0 0; padding-left: 1.3rem; font-size: .88rem; }
+.mission-plan p { margin: .2rem 0; font-size: .85rem; }
+.step-title { font-weight: 700; color: var(--dark); font-size: .9rem; margin: .5rem 0 .3rem; }
+.mission-steps { list-style: none; padding: 0; margin: 0; counter-reset: step; }
+.mission-steps > li { position: relative; border-left: 3px solid var(--line); padding: .35rem 3.2rem .45rem .9rem; margin-left: .4rem; font-size: .88rem; }
+.mission-steps > li.step-rapport { border-left-color: var(--green); background: #eef8f1; border-radius: 0 8px 8px 0; }
+.mission-steps > li.step-decision_humaine { border-left-color: var(--blue); background: var(--pale); border-radius: 0 8px 8px 0; }
+.mission-steps > li.step-erreur { border-left-color: var(--orange); background: #fdeee8; }
+.step-think { color: #24313d; }
+.step-act { margin-top: .15rem; }
+.step-act code { font-size: .78rem; background: #f1f5f9; border-radius: 6px; padding: .05rem .35rem; overflow-wrap: anywhere; }
+.step-obs { margin-top: .15rem; color: var(--grey); }
+.step-obs.done { color: var(--green); font-weight: 600; }
+.step-obs.ko { color: #a3360f; }
+.step-time { position: absolute; right: .3rem; top: .35rem; font-size: .72rem; color: var(--grey); }
+.obs-raw summary { font-size: .75rem; color: var(--grey); cursor: pointer; }
+.obs-raw pre { max-height: 14rem; overflow: auto; font-size: .72rem; }
+.ico { display: inline-block; width: 1.2em; text-align: center; }
+.spinner { width: .9rem; height: .9rem; border: 2px solid var(--line); border-top-color: var(--blue); border-radius: 50%; display: inline-block; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.action-list { display: grid; gap: .5rem; }
+.action-card { border: 1px solid var(--line); border-radius: 10px; padding: .5rem .7rem; background: #fff; margin-bottom: .45rem; font-size: .87rem; }
+.action-card.t-decision { border-color: #e9c46a; background: #fffbea; }
+.action-head { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
+.action-title { margin: .2rem 0; }
+.action-meta { font-size: .78rem; }
+.action-body { white-space: pre-wrap; font-size: .82rem; margin: .3rem 0; }
+.action-bar { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin-top: .35rem; }
+.action-bar input { flex: 1 1 10rem; border: 1px solid var(--line); border-radius: 8px; padding: .3rem .5rem; font: inherit; font-size: .82rem; }
+.inbox-sec h3 { margin: .6rem 0 .35rem; }
+ul.missions { list-style: none; padding: 0; margin: 0; font-size: .85rem; }
+ul.missions li { padding: .25rem 0; border-bottom: 1px solid var(--line); }
+button.linklike { background: none; border: 0; padding: 0; color: var(--blue); cursor: pointer; text-align: left; font: inherit; }
+button.linklike:hover { text-decoration: underline; }
+.chat-mission { margin: .4rem 0; }
+.chat-mission .mission-steps > li { font-size: .8rem; }
+.chat-mission .mission-plan { font-size: .8rem; }
+.chat-rapport { font-weight: 600; margin: .3rem 0 0; }
+@media (max-width: 1100px) { .agent-grid { grid-template-columns: 1fr; } }

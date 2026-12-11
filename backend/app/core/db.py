@@ -61,7 +61,7 @@ def get_db() -> Iterator[Session]:
 
 def load_models() -> None:
     """Importe tous les modèles pour qu'ils soient enregistrés dans Base.metadata."""
-    from . import audit, sessions  # noqa: F401
+    from . import audit, mission, sessions  # noqa: F401
     from ..dalila import models as _dalila_models  # noqa: F401
     from ..marches import models as _marches_models  # noqa: F401
 

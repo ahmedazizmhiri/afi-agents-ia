@@ -35,15 +35,61 @@
         <a id="login-link" class="button-link" href="/auth/login?next=/static/marches/index.html">Se connecter avec le compte AFI</a>
       </section>
       <nav class="tabs" role="tablist">
-        <button role="tab" data-tab="passation" class="active">Passation</button>
+        <button role="tab" data-tab="agent" class="active">🤖 Agent autonome</button>
+        <button role="tab" data-tab="passation">Passation</button>
         <button role="tab" data-tab="suivi">Suivi</button>
         <button role="tab" data-tab="dg">Direction Générale</button>
         <button role="tab" data-tab="juridique">Juridique</button>
         <button role="tab" data-tab="audit">Audit</button>
       </nav>
 
+      <!-- AGENT AUTONOME -->
+      <section id="tab-agent" class="tab-panel active">
+        <div class="agent-grid">
+          <div class="agent-main">
+            <form id="form-mission" class="card">
+              <h2>Confier une mission à l'agent autonome</h2>
+              <p class="hint">L'agent <b>planifie</b>, <b>observe</b> avec les moteurs de l'AFI, puis <b>agit</b> : tâches
+                aux services, alertes, projets de courrier remplis par le moteur, projets de documents. Les décisions
+                réservées (pénalités, résiliation, prorogation, lancement) sont <b>soumises à l'organe habilité</b> : la
+                mission attend sa décision, puis reprend. Il ne signe, n'envoie et ne décide jamais.</p>
+              <label for="mission-objectif" class="sr-only">Objectif de la mission</label>
+              <textarea id="mission-objectif" name="objectif" rows="3" maxlength="600" minlength="8" required dir="auto"
+                placeholder="Ex. Traite le retard du marché AO-2026-01"></textarea>
+              <div class="chips mission-exemples" id="mission-exemples"></div>
+              <div class="row">
+                <label>Rôle de l'agent
+                  <select name="assistant" id="mission-assistant">
+                    <option value="suivi">Suivi de l'exécution</option>
+                    <option value="passation">Passation</option>
+                    <option value="dg">Direction Générale</option>
+                  </select>
+                </label>
+                <button type="submit" id="mission-lancer">▶ Lancer la mission</button>
+              </div>
+              <p id="mission-dispo" class="muted small-note"></p>
+            </form>
+            <div class="card mission-live" id="mission-live" hidden></div>
+          </div>
+          <div class="agent-side">
+            <div class="card" id="agent-inbox">
+              <h2>Boîte de l'agent <button type="button" id="inbox-refresh" class="small secondary" title="Actualiser">↻</button></h2>
+              <div id="inbox-content" class="muted">Chargement…</div>
+            </div>
+            <div class="card" id="veille-card">
+              <h2>Veille autonome</h2>
+              <div id="veille-content" class="muted">Chargement…</div>
+            </div>
+            <div class="card">
+              <h2>Missions récentes</h2>
+              <div id="missions-list" class="muted">Chargement…</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- PASSATION -->
-      <section id="tab-passation" class="tab-panel active">
+      <section id="tab-passation" class="tab-panel">
         <div class="card" id="plan-card">
           <h2>Plan prévisionnel de passation — avancement et glissements</h2>
           <div id="plan-content" class="muted">Chargement du plan…</div>

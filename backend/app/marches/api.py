@@ -18,7 +18,7 @@ from ..core import audit
 from ..core.db import get_db
 from ..core.pii import scrub
 from ..core.rbac import User, current_user, require
-from . import agent_ia, analyse_document, legal
+from . import agent_ia, analyse_document, legal, mission_api
 from .assistants import ASSISTANTS, answer
 from .dashboard import build_dashboard
 from .deadlines import DeadlineError, DeadlineInput, Interruption, Piece, Prorogation, Suspension, compute_deadline
@@ -433,6 +433,11 @@ def assistant(body: AssistantIn, db: Session = Depends(get_db),
     if body.assistant == "dg" and not user.can("marches.dg.read"):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Habilitation manquante : marches.dg.read")
     contexte = body.contexte.model_dump(exclude_none=True) if body.contexte else None
+    # Demande d'action (« traite le retard de… ») : confiée à l'agent autonome comme une mission
+    mission = mission_api.mission_depuis_le_chat(db, user, assistant=body.assistant, message=body.message,
+                                                 lang=body.lang, marche_ref=body.marche_ref, today=body.date_reference)
+    if mission is not None:
+        return _reponse_mission(db, user, body, mission, contexte)
     # Mode agent (modèle de langage + outils déterministes) ; None : réponse des règles seules
     res = agent_ia.repondre(db, user, assistant=body.assistant, message=body.message, lang=body.lang,
                             marche_ref=body.marche_ref, today=body.date_reference, contexte=contexte)
@@ -450,6 +455,32 @@ def assistant(body: AssistantIn, db: Session = Depends(get_db),
                  "refus": res["refus"], "action": res["donnees"].get("action") if res["refus"] else None,
                  "reprise": res.get("reprise", False),
                  "agent": [e["outil"] for e in res["agent"]["etapes"]] if res.get("agent") else None})
+    res["audit_id"] = entry.id
+    return res
+
+
+MESSAGES_MISSION = {
+    "fr": "Mission n° {id} confiée à l'agent autonome : il planifie, agit (tâches, projets de courrier, alertes) et "
+          "soumet les décisions réservées à l'organe habilité. Suivez ses étapes ci-dessous ou dans l'onglet "
+          "« Agent autonome ».",
+    "en": "Mission #{id} handed to the autonomous agent: it plans, acts (tasks, draft letters, alerts) and submits "
+          "reserved decisions to the authorised body. Follow its steps below or in the « Agent autonome » tab.",
+    "ar": "المهمة رقم {id} أُسندت إلى الوكيل المستقل: يخطط وينفذ (مهام، مشاريع مراسلات، تنبيهات) ويعرض القرارات "
+          "المحفوظة على الجهة المؤهلة. تابع خطواته أدناه.",
+}
+
+
+def _reponse_mission(db: Session, user: User, body: AssistantIn, m: Any, contexte: dict | None) -> dict[str, Any]:
+    lang = m.langue if m.langue in MESSAGES_MISSION else "fr"
+    res: dict[str, Any] = {
+        "assistant": body.assistant, "lang": lang, "direction": "rtl" if lang == "ar" else "ltr",
+        "message": MESSAGES_MISSION[lang].format(id=m.id), "intention": "mission", "refus": False,
+        "donnees": {"mission": m.id}, "sources": [], "avertissements": [], "decision": "Décision = humain habilité.",
+        "contexte": contexte, "mission": {"id": m.id, "statut": m.statut},
+    }
+    entry = audit.append(db, actor=user.id, role=user.role, module="marches", action="assistant.mission",
+                         object_type="agent_mission", object_id=m.id,
+                         details={"question": scrub(body.message).text, "lang": lang})
     res["audit_id"] = entry.id
     return res
 

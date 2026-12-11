@@ -61,6 +61,9 @@ ROLE_PERMISSIONS: dict[str, set[str]] = {
     "conseil_administration": {"marches.read", "marches.dg.read", "juridique.read", "validation.human"},
     "admin_juridique": {"marches.read", "juridique.read", "juridique.validate", "audit.read"},
     "direction_generale": {"marches.read", "marches.dg.read", "juridique.read", "audit.read", "validation.human"},
+    # Identité technique de la veille autonome (missions planifiées) : lecture et préparation d'actions,
+    # jamais de validation humaine.
+    "agent_veille": {"marches.read", "marches.dg.read", "marches.suivi.write"},
 }
 
 

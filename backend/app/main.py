@@ -11,7 +11,7 @@ from fastapi import FastAPI
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from .core import db, llm, oidc
+from .core import db, llm, mission, oidc
 from .core.api import router as core_router
 from .core.auth_api import router as auth_router
 from .core.config import FRONTEND_DIR, ConfigError, check_settings, get_settings
@@ -21,6 +21,8 @@ from .dalila import voice
 from .dalila.api import carte_router, router as dalila_router
 from .marches import seed as marches_seed
 from .marches.api import router as marches_router
+from .marches import mission_agent
+from .marches.mission_api import router as marches_agent_router
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -33,6 +35,9 @@ def bootstrap() -> None:
         marches_seed.seed(s)
     voice.warm_up()
     llm.warm_up()
+    with db.session() as s:
+        mission.interrompre_orphelines(s)  # missions coupées par un redémarrage
+    mission_agent.demarrer_planificateur(get_settings().agent_veille_heure)
 
 
 @asynccontextmanager
@@ -70,6 +75,7 @@ def create_app() -> FastAPI:
     app.include_router(auth_router)
     app.include_router(carte_router)
     app.include_router(dalila_router)
+    app.include_router(marches_agent_router)  # avant /api/marches/{ref}
     app.include_router(marches_router)
 
     @app.get("/", include_in_schema=False)

@@ -55,6 +55,7 @@ class Settings:
     llm_reformulate: bool
     llm_base_url: str  # adresse du serveur de modèle (Ollama : http://127.0.0.1:11434 ; OpenAI-compatible : …/v1)
     llm_agent: bool  # l'agent à outils orchestre les réponses quand un modèle est joignable
+    agent_veille_heure: str  # veille autonome quotidienne des marchés (« 07:30 ») ; vide : désactivée
     # Dalila
     max_question_chars: int
     max_history_messages: int
@@ -128,6 +129,7 @@ def get_settings() -> Settings:
         llm_reformulate=_bool("AFI_LLM_REFORMULATE", False),
         llm_base_url=os.environ.get("AFI_LLM_BASE_URL", "").strip().rstrip("/"),
         llm_agent=_bool("AFI_LLM_AGENT", True),
+        agent_veille_heure=os.environ.get("AFI_AGENT_VEILLE_HEURE", "").strip(),
         max_question_chars=int(os.environ.get("AFI_MAX_QUESTION_CHARS", "500")),
         max_history_messages=int(os.environ.get("AFI_MAX_HISTORY", "20")),
         learning_min_sessions=int(os.environ.get("AFI_LEARNING_MIN_SESSIONS", "3")),
