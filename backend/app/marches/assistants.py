@@ -949,9 +949,6 @@ def _plan_answer(db: Session, user: User, today: date, t: dict[str, str], k: str
             lines.append(f"  (+{len(items) - limit})")
     out["avertissements"].append("Jalons prévus au mois près : glissement compté depuis la fin du mois prévu ; "
                                  "une ligne sans avancement enregistré est « à renseigner », pas « en retard ».")
-    if syn["demo"]:
-        out["avertissements"].append("Plan de démonstration (fictif) : le plan réel s'importe avec "
-                                     "python -m app.marches.import_plan.")
 
 
 def _fr_date(iso: str | None) -> str:

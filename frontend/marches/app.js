@@ -285,7 +285,7 @@
     }
     const s = d.synthese;
     box.classList.remove("muted");
-    box.innerHTML = `<p class="hint">Plan ${esc(d.annee)} — situation au ${fmtDate(d.date_reference)}${s.demo ? " · " + pill("rappel", "démo — plan fictif") : ""}</p>
+    box.innerHTML = `<p class="hint">Plan ${esc(d.annee)} — situation au ${fmtDate(d.date_reference)}</p>
       ${planKpis(s)}
       <div class="table-wrap"><table class="plan-table"><thead><tr><th>N°</th><th>Objet</th><th>Coût estimé</th>
         <th>Procédure ·<br>financement</th><th>Prochain jalon</th><th>Statut</th><th>Glissement</th><th>Marché</th></tr></thead><tbody>
@@ -490,7 +490,7 @@
     box.innerHTML = `
       <h2>${esc(m.reference)} — ${esc(m.objet)}</h2>
       <p class="hint">${esc(m.nature)} · ${esc(m.procedure)} · direction ${esc(m.direction)} · confidentialité ${esc(m.confidentialite)}
-        ${m.demo ? " · " + pill("rappel", "démo") : ""}</p>
+</p>
       <div class="timeline">${m.phases.map((p) => `<span class="${p.code === m.phase ? "current" : p.atteinte ? "done" : ""}">${esc(p.libelle)}</span>`).join("")}</div>
       <div class="kpis">
         <div class="kpi"><div class="v">${fmtDT(m.estimation_ttc)}</div><div class="l">Estimation TTC</div></div>
@@ -614,7 +614,7 @@
       <td class="mono">${esc(x.marche || "—")}</td></tr>`;
     const table = (rows) => `<div class="table-wrap"><table class="plan-table"><thead><tr><th>N°</th><th>Objet</th><th>Coût estimé</th>
       <th>Prochain jalon</th><th>Situation</th><th>Marché</th></tr></thead><tbody>${rows.map(ligne).join("")}</tbody></table></div>`;
-    return `<h3>Plan prévisionnel ${esc(s.annee)}${s.demo ? " " + pill("rappel", "démo — plan fictif") : ""}</h3>
+    return `<h3>Plan prévisionnel ${esc(s.annee)}</h3>
       ${planKpis(s)}
       ${s.glissements.length ? `<h4>Lignes en glissement</h4>${table(s.glissements.slice(0, 10))}` : `<p class="muted">Aucune ligne en glissement.</p>`}
       ${s.a_renseigner.length ? `<h4>Jalons échus sans avancement enregistré (${esc(s.a_renseigner.length)})</h4>
@@ -1150,12 +1150,13 @@
     if (!compact) wrap.append(el("p", "mission-objectif", `🎯 ${m.objectif}`));
     const etapes = m.etapes || [];
     const plan = etapes.find((e) => e.type === "plan");
+    const revisions = etapes.filter((e) => e.type === "revision").length;
     if (plan) {
       const box = el("div", "mission-plan");
-      box.append(el("div", "step-title", "🗺️ Plan de l'agent"));
+      box.append(el("div", "step-title", revisions ? `🗺️ Plan de l'agent · révisé ${revisions} fois` : "🗺️ Plan de l'agent"));
       if (plan.contenu) box.append(el("p", "muted", plan.contenu));
       const ol = el("ol");
-      ((plan.parametres || {}).plan || []).forEach((p) => ol.append(el("li", null, p)));
+      (m.plan || (plan.parametres || {}).plan || []).forEach((p) => ol.append(el("li", null, p)));
       box.append(ol);
       wrap.append(box);
     } else if (MISSION_ACTIFS.includes(m.statut)) {
@@ -1170,7 +1171,7 @@
         const t = el("div", "step-think");
         t.append(el("span", "ico", "🧠"), " ", el("span", null, e.contenu || "…"));
         courant.append(t);
-        if (e.outil !== "terminer") {
+        if (e.outil !== "terminer" && e.outil !== "reviser_plan") {
           const a = el("div", "step-act");
           a.append(el("span", "ico", "🔧"), " ", el("b", null, e.libelle || e.outil), " ",
             el("code", null, `${e.outil}(${paramsText(e.parametres)})`));
@@ -1195,6 +1196,19 @@
           d.append(pre);
           li.append(d);
         }
+        courant = null;
+        return;
+      }
+      if (e.type === "memoire" || e.type === "revision") {
+        const li = el("li", `step step-${e.type}`);
+        const lignes = e.type === "memoire" ? (e.contenu || "").split("\n").filter(Boolean) : ((e.parametres || {}).plan || []);
+        li.append(el("span", "ico", e.type === "memoire" ? "🗂️" : "🔁"), " ",
+          el("b", null, e.type === "memoire" ? "Mémoire : " : "Plan révisé : "),
+          el("span", null, e.type === "memoire" ? `${lignes.length} souvenir(s) sur ${((e.parametres || {}).cles || []).join(", ") || "ce dossier"}` : e.contenu));
+        const liste = el(e.type === "memoire" ? "ul" : "ol", "step-list");
+        lignes.forEach((x) => liste.append(el("li", null, x)));
+        li.append(liste);
+        ol.append(li);
         courant = null;
         return;
       }
@@ -1267,7 +1281,7 @@
       });
       bar.append(com, ok, ko);
     } else if (a.type === "decision" && a.statut === "en_attente") {
-      bar.append(el("span", "muted", `En attente de : ${ROLE_LIB[a.destinataire] || a.destinataire}. Connectez-vous avec ce rôle (démo : demo-dg) pour décider.`));
+      bar.append(el("span", "muted", `En attente de : ${ROLE_LIB[a.destinataire] || a.destinataire}.`));
     }
     if ((a.type === "tache" && a.statut === "a_faire") || (a.type === "alerte" && a.statut === "non_lue")) {
       if (role() === a.destinataire) {

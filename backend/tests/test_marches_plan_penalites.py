@@ -324,7 +324,7 @@ def test_assistant_plan_previsionnel(client):
     r = _assistant(client, "demo-acheteur", "passation", "Où en est le plan prévisionnel ?")
     assert r["intention"] == "plan_previsionnel" and "En glissement : 2" in r["message"]
     assert "n° 2 — Fourniture d'équipements de bureau" in r["message"]
-    assert any("Plan de démonstration" in w for w in r["avertissements"])
+    assert not any("démonstration" in w for w in r["avertissements"])
     dg = _assistant(client, "demo-dg", "dg", "Tableau de bord du portefeuille")
     assert "Plan 2026 : 2 ligne(s) en glissement" in dg["message"]
     dg = _assistant(client, "demo-dg", "dg", "Synthèse du portefeuille")

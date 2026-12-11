@@ -13,7 +13,7 @@ from sqlalchemy import delete
 
 from app.core import mission
 from app.core.llm import ChatTurn, LLMProvider
-from app.core.mission import AgentAction, AgentMission
+from app.core.mission import AgentAction, AgentMemoire, AgentMission
 from app.dalila import mission_dalila as md
 
 from conftest import auth
@@ -37,6 +37,9 @@ class Scripte(LLMProvider):
         return self._available
 
     def chat(self, messages, tools=None, *, max_tokens=700, json_schema=None, timeout=None):
+        demande_plan = "analyse" in ((json_schema or {}).get("properties") or {})
+        if demande_plan and (not self.etapes or "plan" not in self.etapes[0]):
+            return ChatTurn(content=json.dumps({"analyse": "", "plan": []}), tool_calls=[])
         if not self.etapes:
             return ChatTurn(content=json.dumps(pas("terminer", rapport="")), tool_calls=[])
         e = self.etapes.pop(0)
@@ -72,6 +75,7 @@ def _nettoyage(client):  # noqa: ARG001
 
     with core_db.session() as s:
         s.execute(delete(AgentAction).where(AgentAction.module == "dalila"))
+        s.execute(delete(AgentMemoire).where(AgentMemoire.module == "dalila"))
         for m in s.query(AgentMission).filter(AgentMission.module == "dalila",
                                               AgentMission.statut.in_(("en_file", "planification", "en_cours"))):
             m.statut = "arretee"
@@ -245,3 +249,26 @@ def test_aucun_lot_exact_les_plus_proches_sont_proposes_avec_l_ecart(client, mod
     assert sorted(cree["lots"]) == ["MON-A-L02", "SOU-A-L03"]  # références relues dans un texte libre
     dossier = next(a for a in m["actions"] if a["type"] == "dossier")["contenu"]
     assert dossier.count("surface différente de celle demandée") == 2
+
+
+def test_dalila_se_souvient_du_visiteur_et_seulement_de_lui(client, modele):
+    modele(SCENARIO)
+    m = _lancer(client, session="session-memoire-01")
+    demande = next(d for d in client.get("/api/dalila/agent/demandes", headers=AGENT_AFI).json()
+                   if d["mission_id"] == m["id"])
+    modele([pas("terminer", rapport="Rendez-vous confirmé.")])
+    client.post(f"/api/dalila/agent/demandes/{demande['id']}/reponse", headers=AGENT_AFI,
+                json={"decision": "approuver", "commentaire": "Mardi matin au siège."})
+
+    # Le même visiteur revient : Dalila se souvient du rendez-vous accordé
+    modele([plan("Reprendre le projet"), pas("terminer", rapport="Votre rendez-vous de mardi est confirmé.")])
+    retour = _lancer(client, objectif="Prépare aussi mon dossier pour un entrepôt à Sousse.",
+                     session="session-memoire-01")
+    souvenir = retour["etapes"][0]
+    assert souvenir["type"] == "memoire" and "Mardi matin au siège." in souvenir["contenu"]
+    assert "session-memoire-01" not in json.dumps(retour)  # vue visiteur : jamais l'identifiant de session
+
+    # Un autre visiteur ne voit rien de ce qui précède
+    modele([plan(), pas("terminer", rapport="Dossier en cours.")])
+    autre = _lancer(client, session="session-memoire-02")
+    assert all(e["type"] != "memoire" for e in autre["etapes"])

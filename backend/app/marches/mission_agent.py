@@ -22,6 +22,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..core import audit
+from ..core import mission as mission_mod
 from ..core.mission import FABRIQUES, AgentAction, AgentMission, Configuration, OutilMission
 from ..core.rbac import ROLE_PERMISSIONS, User
 from ..core.textnorm import normalize
@@ -565,8 +566,13 @@ def fabrique(db: Session, mission: AgentMission) -> Configuration:
     o = _Outils(db, mission)
     outils = _outils(o)
     max_etapes = 14 if mission.declencheur == "veille" else 12
+    # Mémoire : souvenirs des marchés cités (dans le périmètre de l'utilisateur) ; la DG et la veille se
+    # souviennent de tout le portefeuille
+    visibles = {m.reference for m in o.marches()}
+    cites = {r.upper() for r in _REF_TEXTE.findall(mission.objectif)} | ({mission.marche_ref} if mission.marche_ref else set())
+    cles = ["*"] if (mission.declencheur == "veille" or mission.assistant == "dg") else sorted(cites & visibles)
     return Configuration(outils=outils, systeme=systeme(o.user, mission.assistant, o.today, outils, mission.langue),
-                         max_etapes=max_etapes, delai_s=420.0, langue=mission.langue)
+                         max_etapes=max_etapes, delai_s=420.0, langue=mission.langue, cles_memoire=cles)
 
 
 FABRIQUES["marches"] = fabrique
@@ -674,6 +680,7 @@ def decider(db: Session, a: AgentAction, user: User, decision: str, commentaire:
                  details={"decision": a.statut, "type": a.sous_type, "marche": a.marche_ref,
                           "mission": a.mission_id, "commentaire": a.commentaire}, commit=False)
     db.commit()
+    mission_mod.memoriser_decision(db, a)
     return a
 
 

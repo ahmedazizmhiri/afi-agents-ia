@@ -172,7 +172,6 @@ SELECT ?libelle ?concept ?origine ?version WHERE {
       sel.append(h("option", { text: "Mode démo désactivé" }));
       return;
     }
-    $("#demo-banner").hidden = false;
     const order = (u) => (["agent_afi", "administrateur"].includes(u.role) ? 0 : 1);
     users.sort((a, b) => order(a) - order(b));
     for (const u of users) sel.append(h("option", { value: u.token, text: `${u.name}` }));

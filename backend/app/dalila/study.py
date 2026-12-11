@@ -393,8 +393,6 @@ def write_pdf(path: Path, etude: ChatbotEtude, reponses: dict, analysis: dict) -
     pdf.para(tx["sub"], 10, color=(80, 80, 80))
     pdf.para(f"{tx['date']} : {_now().strftime('%d/%m/%Y')} — {tx['ref']} : E-{etude.id:05d}", 9, color=(80, 80, 80))
     pdf.ln(2)
-    if demo:
-        pdf.banner(tx["demo"])
 
     # 1. Projet
     pdf.h2(tx["projet"])
@@ -488,7 +486,7 @@ def write_pdf(path: Path, etude: ChatbotEtude, reponses: dict, analysis: dict) -
 
     # Sources
     pdf.h2(tx["sources"])
-    src = "Référentiel AFI — données de démonstration (fictives)" if demo else "Référentiel AFI (base zones/lots)"
+    src = "Référentiel AFI"
     pdf.para(tx["src_data"].format(src=src), 8.5, color=(100, 100, 100))
     for h in analysis.get("hypotheses") or []:
         pdf.para(f"• {h}", 8.5, color=(100, 100, 100))

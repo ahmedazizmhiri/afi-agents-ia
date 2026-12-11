@@ -26,7 +26,7 @@ INCITATIONS_DEMO = {
     1: {"taux_terrain": 0.15},
     2: {"taux_terrain": 0.30},
 }
-INCITATIONS_SOURCE = "Paramètres de démonstration — à valider auprès de l'APII et des textes en vigueur"
+INCITATIONS_SOURCE = "Estimation indicative, à confirmer auprès de l'APII"
 # Référentiel réel : l'appartenance d'une zone au développement régional est connue (afi.sql) ; les taux dépendent du
 # groupe de la délégation et sont fixés par les textes (APII). Source publique de la règle générale :
 INCITATIONS_SOURCE_REELLE = ("TIA — Zones industrielles et parcs technologiques",

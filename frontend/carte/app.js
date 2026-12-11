@@ -65,7 +65,6 @@
                        onclick: () => { setZoneContext(p.id); openChat(); ask(`Quels avantages pour ${p.nom} ?`); } }),
       ),
     );
-    if (p.demo) box.append(el("div", { class: "muted", text: "Données de démonstration" }));
     return box;
   }
 
@@ -91,7 +90,6 @@
     const res = await fetch("/api/dalila/zones");
     const data = await res.json();
     const list = $("#zone-list");
-    $("#demo-banner").hidden = !data.demo;  // bandeau seulement si les données affichées sont fictives
     const select = $("#filters").elements.secteur;
     for (const s of data.secteurs || []) {
       state.secteurs.set(s.code, s.libelle);
@@ -463,6 +461,40 @@
     state.speakSeq += 1;
     if (state.audio) { state.audio.pause(); state.audio = null; }
     if ("speechSynthesis" in window) speechSynthesis.cancel();
+    mascotte?.fin();
+    setEtat();
+  }
+
+  // ---------------------------------------------------------------------------------------------------
+  // Dalila animée (mascotte.js) et ligne d'état sous son nom
+  // ---------------------------------------------------------------------------------------------------
+  const mascotte = window.DalilaMascotte;
+  function setEtat(texte, classe) {
+    const box = $("#dalila-etat");
+    box.className = "etat" + (classe ? " " + classe : "");
+    box.lastElementChild.textContent = texte || (state.missionActive ? "Travaille sur votre projet" : "En ligne");
+    if (!texte && state.missionActive) box.classList.add("occupe");
+  }
+  function initMascotte() {
+    const canvas = $("#dalila");
+    const chat = $("#chat");
+    const btn = $("#stage-toggle");
+    const pref = localStorage.getItem("dalila_entete");
+    const compact = pref ? pref === "compact" : window.innerHeight < 700;
+    const appliquer = (c) => {
+      chat.classList.toggle("compact", c);
+      btn.setAttribute("aria-pressed", String(c));
+      btn.textContent = c ? "▾" : "▴";
+      btn.title = c ? "Agrandir l'en-tête" : "Réduire l'en-tête";
+      mascotte?.vue(canvas, c ? "visage" : "buste");
+    };
+    mascotte?.attacher(canvas, compact ? "visage" : "buste");
+    appliquer(compact);
+    btn.addEventListener("click", () => {
+      const c = !chat.classList.contains("compact");
+      localStorage.setItem("dalila_entete", c ? "compact" : "grand");
+      appliquer(c);
+    });
   }
 
   // Lecture par une voix installée sur le serveur de l'AFI (aucun service tiers).
@@ -504,6 +536,7 @@
     return new Promise((resolve, reject) => {
       const audio = new Audio(url);
       state.audio = audio;
+      mascotte?.audio(audio);
       audio.addEventListener("ended", resolve, { once: true });
       audio.addEventListener("pause", resolve, { once: true }); // arrêt par stopSpeaking()
       audio.addEventListener("error", () => reject(new Error("audio")), { once: true });
@@ -534,19 +567,30 @@
     } finally {
       next?.then((url) => URL.revokeObjectURL(url), () => {});
       urls.forEach((url) => URL.revokeObjectURL(url));
+      if (seq === state.speakSeq) { mascotte?.fin(); setEtat(); }
     }
   }
 
+  // Voix coupée : Dalila dit quelques mots en silence (lèvres seules) ; voix active : lèvres sur la voix
   function speak(tts) {
-    if (!state.tts || !tts?.text) return;
-    if (state.voice.mode === "heberge") { speakHosted(speakable(tts.text), tts.lang); return; }
-    if (!("speechSynthesis" in window)) return;
+    if (!tts?.text) return;
+    const texte = speakable(tts.text);
+    if (!state.tts) { mascotte?.dire(texte); return; }
+    setEtat("Parle", "parle");
+    if (state.voice.mode === "heberge") { speakHosted(texte, tts.lang); return; }
+    if (!("speechSynthesis" in window)) { mascotte?.dire(texte); setEtat(); return; }
     window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(speakable(tts.text));
+    const u = new SpeechSynthesisUtterance(texte);
     u.lang = tts.lang || "fr-FR";
     const voice = speechSynthesis.getVoices().find((v) => v.lang && v.lang.toLowerCase().startsWith(u.lang.slice(0, 2).toLowerCase()));
     if (voice) u.voice = voice;
+    let parti = false;
+    u.onstart = () => { parti = true; mascotte?.debut(texte, u.rate || 1); };
+    u.onboundary = (e) => { if (e.name !== "sentence") mascotte?.mot(e.charIndex, e.charLength); };
+    u.onend = u.onerror = () => { parti = true; mascotte?.fin(); setEtat(); };
     speechSynthesis.speak(u);
+    // Pas de voix installée pour cette langue : la synthèse ne démarre jamais, Dalila articule en silence
+    setTimeout(() => { if (!parti) { mascotte?.dire(texte); setEtat(); } }, 1500);
   }
 
   function addUserMessage(text) {
@@ -589,8 +633,8 @@
     const secs = ((a.duree_ms || 0) / 1000).toFixed(1).replace(".", ",");
     const ok = a.ok && steps.some((s) => s.ok);
     const head = ok
-      ? `🤖 Agent IA · ${steps.length} outil${steps.length > 1 ? "s" : ""} appelé${steps.length > 1 ? "s" : ""} · ${secs} s`
-      : `🤖 Agent IA : ${a.erreur || "aucun outil choisi"} — réponse par les règles`;
+      ? `Comment j'ai répondu · ${steps.length} étape${steps.length > 1 ? "s" : ""} · ${secs} s`
+      : "Réponse directe";
     const det = document.createElement("details");
     det.className = "agent-trace";
     det.dir = "ltr";
@@ -614,10 +658,8 @@
       ol.append(li);
     });
     det.append(ol);
-    const notes = [`Modèle : ${a.modele || "?"} (${a.fournisseur === "ollama" ? "local, sur le serveur de l'AFI" : a.fournisseur}).`];
-    if (a.synthese) notes.push("Phrase d'introduction rédigée par le modèle et vérifiée par le garde-fou (aucun nombre hors des résultats des outils).");
-    if (a.synthese_rejetee) notes.push(`Synthèse du modèle rejetée par le garde-fou : ${a.synthese_rejetee}.`);
-    notes.push("Chiffres, références et règles : moteurs déterministes de l'AFI. Arguments non cités par l'utilisateur : écartés.");
+    const notes = [`Modèle ${a.modele || "?"}${a.fournisseur === "ollama" ? " (local)" : ""}.`];
+    if (a.synthese_rejetee) notes.push(`Phrase écartée : ${a.synthese_rejetee}.`);
     const p = document.createElement("p");
     p.className = "agent-note";
     p.textContent = notes.join(" ");
@@ -630,12 +672,12 @@
   // rendez-vous à l'AFI et attend sa réponse. Le visiteur suit chaque étape en direct.
   // ---------------------------------------------------------------------------------------------------
   const MISSION_LIB = {
-    en_file: "En file d'attente…", planification: "Dalila planifie votre projet…", en_cours: "Dalila travaille…",
-    en_attente_validation: "Dossier prêt — en attente de la réponse de l'AFI", terminee: "Mission terminée",
-    arretee: "Mission arrêtée", echec: "Mission en échec", interrompue: "Mission interrompue",
+    en_file: "En attente", planification: "Je prépare le plan", en_cours: "Je travaille sur votre projet",
+    en_attente_validation: "Dossier envoyé à l'AFI, en attente de réponse", terminee: "Terminé",
+    arretee: "Arrêté", echec: "Interrompu", interrompue: "Interrompu",
   };
   const MISSION_FINIE = ["terminee", "arretee", "echec", "interrompue"];
-  const RDV_LIB = { en_attente: "en attente de l'AFI", approuvee: "accepté par l'AFI", rejetee: "non retenu par l'AFI" };
+  const RDV_LIB = { en_attente: "demandé, en attente de l'AFI", approuvee: "confirmé par l'AFI", rejetee: "non retenu par l'AFI" };
 
   function resumeEtape(e) {
     let o = null;
@@ -653,8 +695,8 @@
         return (o.zones || []).map((z) => `${z.zone} (${z.lots_disponibles} lots, dès ${fmt(z.prix_m2_min)} DT/m²)`).join(" · ");
       case "procedure_acquisition":
         return `${(o.pieces || []).length} pièces à fournir ; dépôt : ${o.lieu_depot || "à confirmer"}`;
-      case "constituer_dossier": return `📁 Dossier constitué : ${(o.lots || []).join(", ")}`;
-      case "demander_rendez_vous": return "📅 Demande de rendez-vous envoyée au service commercial de l'AFI";
+      case "constituer_dossier": return `Dossier préparé : ${(o.lots || []).join(", ")}`;
+      case "demander_rendez_vous": return "Rendez-vous demandé au service commercial";
       default: return e.contenu.slice(0, 160);
     }
   }
@@ -668,22 +710,27 @@
     box.append(head, plan, steps, extra);
     sessionStorage.setItem("dalila_mission", String(id));
     let vus = -1;
+    let annonce = "";
     const render = (m) => {
       const fini = MISSION_FINIE.includes(m.statut);
+      state.missionActive = !fini && m.statut !== "en_attente_validation";
+      if (!mascotte?.parle) setEtat();
       head.replaceChildren(
         el("span", { class: "spin", hidden: fini || m.statut === "en_attente_validation" ? "" : null }),
-        el("b", { text: "🤖 " + (MISSION_LIB[m.statut] || m.statut) }),
+        el("b", { text: MISSION_LIB[m.statut] || m.statut }),
         el("span", { class: "mission-time", text: m.duree_s != null ? ` · ${String(m.duree_s).replace(".", ",")} s` : "" }));
       if (m.plan?.length && !plan.childElementCount) {
-        plan.append(el("li", { class: "plan-title", text: "Plan" }));
+        plan.append(el("li", { class: "plan-title", text: "Mon plan" }));
         m.plan.forEach((p) => plan.append(el("li", { text: p })));
       }
       if (m.etapes.length !== vus) {
         vus = m.etapes.length;
         steps.replaceChildren(...m.etapes.filter((e) => !["plan", "rapport"].includes(e.type)).map((e) => {
-          if (e.type === "pensee") return el("li", { class: "pensee" }, el("b", { text: e.libelle || e.outil }), " — 💭 " + e.contenu);
-          if (e.type === "decision_humaine") return el("li", { class: "humain", text: "👤 Réponse de l'AFI reçue : Dalila reprend." });
-          if (e.type === "erreur") return el("li", { class: "ko", text: "⚠ " + e.contenu });
+          if (e.type === "pensee") return el("li", { class: "pensee" }, el("b", { text: e.libelle || e.outil }), " · " + e.contenu);
+          if (e.type === "decision_humaine") return el("li", { class: "humain", text: "Réponse de l'AFI reçue, je reprends." });
+          if (e.type === "memoire") return el("li", { class: "memoire", text: "Je me souviens : " + e.contenu });
+          if (e.type === "revision") return el("li", { class: "revision" }, el("b", { text: "Plan révisé" }), " · " + e.contenu);
+          if (e.type === "erreur") return el("li", { class: "ko", text: e.contenu });
           return el("li", { class: (e.ok ? "obs" : "obs ko") + (e.type === "action" ? " act" : ""), text: "→ " + resumeEtape(e) });
         }));
         scrollDown();
@@ -691,18 +738,19 @@
       extra.replaceChildren();
       const dossier = [...m.actions].reverse().find((a) => a.type === "dossier");
       if (dossier) {
-        const det = el("details", { class: "mission-dossier" }, el("summary", { text: "📁 " + dossier.titre }));
+        const det = el("details", { class: "mission-dossier" }, el("summary", { text: dossier.titre }));
         det.append(el("pre", { text: dossier.contenu }));
         extra.append(det);
       }
       const rdv = m.actions.find((a) => a.type === "rendez_vous");
       if (rdv) {
-        extra.append(el("p", { class: "mission-rdv " + rdv.statut, text: `📅 Rendez-vous : ${RDV_LIB[rdv.statut] || rdv.statut}${rdv.commentaire ? " — « " + rdv.commentaire + " »" : ""}` }));
+        extra.append(el("p", { class: "mission-rdv " + rdv.statut, text: `Rendez-vous ${RDV_LIB[rdv.statut] || rdv.statut}${rdv.commentaire ? " : « " + rdv.commentaire + " »" : ""}` }));
       }
       if (m.rapport) extra.append(el("p", { class: "mission-rapport", text: m.rapport }));
       if (m.erreur && fini) extra.append(el("p", { class: "ko", text: m.erreur }));
-      if (fini || m.statut === "en_attente_validation") {
-        extra.append(el("p", { class: "agent-note", text: `Modèle local ${m.modele || ""} · ${m.etapes_utilisees} étapes. Chiffres, lots et règles : référentiel de l'AFI. Dalila ne réserve ni ne vend : l'AFI confirme.` }));
+      if (m.rapport && m.rapport !== annonce && (fini || m.statut === "en_attente_validation")) {
+        annonce = m.rapport; // Dalila annonce le résultat
+        speak({ text: m.rapport, lang: { fr: "fr-FR", en: "en-GB", ar: "ar-SA" }[m.langue] || "fr-FR" });
       }
     };
     const poll = async () => {
@@ -720,23 +768,29 @@
     return box;
   }
 
+  // « Confier mon projet » : pré-remplit un exemple que le visiteur adapte, puis Dalila s'en occupe
   async function offreMission() {
     try {
       const s = await (await fetch("/api/dalila/missions/statut")).json();
       if (!s.disponible) return;
-      const btn = el("button", { type: "button", class: "choice mission-offre", text: "🤖 Confier mon projet à Dalila" });
-      btn.addEventListener("click", () => ask(s.exemple));
-      $("#messages").append(el("div", { class: "msg bot", dir: "ltr" },
-        "Vous pouvez aussi me confier votre projet : je cherche les terrains, vérifie votre activité, prépare votre dossier et demande un rendez-vous à l'AFI. Exemple : « " + s.exemple + " »",
-        el("div", { class: "choices" }, btn)));
-      scrollDown();
+      const btn = el("button", { type: "button", class: "choice mission-offre", text: "Confier mon projet à Dalila" });
+      btn.addEventListener("click", () => {
+        const input = $("#input");
+        input.value = s.exemple;
+        input.dispatchEvent(new Event("input"));
+        input.focus();
+        input.setSelectionRange(0, input.value.length);
+      });
+      const bulle = [...document.querySelectorAll("#messages .msg.bot")].pop();
+      const zone = bulle?.querySelector(".choices") || bulle?.insertBefore(el("div", { class: "choices" }), bulle.querySelector(".meta"));
+      zone?.prepend(btn);
     } catch (_) { /* mode agent facultatif */ }
   }
 
   function reprendreMission() {
     const id = sessionStorage.getItem("dalila_mission");
     if (!id) return;
-    $("#messages").append(el("div", { class: "msg bot", dir: "ltr" }, "Votre projet en cours :", missionPanel(Number(id))));
+    $("#messages").append(el("div", { class: "msg bot", dir: "ltr" }, "Votre projet :", missionPanel(Number(id))));
   }
 
   async function initIaBadge() {
@@ -745,12 +799,10 @@
     try {
       const r = await fetch("/api/ia/statut");
       const s = await r.json();
-      badge.textContent = s.agent ? `IA : ${s.modele}${s.local ? " · local" : ""}` : "IA : règles seules";
-      badge.title = s.agent
-        ? "Agent à outils actif : le modèle découpe la demande et choisit les outils ; les moteurs de l'AFI calculent."
-        : "Aucun modèle de langage joignable : réponses par les règles déterministes.";
+      badge.textContent = s.agent ? (s.local ? "IA locale" : "IA") : "";
+      badge.title = s.agent ? `Modèle ${s.modele}` : "";
       badge.classList.toggle("on", !!s.agent);
-      badge.hidden = false;
+      badge.hidden = !s.agent;
     } catch (_) { /* badge facultatif */ }
   }
 
@@ -766,6 +818,7 @@
     addUserMessage(text);
     const typing = el("div", { class: "typing", text: "Dalila écrit…" });
     $("#messages").append(typing);
+    setEtat("Écrit…", "occupe");
     scrollDown();
     try {
       const res = await fetch("/carte/chatbot", {
@@ -778,12 +831,14 @@
       if (!res.ok) throw new Error(String(res.status));
       const data = await res.json();
       typing.remove();
+      setEtat();
       addBotMessage(data);
       state.history.push({ role: "user", content: text }, { role: "assistant", content: data.message });
       state.history = state.history.slice(-MAX_HISTORY);
     } catch (err) {
       typing.remove();
-      $("#messages").append(el("div", { class: "msg bot", text: "Service momentanément indisponible. Réessayez dans un instant ou contactez l'AFI : https://www.afi.nat.tn" }));
+      setEtat();
+      $("#messages").append(el("div", { class: "msg bot", text: "Je n'arrive pas à répondre pour l'instant. Réessayez dans un moment, ou contactez l'AFI : https://www.afi.nat.tn" }));
     } finally {
       state.busy = false;
       $("#send").disabled = false;
@@ -808,6 +863,7 @@
       state.tts = !state.tts;
       e.currentTarget.setAttribute("aria-pressed", String(state.tts));
       e.currentTarget.textContent = state.tts ? "🔊" : "🔈";
+      e.currentTarget.title = state.tts ? "Couper la voix" : "Activer la voix";
       if (!state.tts) stopSpeaking();
     });
     $("#privacy-link").addEventListener("click", (e) => { e.preventDefault(); $("#privacy").showModal(); });
@@ -949,6 +1005,7 @@
     if (res.ok) addBotMessage(await res.json());
   }
 
+  initMascotte();
   initMap();
   initFiltres();
   initComposer();

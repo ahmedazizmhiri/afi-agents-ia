@@ -141,6 +141,27 @@ l'affichent en direct, avec une interrogation toutes les 1,5 s.
   technique `agent_veille`, en lecture et suivi seulement. Chaque action est inscrite au journal d'audit sous
   l'acteur `agent:<utilisateur>`.
 
+**Révision du plan**
+- Le moteur ajoute à chaque mission l'outil `reviser_plan(raison, plan)`. Le modèle l'appelle quand une
+  observation contredit son plan : aucun résultat, refus, erreur ou décision rejetée. Le plan affiché est
+  remplacé, et l'ancien est conservé dans l'étape `revision`.
+- À la reprise après une décision humaine, le moteur demande d'abord au modèle de réécrire les étapes restantes à
+  la lumière de cette décision. Si la réponse est illisible, l'ancien plan est gardé.
+- Au plus 2 révisions par mission. Les nombres d'un plan révisé sont contrôlés comme ceux du plan initial.
+
+**Mémoire**
+- Table `agent_memoire` : un fait par ligne, rattaché à une clé. La clé est la référence du marché, ou
+  `visiteur:<session>` pour Dalila.
+- Le moteur y écrit seul ; le modèle ne peut pas y écrire. Deux sources : le bilan d'une mission terminée, et
+  chaque décision humaine (qui, quand, approuvée ou rejetée, avec le commentaire).
+- Au lancement d'une mission, les souvenirs des marchés cités sont rappelés (6 au plus), puis affichés dans une
+  étape `memoire`. Ils sont aussi donnés au modèle, avec la consigne de respecter les décisions déjà prises.
+  Leurs chiffres comptent comme des faits observés.
+- Le périmètre suit les droits :
+  - un utilisateur ne rappelle que les marchés qu'il voit ;
+  - la DG et la veille rappellent tout le portefeuille ;
+  - Dalila ne rappelle que la session du visiteur, et l'identifiant de session n'est jamais affiché.
+
 **Marchés publics** (`marches/mission_agent.py`, `/api/marches/agent/…`)
 - **Outils de lecture** : `situation_portefeuille`, `etat_marche`, `calculer_penalites`, `prochaines_etapes`,
   `preparer_besoin`, `verifier_seuil`.
@@ -175,15 +196,32 @@ l'affichent en direct, avec une interrogation toutes les 1,5 s.
 | Mission | Déroulé | Durée |
 |---|---|---|
 | Marchés : « traite le retard du marché AO-2026-01 » | plan en 17 s ; tâche, alerte, mise en demeure (projet) et demande de décision à la DG | 72 à 80 s |
-| Marchés : reprise après l'approbation de la DG | tâche de retenue pour la direction financière | 31 s |
+| Marchés : reprise après l'approbation de la DG | plan révisé (10 à 18 s) avec les seules étapes restantes, courrier mis à jour, retenue confiée à la direction financière | 55 à 60 s |
+| Marchés : nouvelle mission sur le même marché | mémoire rappelée (décision de la DG, bilan) ; tâche et courrier déjà ouverts non recréés | 62 s |
 | Marchés : veille quotidienne | 4 actions sur 3 marchés | 186 s |
 | Dalila : usine textile, Sousse ou Monastir | deux lieux, compatibilité, comparaison, dossier de trois lots avec écarts signalés, rendez-vous demandé | 64 à 66 s |
 | Dalila : reprise après la réponse de l'agent AFI | message au visiteur reprenant le créneau | 10 s |
 
-Les essais réels ont mis au jour trois écarts, aujourd'hui corrigés et couverts par des tests :
+Les essais réels ont mis au jour cinq écarts, aujourd'hui corrigés et couverts par des tests :
 - un chiffre inventé dans le plan ;
 - un budget oublié par le modèle ;
-- un abandon quand aucun lot n'était exactement conforme.
+- un abandon quand aucun lot n'était exactement conforme ;
+- un plan révisé qui reprenait les étapes déjà faites (consigne précisée) ;
+- une mission sans action mémorisée hors de son marché.
+
+**Mascotte de Dalila** (`frontend/carte/mascotte.js`)
+- Une seule illustration est découpée en calques, dessinés sur un canvas 2D :
+  - le corps, avec la bouche effacée par diffusion ;
+  - la bouche ;
+  - les yeux fermés ;
+  - la main, qui pivote au poignet.
+- La bouche s'ouvre selon la voix :
+  - voix hébergée : volume mesuré par un analyseur Web Audio ;
+  - voix du navigateur : événements de mot (`onboundary`), découpés en syllabes ;
+  - voix coupée : syllabes estimées depuis le texte.
+- Le corps respire et se balance. Les yeux clignent toutes les 2 à 6 s, et la tête et la main bougent quand
+  Dalila parle.
+- `prefers-reduced-motion` coupe l'animation. Un mode compact réduit l'en-tête à un portrait rond.
 
 ## Parcours d'une question posée à Dalila
 

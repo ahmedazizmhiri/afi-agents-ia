@@ -13,7 +13,7 @@ from sqlalchemy import delete, select
 
 from app.core import mission
 from app.core.llm import ChatTurn, LLMProvider
-from app.core.mission import AgentAction, AgentMission
+from app.core.mission import AgentAction, AgentMemoire, AgentMission
 from app.marches import mission_agent as ma
 from app.marches.models import ProjetDocument
 
@@ -39,6 +39,10 @@ class Scripte(LLMProvider):
 
     def chat(self, messages, tools=None, *, max_tokens=700, json_schema=None, timeout=None):
         self.appels.append({"messages": [dict(m) for m in messages], "schema": json_schema})
+        demande_plan = "analyse" in ((json_schema or {}).get("properties") or {})
+        if demande_plan and (not self.etapes or (isinstance(self.etapes[0], dict) and "plan" not in self.etapes[0])):
+            # Révision automatique à la reprise : sans plan scripté, plan vide (le moteur garde l'ancien)
+            return ChatTurn(content=json.dumps({"analyse": "", "plan": []}), tool_calls=[])
         if not self.etapes:
             return ChatTurn(content=json.dumps(pas("terminer", rapport="")), tool_calls=[])
         e = self.etapes.pop(0)
@@ -77,6 +81,17 @@ def _nettoyage(client):
         s.execute(delete(AgentAction))
         s.execute(delete(ProjetDocument).where(ProjetDocument.cree_par.like("agent:%")))
         s.commit()
+
+
+@pytest.fixture(autouse=True)
+def _sans_memoire(client):  # noqa: ARG001
+    """Chaque test part d'une mémoire vide (les tests de mémoire la remplissent eux-mêmes)."""
+    from app.core import db as core_db
+
+    with core_db.session() as s:
+        s.execute(delete(AgentMemoire))
+        s.commit()
+    yield
 
 
 def _vider_actions():
@@ -184,8 +199,8 @@ def test_decision_rejetee_la_mission_n_execute_pas_la_suite(client, modele):
     fake = modele([pas("terminer", rapport="Décision rejetée : aucune suite donnée.")])
     client.post(f"/api/marches/agent/actions/{dec['id']}/decision", headers=auth("demo-dg"),
                 json={"decision": "rejeter", "commentaire": "Pas à ce stade."})
-    assert "REJETÉE" in fake.appels[0]["messages"][-1]["content"]
-    assert "N'exécute pas" in fake.appels[0]["messages"][-1]["content"]
+    assert "REJETÉE" in fake.appels[0]["messages"][-2]["content"]  # [-1] : consigne de révision du plan
+    assert "N'exécute pas" in fake.appels[0]["messages"][-2]["content"]  # [-1] : consigne de révision du plan
     m = client.get(f"/api/marches/agent/missions/{d['id']}", headers=auth("demo-chef-projet")).json()
     assert m["statut"] == "terminee" and [a["statut"] for a in m["actions"]] == ["rejetee"]
 
@@ -434,3 +449,91 @@ def test_courrier_existant_mis_a_jour_apres_la_decision(client, modele):
 def test_identifiants_jamais_masques():
     assert mission.masquer_non_verifies("Vérifier AO-2026-01 et CS-2027-10 : 35 jours", ["rien"]) == (
         "Vérifier AO-2026-01 et CS-2027-10 : [?] jours", 1)
+
+
+# --------------------------------------------------------------------------------- révision du plan, mémoire
+def test_le_modele_revise_son_plan_sans_chiffre_invente_et_dans_la_limite(client, modele):
+    _vider_actions()
+    fake = modele([plan("Lire l'état du marché", "Créer une tâche"),
+            pas("etat_marche", reference="AO-2026-01"),
+            pas("reviser_plan", "L'état contredit le plan.", raison="Le retard est plus long que prévu",
+                plan=["Calculer les pénalités", "Préparer 987 courriers"]),
+            pas("reviser_plan", raison="Deuxième ajustement", plan=["Calculer les pénalités", "Demander la décision"]),
+            pas("reviser_plan", raison="Encore un", plan=["Tout reprendre"]),
+            pas("terminer", rapport="Plan revu deux fois.")])
+    d = _lancer(client)
+    revisions = [e for e in d["etapes"] if e["type"] == "revision"]
+    assert len(revisions) == 2  # au plus MAX_REVISIONS
+    assert revisions[0]["parametres"]["ancien"] == ["Lire l'état du marché", "Créer une tâche"]
+    assert revisions[0]["parametres"]["plan"] == ["Calculer les pénalités", "Préparer [?] courriers"]
+    assert d["plan"] == ["Calculer les pénalités", "Demander la décision"]
+    refus = [e for e in d["etapes"] if e["outil"] == "reviser_plan" and e["type"] == "observation"]
+    assert refus and "nombre de révisions atteint" in refus[-1]["contenu"]
+    # L'outil est proposé au modèle dans chaque étape, sans que le module ait à le déclarer
+    variantes = fake.appels[1]["schema"]["properties"]["prochaine_action"]["anyOf"]
+    assert "reviser_plan" in {v["properties"]["outil"]["const"] for v in variantes}
+
+
+def test_le_plan_est_revise_a_la_reprise_apres_la_decision(client, modele):
+    _vider_actions()
+    modele([plan("Demander la décision", "Notifier le titulaire"),
+            pas("demander_decision", reference="AO-2026-01", decision="resilier", justification="Retard persistant."),
+            pas("terminer", rapport="Décision demandée.")])
+    d = _lancer(client)
+    modele([plan("Informer la direction technique", "Clore sans suite"),
+            pas("terminer", rapport="Décision rejetée : dossier clos sans suite.")])
+    client.post(f"/api/marches/agent/actions/{d['actions'][0]['id']}/decision", headers=auth("demo-dg"),
+                json={"decision": "rejeter"})
+    m = client.get(f"/api/marches/agent/missions/{d['id']}", headers=auth("demo-chef-projet")).json()
+    revision = next(e for e in m["etapes"] if e["type"] == "revision")
+    assert revision["contenu"] == "Réponse reçue : rejetée"
+    assert revision["parametres"]["ancien"] == ["Demander la décision", "Notifier le titulaire"]
+    assert m["plan"] == ["Informer la direction technique", "Clore sans suite"] and m["statut"] == "terminee"
+
+
+def test_memoire_des_decisions_et_des_missions_sur_le_meme_marche(client, modele):
+    _vider_actions()
+    modele([plan("Demander la décision"),
+            pas("demander_decision", reference="AO-2026-01", decision="resilier", justification="Retard persistant."),
+            pas("terminer", rapport="Décision demandée.")])
+    d = _lancer(client)
+    modele([pas("terminer", rapport="Décision rejetée : aucune suite.")])
+    client.post(f"/api/marches/agent/actions/{d['actions'][0]['id']}/decision", headers=auth("demo-dg"),
+                json={"decision": "rejeter", "commentaire": "Pas à ce stade."})
+
+    # Nouvelle mission sur le même marché : l'agent se souvient de la décision et de la mission
+    fake = modele([plan("Relire la décision précédente"), pas("terminer", rapport="Déjà tranché : rien à refaire.")])
+    d2 = _lancer(client)
+    memoire = d2["etapes"][0]
+    assert memoire["type"] == "memoire" and "AO-2026-01" in memoire["parametres"]["cles"]
+    assert "rejetée par" in memoire["contenu"] and "Pas à ce stade." in memoire["contenu"]
+    assert "terminée" in memoire["contenu"]
+    assert "Ce dont tu te souviens" in fake.appels[0]["messages"][1]["content"]
+    # Un chiffre tiré de la mémoire n'est pas un chiffre inventé
+    date = memoire["contenu"][:10]
+    modele([plan("Relire"), pas("terminer", rapport=f"Décision rejetée le {date} : rien à refaire.")])
+    d3 = _lancer(client)
+    assert d3["rapport"] == f"Décision rejetée le {date} : rien à refaire."
+    # Une mission sans action est mémorisée sous le marché cité dans son objectif
+    from app.core import db as core_db
+
+    with core_db.session() as s:
+        cles = {r.cle for r in s.execute(select(AgentMemoire).where(AgentMemoire.mission_id == d3["id"])).scalars()}
+    assert cles == {"AO-2026-01"}
+
+    # Un autre marché ne rappelle rien ; la DG se souvient de tout le portefeuille
+    modele([plan("Lire"), pas("terminer", rapport="Rien.")])
+    autre = _lancer(client, objectif="Traite le retard du marché AO-2026-04.")
+    assert all(e["type"] != "memoire" for e in autre["etapes"])
+    modele([plan("Lire"), pas("terminer", rapport="Rien.")])
+    dg = _lancer(client, token="demo-dg", objectif="Fais la revue du portefeuille.", assistant="dg")
+    assert dg["etapes"][0]["type"] == "memoire" and "Pas à ce stade." in dg["etapes"][0]["contenu"]
+
+
+def test_table_de_memoire(db):
+    mission.memoriser(db, "marches", ["AO-TEST-1", "AO-TEST-1", ""], "Fait A", None)
+    mission.memoriser(db, "marches", ["AO-TEST-1"], "Fait A", None)
+    mission.memoriser(db, "dalila", ["AO-TEST-1"], "Fait B", None)
+    rappel = mission.rappeler(db, "marches", ["AO-TEST-1"])
+    assert [r.contenu for r in rappel] == ["Fait A"]  # sans doublon, sans fuite entre modules
+    assert mission.rappeler(db, "marches", []) == []

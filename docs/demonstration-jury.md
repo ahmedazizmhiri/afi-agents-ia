@@ -18,8 +18,8 @@ L'agent IA tourne sur un modèle local (Ollama), sans Internet.
    (91 tests, quelques secondes).
 5. Agent IA : vérifier qu'Ollama tourne (icône dans la barre des tâches) et que `backend/.env` contient
    `AFI_LLM_PROVIDER=ollama`. Démarrer le serveur **5 minutes avant** : le modèle se charge en arrière-plan.
-   Le badge « IA : qwen3:4b-instruct · local » doit apparaître dans l'en-tête des deux assistants. Poser une
-   première question à Dalila pour s'assurer que le modèle est chargé.
+   Le badge « IA : qwen3:4b-instruct · local » (Marchés) ou « IA locale » (Dalila) doit apparaître dans
+   l'en-tête. Poser une première question à Dalila pour s'assurer que le modèle est chargé.
 
 Les exemples ci-dessous sont aussi proposés en boutons sous la zone de saisie de l'assistant Marchés.
 
@@ -31,10 +31,11 @@ réservée à un humain, puis **reprend** après la réponse. Chaque étape s'af
 | Faire | Montrer | Test |
 |---|---|---|
 | Marchés, compte `demo-chef-projet`, onglet **🤖 Agent autonome** : exemple « Traite le retard du marché AO-2026-01 », puis **Lancer la mission** | Plan en 15 à 20 s, puis les pensées et les actions une à une : état du marché, calcul des pénalités (montant du moteur), tâche pour la direction technique, alerte, **projet** de mise en demeure, **demande de décision** « appliquer les pénalités » adressée à la DG. Statut « En attente d'une décision humaine » au bout de 70 à 80 s | `test_mission_planifie_observe_agit_et_attend_la_decision_humaine` |
-| Passer sur `demo-dg`, même onglet, boîte « Actions de l'agent » : **Approuver** la décision avec un commentaire | La mission **reprend** seule, en 30 s environ : tâche de retenue pour la direction financière, mise en demeure complétée par la référence de la décision, statut « Terminée ». Un rejet arrête la suite | `test_decision_humaine_approuvee_reprend_la_mission`, `test_decision_rejetee_la_mission_n_execute_pas_la_suite` |
+| Passer sur `demo-dg`, même onglet, boîte « Actions de l'agent » : **Approuver** la décision avec un commentaire | La mission **reprend** seule. L'agent **révise d'abord son plan** à la lumière de la décision (étape « 🔁 Plan révisé », titre « Plan de l'agent · révisé 1 fois »). Viennent ensuite la tâche de retenue pour la direction financière et la mise en demeure complétée par la référence de la décision ; statut « Terminée ». Un rejet arrête la suite | `test_decision_humaine_approuvee_reprend_la_mission`, `test_le_plan_est_revise_a_la_reprise_apres_la_decision`, `test_decision_rejetee_la_mission_n_execute_pas_la_suite` |
+| Revenir sur `demo-chef-projet` et relancer une mission sur le même marché : « Fais le point sur le marché AO-2026-01 » | Première étape « 🗂️ Mémoire » : l'agent se souvient de la mission précédente et de la décision de la DG (qui, quand, commentaire). Il ne refait pas ce qui est déjà fait. Un autre marché ne rappelle rien | `test_memoire_des_decisions_et_des_missions_sur_le_meme_marche` |
 | DG : **Lancer la veille maintenant** (ou `AFI_AGENT_VEILLE_HEURE=07:30`) | Sans consigne humaine, l'agent passe le portefeuille en revue et lance les actions utiles sur plusieurs marchés, en 3 minutes environ | `test_veille_autonome_lancee_par_la_dg` |
 | Dans le chat Suivi : « Traite le retard du marché AO-2026-01 » | Une demande d'action devient une mission, suivie en direct dans la bulle | `test_demande_d_action_dans_le_chat_devient_une_mission` |
-| Dalila, carte : bouton **🤖 Confier mon projet à Dalila** (usine textile d'environ 2 000 m², Sousse ou Monastir, 400 000 DT) | Plan, puis : recherche dans les deux lieux, compatibilité (Sousse B écartée), comparaison, **dossier investisseur** (lots, écarts à la surface demandée signalés, compatibilité, avantages, pièces), **demande de rendez-vous**. Statut « en attente de la réponse de l'AFI » en 65 s environ | `test_mission_cherche_verifie_constitue_le_dossier_et_attend_l_afi`, `test_aucun_lot_exact_les_plus_proches_sont_proposes_avec_l_ecart` |
+| Dalila, carte : bouton **Confier mon projet à Dalila** sous le message d'accueil. L'exemple (usine textile d'environ 2 000 m², Sousse ou Monastir, 400 000 DT) est placé dans la zone de saisie : l'envoyer | Plan, puis : recherche dans les deux lieux, compatibilité (Sousse B écartée), comparaison, **dossier investisseur** (lots, écarts à la surface demandée signalés, compatibilité, avantages, pièces), **demande de rendez-vous**. Statut « en attente de la réponse de l'AFI » en 65 s environ | `test_mission_cherche_verifie_constitue_le_dossier_et_attend_l_afi`, `test_aucun_lot_exact_les_plus_proches_sont_proposes_avec_l_ecart` |
 | Supervision (`demo-agent-afi`), onglet **Demandes des investisseurs** : lire le dossier, écrire « Rendez-vous mardi à 10 h au siège », **Accepter** | Revenir sur la carte : la mission a repris en 10 s environ ; le visiteur lit « Rendez-vous : accepté par l'AFI » et le message de Dalila | `test_reponse_de_l_afi_reprend_la_mission` |
 
 Ce qu'il faut dire :
@@ -43,6 +44,8 @@ Ce qu'il faut dire :
 - Les décisions réservées restent humaines, et seul le rôle destinataire peut trancher.
 - Un nombre que le modèle n'a pas lu dans les observations est refusé, puis corrigé par le modèle.
 - Un lot réservé n'est jamais proposé, et Dalila ne réserve ni ne vend rien.
+- Le plan n'est pas figé : l'agent le révise quand une observation ou une décision le contredit (2 fois au plus).
+- L'agent a une mémoire durable par marché (ou par visiteur pour Dalila). Seul le moteur y écrit.
 
 ## 1. Compréhension de l'intention et informations manquantes
 
@@ -115,6 +118,7 @@ Ce qu'il faut dire :
 |---|---|---|
 | Dalila ou Marchés : bouton 🎤, consentement, dicter « appel d'offres pour 50 ordinateurs, procédure simplifiée » | Le texte est placé dans la zone de saisie pour relecture avant l'envoi. En mode hébergé (`AFI_VOICE_MODE=heberge`), la transcription se fait sur le serveur de l'AFI, guidée par le vocabulaire des marchés publics ; aucun audio n'est conservé | `test_dictee_des_assistants_marches_guidee_par_leur_vocabulaire`, `test_dictee_hebergee_sans_conservation` |
 | Dalila : lecture de la réponse (haut-parleur) | Lecture par groupes de phrases ; un dialecte est lu en arabe standard, et c'est signalé | `test_lecture_hebergee` |
+| Dalila : regarder la mascotte pendant une réponse, voix activée puis coupée | Les lèvres suivent la voix : volume réel en voix hébergée, mots en voix du navigateur. Voix coupée, Dalila articule le texte en silence. Elle cligne des yeux, respire, et sa main accompagne la parole. Le bouton ▴ réduit l'en-tête | Contrôle visuel (voir [recette.md](recette.md)) |
 
 ## 11. Technologies d'IA et analyse de documents
 

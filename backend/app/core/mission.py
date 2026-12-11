@@ -5,7 +5,10 @@ Une mission part d'un objectif (« traite le retard du marché AO-2026-01 »). L
 2. boucle : une pensée courte puis UNE action (outil de lecture, outil d'action ou demande de décision),
    observe le résultat, choisit l'action suivante, jusqu'à `terminer` ;
 3. s'arrête en « attente de validation » si une décision réservée a été soumise à un humain, puis reprend
-   quand l'organe habilité a tranché (approuvée ou rejetée), pour exécuter ce qui en découle.
+   quand l'organe habilité a tranché (approuvée ou rejetée), pour exécuter ce qui en découle ;
+4. révise son plan quand une observation le contredit (outil `reviser_plan`), et à chaque reprise ;
+5. se souvient : les missions terminées et les décisions humaines sont mémorisées par marché (ou par visiteur)
+   et rappelées au début des missions suivantes.
 
 Garanties (identiques à celles des assistants) :
 - chaque étape est contrainte par un schéma JSON (pensée bornée, outil connu, paramètres typés) ;
@@ -24,7 +27,7 @@ import queue
 import re
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from typing import Any, Callable
 
@@ -83,7 +86,7 @@ class AgentEtape(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     mission_id: Mapped[int] = mapped_column(ForeignKey("agent_missions.id"), index=True)
     n: Mapped[int] = mapped_column(Integer)
-    # plan | pensee | observation | action | decision_humaine | rapport | erreur
+    # memoire | plan | revision | pensee | observation | action | decision_humaine | rapport | erreur
     type: Mapped[str] = mapped_column(String(20))
     outil: Mapped[str | None] = mapped_column(String(60), nullable=True)
     libelle: Mapped[str | None] = mapped_column(String(120), nullable=True)
@@ -148,6 +151,56 @@ class Configuration:
     max_etapes: int = 12
     delai_s: float = 360.0
     langue: str = "fr"
+    cles_memoire: list[str] = field(default_factory=list)  # souvenirs rappelés au début de la mission
+
+
+# Mémoire de l'agent : un fait par ligne, rattaché à une clé (référence de marché, « portefeuille »,
+# visiteur:<session>). Écrite par le moteur (bilans, décisions humaines), jamais par le modèle.
+class AgentMemoire(Base):
+    __tablename__ = "agent_memoire"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    module: Mapped[str] = mapped_column(String(20))
+    cle: Mapped[str] = mapped_column(String(80), index=True)
+    contenu: Mapped[str] = mapped_column(Text)
+    mission_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    cree_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+def memoriser(db: Session, module: str, cles: list[str], contenu: str, mission_id: int | None) -> None:
+    for cle in dict.fromkeys(c for c in cles if c):
+        db.add(AgentMemoire(module=module, cle=cle[:80], contenu=contenu[:600], mission_id=mission_id))
+    db.commit()
+
+
+def rappeler(db: Session, module: str, cles: list[str], *, sauf_mission: int | None = None,
+             limite: int = 6) -> list[AgentMemoire]:
+    """Souvenirs les plus récents pour ces clés (« * » : tout le module), sans doublon de contenu."""
+    if not cles:
+        return []
+    q = select(AgentMemoire).where(AgentMemoire.module == module)
+    if "*" not in cles:
+        q = q.where(AgentMemoire.cle.in_(cles))
+    if sauf_mission is not None:
+        q = q.where((AgentMemoire.mission_id.is_(None)) | (AgentMemoire.mission_id != sauf_mission))
+    vus: set[str] = set()
+    out: list[AgentMemoire] = []
+    for r in db.execute(q.order_by(AgentMemoire.id.desc()).limit(40)).scalars():
+        if r.contenu not in vus:
+            vus.add(r.contenu)
+            out.append(r)
+        if len(out) >= limite:
+            break
+    return out
+
+
+def memoriser_decision(db: Session, a: "AgentAction") -> None:
+    """Une décision humaine est un fait durable : l'agent s'en souviendra pour ce marché (ou ce visiteur)."""
+    m = db.get(AgentMission, a.mission_id) if a.mission_id else None
+    cle = a.marche_ref or (m.user_id if m is not None and m.module == "dalila" else "portefeuille")
+    verdict = {"approuvee": "approuvée", "rejetee": "rejetée"}.get(a.statut, a.statut)
+    texte = (f"{_now():%d/%m/%Y} : « {a.titre} » {verdict} par {a.decide_par}"
+             + (f" (« {a.commentaire} »)" if a.commentaire else ""))
+    memoriser(db, a.module, [cle], texte, a.mission_id)
 
 
 # Registre des modules : module -> fabrique(db, mission, user) -> Configuration
@@ -234,11 +287,34 @@ def _json(text: str | None) -> dict[str, Any] | None:
     return data if isinstance(data, dict) else None
 
 
+MAX_REVISIONS = 2
+REGLES_MOTEUR = ("\n- Si une observation contredit ton plan (aucun résultat, refus, erreur, décision rejetée), "
+                 "appelle reviser_plan avec un plan corrigé, puis continue.")
+
+
+def outil_revision() -> OutilMission:
+    return OutilMission(
+        "reviser_plan", "Réécrit le plan des étapes restantes quand une observation le contredit.",
+        {"raison": {"type": "string", "maxLength": 160},
+         "plan": {"type": "array", "items": {"type": "string", "maxLength": 110}, "minItems": 1, "maxItems": 5}},
+        lambda _p: {}, genre="plan", libelle="Plan révisé")
+
+
+def _nettoyer_plan(items: Any, corpus: list[str]) -> list[str]:
+    if not isinstance(items, list):
+        return []
+    return [masquer_non_verifies(re.sub(r"^\s*(?:\d+|[a-z])\s*[.):-]\s*", "", str(p)).strip(), corpus)[0]
+            for p in items if str(p).strip()][:6]
+
+
 # ----------------------------------------------------------------------------------------------- exécution
 class _Execution:
     def __init__(self, db: Session, mission: AgentMission, provider: LLMProvider, conf: Configuration) -> None:
         self.db, self.m, self.provider, self.conf = db, mission, provider, conf
         self.outils = {o.nom: o for o in conf.outils}
+        if "reviser_plan" not in self.outils:
+            conf.outils = [*conf.outils, outil_revision()]
+            self.outils["reviser_plan"] = conf.outils[-1]
         self.messages: list[dict[str, Any]] = json.loads(mission.messages_json or "[]")
         self.corpus: list[str] = [mission.objectif]
         for msg in self.messages:
@@ -256,6 +332,8 @@ class _Execution:
             self.vus[(e.outil or "") + json.dumps(params, sort_keys=True, ensure_ascii=False, default=str)] = e.contenu[:300]
         self.n = self.db.execute(select(AgentEtape.n).where(AgentEtape.mission_id == mission.id)
                                  .order_by(AgentEtape.n.desc()).limit(1)).scalar_one_or_none() or 0
+        self.revisions = len(self.db.execute(select(AgentEtape.id).where(AgentEtape.mission_id == mission.id,
+                                                                         AgentEtape.type == "revision")).all())
         self.debut = time.monotonic()
 
     # -- persistance
@@ -304,8 +382,7 @@ class _Execution:
         if not data or not isinstance(data.get("plan"), list):
             self.etape("erreur", "Le modèle n'a pas produit de plan lisible.", ok=False, ms=ms)
             return False
-        plan = [masquer_non_verifies(re.sub(r"^\s*(?:\d+|[a-z])\s*[.):-]\s*", "", str(p)).strip(), self.corpus)[0]
-                for p in data["plan"] if str(p).strip()][:6]
+        plan = _nettoyer_plan(data["plan"], self.corpus)
         analyse = masquer_non_verifies(str(data.get("analyse") or "").strip(), self.corpus)[0]
         self.m.analyse, self.m.plan_json = analyse, json.dumps(plan, ensure_ascii=False)
         self.messages.append({"role": "assistant", "content": json.dumps(data, ensure_ascii=False)})
@@ -314,6 +391,28 @@ class _Execution:
         self.etape("plan", analyse, parametres={"plan": plan}, ms=ms)
         self.statut("en_cours")
         return True
+
+    def reviser(self, plan: list[str], raison: str, ms: int = 0) -> None:
+        ancien = json.loads(self.m.plan_json or "[]")
+        self.revisions += 1
+        self.m.plan_json = json.dumps(plan, ensure_ascii=False)
+        raison = masquer_non_verifies(raison.strip(), self.corpus)[0] or "la situation a changé"
+        self.etape("revision", raison, parametres={"plan": plan, "ancien": ancien}, ms=ms)
+
+    def replanifier(self, motif: str) -> None:
+        """À la reprise : le modèle réécrit les étapes restantes à la lumière de la réponse humaine."""
+        self.messages.append({"role": "user", "content": "Avant de continuer, écris le plan de ce qui RESTE à faire "
+                                                         "après cette réponse : 1 à 4 étapes à l'infinitif (ex. « Mettre "
+                                                         "à jour le courrier »), sans ce qui est déjà fait, sans "
+                                                         "chiffre."})
+        data, ms = self.appel(schema_plan(), 300)
+        self.messages.pop()
+        plan = _nettoyer_plan((data or {}).get("plan"), self.corpus)
+        if plan:
+            self.messages.append({"role": "assistant", "content": json.dumps(data, ensure_ascii=False)})
+            self.messages.append({"role": "user", "content": "Exécute ce plan révisé, une action à la fois. Réponds "
+                                                             "au format {pensee, prochaine_action:{outil, parametres}}."})
+            self.reviser(plan, motif, ms)
 
     def boucle(self, budget: int) -> None:
         schema = schema_etape(self.conf.outils)
@@ -347,6 +446,18 @@ class _Execution:
             if outil.genre == "fin":
                 self.terminer(str(params.get("rapport") or ""))
                 return
+
+            if outil.genre == "plan":
+                plan = _nettoyer_plan(params.get("plan"), self.corpus)
+                if self.revisions >= MAX_REVISIONS or not plan:
+                    obs = {"erreur": "plan non révisé" + (" : nombre de révisions atteint" if plan else " : plan vide"),
+                           "consigne": "Poursuis avec le plan en cours."}
+                    self.observer(nom, outil, params, obs, ok=False, ms=0)
+                    continue
+                self.reviser(plan, str(params.get("raison") or ""))
+                self.messages.append({"role": "user", "content": "Plan révisé enregistré. Exécute-le, une action à "
+                                                                 "la fois."})
+                continue
 
             cle = nom + json.dumps(params, sort_keys=True, ensure_ascii=False, default=str)
             if cle in self.vus and outil.genre != "fin":
@@ -403,6 +514,20 @@ class _Execution:
         attente = self.db.execute(select(AgentAction).where(
             AgentAction.mission_id == self.m.id, AgentAction.statut == "en_attente")).first()
         self.statut("en_attente_validation" if attente else "terminee")
+        if not attente:
+            self.memoriser_fin(bilan, rapport)
+
+    def memoriser_fin(self, bilan: str, rapport: str) -> None:
+        refs = sorted({r for (r,) in self.db.execute(select(AgentAction.marche_ref).where(
+            AgentAction.mission_id == self.m.id, AgentAction.marche_ref.is_not(None)))})
+        # Marchés : marchés touchés par une action, marché de la mission et marchés cités dans l'objectif
+        cles = ([self.m.user_id] if self.m.module == "dalila"
+                else [*refs, self.m.marche_ref or "", *(c for c in self.conf.cles_memoire if c != "*")])
+        if not any(cles):
+            cles = ["portefeuille"]
+        objectif = self.m.objectif if len(self.m.objectif) <= 90 else self.m.objectif[:89] + "…"
+        texte = f"{_now():%d/%m/%Y} : mission « {objectif} » terminée. {bilan}. {rapport[:220]}"
+        memoriser(self.db, self.m.module, cles, texte, self.m.id)
 
 
 def bilan_actions(db: Session, mission_id: int) -> str:
@@ -435,8 +560,19 @@ def executer(db: Session, mission_id: int, *, reprise: str | None = None,
         return m
     try:
         if reprise is None:
-            ex.messages = [{"role": "system", "content": conf.systeme},
-                           {"role": "user", "content": f"Objectif : {m.objectif}\nCommence par un plan court : "
+            souvenirs = rappeler(db, m.module, conf.cles_memoire, sauf_mission=m.id)
+            memoire = ""
+            if souvenirs:
+                lignes = [s.contenu for s in souvenirs]
+                # Clés affichées : références de marchés ; jamais l'identifiant de session d'un visiteur
+                ex.etape("memoire", "\n".join(lignes),
+                         parametres={"cles": [c for c in conf.cles_memoire if not c.startswith("visiteur:")]})
+                ex.corpus.extend(lignes)
+                memoire = ("Ce dont tu te souviens (missions et décisions précédentes) :\n- " + "\n- ".join(lignes)
+                           + "\nTiens-en compte : ne refais pas ce qui est déjà fait, respecte les décisions "
+                             "humaines.\n")
+            ex.messages = [{"role": "system", "content": conf.systeme + "\n" + outil_revision().ligne() + REGLES_MOTEUR},
+                           {"role": "user", "content": f"{memoire}Objectif : {m.objectif}\nCommence par un plan court : "
                                                        "une analyse en une phrase (ce que tu vas vérifier et "
                                                        "pourquoi), puis 2 à 6 étapes concrètes. Tu n'as encore rien "
                                                        "observé : ni chiffre ni conclusion dans l'analyse et le "
@@ -451,6 +587,8 @@ def executer(db: Session, mission_id: int, *, reprise: str | None = None,
             ex.etape("decision_humaine", reprise)
             ex.vus.clear()  # la situation a changé : un courrier peut être mis à jour (les outils bloquent les doublons)
             ex.statut("en_cours")
+            verdict = re.search(r"APPROUVÉE|REJETÉE|ACCEPTÉ|non retenu", reprise)
+            ex.replanifier(f"Réponse reçue : {verdict.group(0).lower()}" if verdict else "Réponse reçue")
             ex.boucle(max(4, conf.max_etapes // 2))
     except Exception as exc:  # pragma: no cover - filet de sécurité
         log.exception("Mission %s en échec", mission_id)
@@ -540,7 +678,7 @@ def mission_dict(db: Session, m: AgentMission, *, detail: bool = True) -> dict[s
     return out
 
 
-__all__ = ["AgentAction", "AgentEtape", "AgentMission", "Configuration", "FABRIQUES", "OutilMission",
-           "action_dict", "executer", "interrompre_orphelines", "mission_dict", "nombres_non_verifies",
-           "schema_etape", "schema_plan", "soumettre"]
+__all__ = ["AgentAction", "AgentEtape", "AgentMemoire", "AgentMission", "Configuration", "FABRIQUES", "OutilMission",
+           "action_dict", "executer", "interrompre_orphelines", "memoriser", "memoriser_decision", "mission_dict",
+           "nombres_non_verifies", "rappeler", "schema_etape", "schema_plan", "soumettre"]
 

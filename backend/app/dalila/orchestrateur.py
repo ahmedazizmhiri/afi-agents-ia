@@ -369,7 +369,6 @@ def system_prompt(lang: LangResult, demo: bool) -> str:
         "- Si un outil indique une information manquante, dis-le simplement au visiteur dans la synthèse.\n"
         "- Question sans rapport avec l'AFI, les terrains industriels ou l'investissement : n'appelle aucun outil.\n"
         f"- {fin}\n"
-        + ("Les données sont des données de démonstration (fictives).\n" if demo else "")
     )
 
 

@@ -8,7 +8,6 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div class="demo-banner" role="status">Données de démonstration — marchés fictifs et anonymisés. Aide à la décision : Décision = humain habilité.</div>
   <header class="topbar">
     <div class="brand">
       <span class="logo" aria-hidden="true">AFI</span>
@@ -18,8 +17,8 @@
       </div>
     </div>
     <div class="session">
-      <label for="user-select" class="sr-only">Compte de démonstration</label>
-      <select id="user-select" aria-label="Compte de démonstration"></select>
+      <label for="user-select" class="sr-only">Compte</label>
+      <select id="user-select" aria-label="Compte"></select>
       <span id="user-name" class="user-name" hidden></span>
       <label class="refdate">Date de référence <input type="date" id="ref-date"></label>
       <span id="user-badge" class="badge"></span>
@@ -48,11 +47,9 @@
         <div class="agent-grid">
           <div class="agent-main">
             <form id="form-mission" class="card">
-              <h2>Confier une mission à l'agent autonome</h2>
-              <p class="hint">L'agent <b>planifie</b>, <b>observe</b> avec les moteurs de l'AFI, puis <b>agit</b> : tâches
-                aux services, alertes, projets de courrier remplis par le moteur, projets de documents. Les décisions
-                réservées (pénalités, résiliation, prorogation, lancement) sont <b>soumises à l'organe habilité</b> : la
-                mission attend sa décision, puis reprend. Il ne signe, n'envoie et ne décide jamais.</p>
+              <h2>Nouvelle mission</h2>
+              <p class="hint">L'agent prépare tâches, alertes et courriers. Pénalités, résiliation, prorogation et
+                lancement restent soumis à l'organe habilité : la mission attend sa décision, puis reprend.</p>
               <label for="mission-objectif" class="sr-only">Objectif de la mission</label>
               <textarea id="mission-objectif" name="objectif" rows="3" maxlength="600" minlength="8" required dir="auto"
                 placeholder="Ex. Traite le retard du marché AO-2026-01"></textarea>
@@ -132,15 +129,13 @@
 
         <div class="grid2">
           <form id="form-doc" class="card">
-            <h2>Analyser un document — agent IA</h2>
-            <p class="hint">Cahier des charges, avis ou offre (PDF avec texte, ou texte). Le modèle extrait les
-              informations clés avec une citation du document ; le serveur vérifie chaque citation et écarte ce
-              qu'il ne retrouve pas, puis applique les règles (seuils, note AFI sur les pénalités). Les consignes
-              cachées dans le document sont retirées. Signalements seulement : la commission décide.</p>
+            <h2>Analyser un document</h2>
+            <p class="hint">Cahier des charges, avis ou offre (PDF ou texte). Chaque information extraite est citée
+              et vérifiée dans le document. La commission décide.</p>
             <label>Fichier (PDF ou .txt) <input type="file" name="fichier" accept=".pdf,.txt,application/pdf,text/plain"></label>
             <label>ou texte collé <textarea name="texte" rows="6" spellcheck="false" placeholder="Coller ici le texte du document…"></textarea></label>
             <div class="row">
-              <button type="button" id="doc-exemple" class="secondary">Charger l'exemple (fictif)</button>
+              <button type="button" id="doc-exemple" class="secondary">Charger un exemple</button>
               <button type="submit">Analyser</button>
             </div>
           </form>
@@ -172,9 +167,9 @@
             <label>Marché <select name="ref" class="market-select"></select></label>
             <label>Offres (JSON)
               <textarea name="offres" rows="9" spellcheck="false">[
-  {"soumissionnaire": "Soumissionnaire 1 (démo)", "montant_lu": 310000,
+  {"soumissionnaire": "Soumissionnaire 1", "montant_lu": 310000,
    "lignes": [{"designation": "Gardiennage (mois)", "quantite": 12, "prix_unitaire": 25000}]},
-  {"soumissionnaire": "Soumissionnaire 2 (démo)", "montant_lu": 396000,
+  {"soumissionnaire": "Soumissionnaire 2", "montant_lu": 396000,
    "lignes": [{"designation": "Gardiennage (mois)", "quantite": 12, "prix_unitaire": 33000, "montant_declare": 396000}]}
 ]</textarea></label>
             <button type="submit">Contrôler</button>

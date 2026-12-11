@@ -29,17 +29,24 @@ demande de rendez-vous. Quand une décision revient à un humain (appliquer des 
 rendez-vous), l'agent la demande au bon rôle et **s'arrête**. Il **reprend** la mission dès la réponse. Une
 **veille quotidienne** passe aussi les marchés en revue d'elle-même et lance les actions nécessaires.
 
+L'agent **révise son plan** quand une observation ou une décision humaine le contredit. Il garde une
+**mémoire** durable : bilans de mission et décisions humaines, rappelés à la mission suivante sur le même marché
+(ou pour le même visiteur, côté Dalila).
+
 Chaque pas est visible en direct et journalisé. Tout texte rédigé par le modèle est contrôlé : un nombre qui
 n'apparaît ni dans l'objectif ni dans les observations est refusé. Le moteur bloque aussi les doublons et le
 dépassement du budget d'étapes.
+
+Dalila a une **mascotte animée** : ses lèvres suivent la voix (ou articulent en silence quand la voix est
+coupée), elle cligne des yeux, respire et accompagne la parole de la main.
 
 Le modèle recommandé est **local et gratuit** (Qwen3 4B servi par Ollama, aucune donnée ne quitte le serveur).
 Sans modèle joignable, les mêmes réponses sont produites par les règles seules ; les missions autonomes, elles,
 exigent un modèle.
 
 > ⚠️ **Données de démonstration.** Les zones (« ZI Démo … »), lots, prix, procédures, incitations, marchés et
-> règles juridiques livrés sont **fictifs ou à valider** : ils sont signalés comme tels dans l'interface. Les
-> numéros d'article juridique sont marqués « à confirmer ». Les données réelles (afi.sql, fichiers Excel,
+> règles juridiques livrés sont **fictifs ou à valider**. L'interface ne l'affiche pas en bandeau : c'est ce
+> document qui le précise. Les numéros d'article juridique sont marqués « à confirmer ». Les données réelles (afi.sql, fichiers Excel,
 > cahiers des charges) restent hors du dépôt public. Le référentiel réel s'importe en une commande
 > (`python -m app.dalila.import_afi data/private/afi.sql`) : voir [docs/donnees-et-import.md](docs/donnees-et-import.md).
 
@@ -195,8 +202,8 @@ sauvegarde.
   - un lot réservé n'est jamais proposé ;
   - Dalila ne réserve ni ne vend rien.
 
-  Le mode est déclenché par le bouton « Confier mon projet à Dalila » ou par une demande de ce type dans le chat
-  (`POST /api/dalila/missions`).
+  Le mode est déclenché par une demande de ce type dans le chat (`POST /api/dalila/missions`). Le bouton
+  « Confier mon projet à Dalila » place un exemple dans la zone de saisie.
 - **Étude de projet** en 10 questions, qui produit un rapport PDF en français, anglais ou arabe.
 - **Langues** : détection du dialecte et de l'arabizi, et alternance de langues dans un même message. La réponse
   est donnée dans la langue et l'écriture du visiteur, secteurs, gouvernorats et organismes compris. L'arabe
@@ -276,7 +283,7 @@ Copier `backend/.env.example` vers `backend/.env` puis l'adapter. Le fichier `.e
 | Variable | Défaut | Rôle |
 |---|---|---|
 | `AFI_DATABASE_URL` | SQLite `backend/var/afi.db` | Pour MariaDB : `mysql+pymysql://user:pass@host/afi` |
-| `AFI_DEMO_MODE` | `true` | Authentification et documentation de démonstration (le bandeau « données de démonstration » suit la provenance des données) |
+| `AFI_DEMO_MODE` | `true` | Authentification et documentation de démonstration |
 | `AFI_LLM_PROVIDER` | `none` | `none` (100 % déterministe), `ollama` (modèle local), `openai` (service compatible OpenAI) ou `anthropic` |
 | `AFI_LLM_MODEL` | selon le fournisseur | `qwen3:4b-instruct` (Ollama), `claude-opus-5-5` (Anthropic) ; obligatoire pour `openai` |
 | `AFI_LLM_BASE_URL` | `http://127.0.0.1:11434` (Ollama) | Adresse du serveur de modèle (`…/v1` pour un service compatible OpenAI) |

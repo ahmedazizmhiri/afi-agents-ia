@@ -3,42 +3,42 @@
 users:
   demo-agent-afi:
     id: u-agent
-    name: "Agent AFI (démo)"
+    name: "Agent AFI"
     role: agent_afi
   demo-admin:
     id: u-admin
-    name: "Administrateur (démo)"
+    name: "Administrateur"
     role: administrateur
   demo-acheteur:
     id: u-acheteur
-    name: "Service des marchés (démo)"
+    name: "Service des marchés"
     role: acheteur
     directions: ["DAF", "DT"]
     confidentialite: 2
   demo-chef-projet:
     id: u-dt
-    name: "Chef de projet — Direction technique (démo)"
+    name: "Chef de projet — Direction technique"
     role: direction_technique
     directions: ["DT"]
     confidentialite: 1
   demo-finances:
     id: u-dfc
-    name: "Direction financière (démo)"
+    name: "Direction financière"
     role: direction_financiere
     directions: ["DAF", "DT"]
     confidentialite: 2
   demo-commission-eval:
     id: u-ceval
-    name: "Commission d'évaluation (démo)"
+    name: "Commission d'évaluation"
     role: commission_evaluation
     confidentialite: 2
   demo-juriste:
     id: u-jur
-    name: "Administrateur juridique (démo)"
+    name: "Administrateur juridique"
     role: admin_juridique
     confidentialite: 3
   demo-dg:
     id: u-dg
-    name: "Direction Générale (démo)"
+    name: "Direction Générale"
     role: direction_generale
     confidentialite: 3

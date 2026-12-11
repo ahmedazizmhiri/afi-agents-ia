@@ -6,7 +6,6 @@
 * { box-sizing: border-box; }
 body { margin: 0; font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; color: #1d2b38; background: #f5f8fb; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-.demo-banner { background: var(--yellow); color: #3a3300; text-align: center; font-size: .85rem; padding: .35rem .75rem; font-weight: 600; }
 .topbar { background: var(--blue); color: #fff; display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; justify-content: space-between; padding: .75rem 1.25rem; }
 .brand { display: flex; gap: .75rem; align-items: center; }
 .logo { background: #fff; color: var(--blue); font-weight: 800; border-radius: 10px; padding: .4rem .6rem; letter-spacing: .05em; }
@@ -200,6 +199,10 @@ ul.trace { margin: .3rem 0; padding-inline-start: 1.1rem; font-size: .82rem; }
 .mission-steps > li.step-rapport { border-left-color: var(--green); background: #eef8f1; border-radius: 0 8px 8px 0; }
 .mission-steps > li.step-decision_humaine { border-left-color: var(--blue); background: var(--pale); border-radius: 0 8px 8px 0; }
 .mission-steps > li.step-erreur { border-left-color: var(--orange); background: #fdeee8; }
+.mission-steps > li.step-memoire { border-left-color: #8a6bb8; background: #f4f0fa; border-radius: 0 8px 8px 0; }
+.mission-steps > li.step-revision { border-left-color: #c58a1a; background: #fdf6e6; border-radius: 0 8px 8px 0; }
+.mission-steps .step-list { margin: .25rem 0 0 1.1rem; padding: 0; font-size: .84rem; }
+.mission-steps .step-list li { margin: .1rem 0; }
 .step-think { color: #24313d; }
 .step-act { margin-top: .15rem; }
 .step-act code { font-size: .78rem; background: #f1f5f9; border-radius: 6px; padding: .05rem .35rem; overflow-wrap: anywhere; }

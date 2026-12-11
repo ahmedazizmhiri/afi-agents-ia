@@ -1,7 +1,7 @@
 # Critères de recette et tests associés
 
-Pour lancer les tests : `cd backend && .venv\Scripts\python -m pytest -q`. Résultat : 436 tests, durée inférieure
-à 15 secondes, sans réseau. Les tests de l'agent IA utilisent un modèle simulé (scripté) : ils vérifient
+Pour lancer les tests : `cd backend && .venv\Scripts\python -m pytest -q`. Résultat : 441 tests, durée inférieure
+à 25 secondes, sans réseau. Les tests de l'agent IA utilisent un modèle simulé (scripté) : ils vérifient
 l'orchestration et les garde-fous, pas la qualité d'un modèle réel. Le test d'aller-retour avec les vrais modèles vocaux est ignoré, sauf si
 `AFI_TEST_MODELES_VOIX` désigne le dossier produit par `python -m app.dalila.voice telecharger`.
 
@@ -206,7 +206,7 @@ Mesures avec le vrai modèle (Qwen3 4B sur Ollama, portable avec RTX 2050 4 Go) 
 
 ## Agents autonomes (missions)
 
-Tests : `test_mission_agent.py` (20 tests, marchés publics) et `test_mission_dalila.py` (9 tests, Dalila). Le
+Tests : `test_mission_agent.py` (24 tests, marchés publics) et `test_mission_dalila.py` (10 tests, Dalila). Le
 modèle est simulé par des étapes JSON scriptées.
 
 | Critère | Test |
@@ -215,6 +215,9 @@ modèle est simulé par des étapes JSON scriptées.
 | Décision approuvée par l'organe habilité : la mission reprend et exécute la suite ; rejetée : la suite n'est pas exécutée ; un autre rôle ne peut pas trancher | `test_decision_humaine_approuvee_reprend_la_mission`, `test_decision_rejetee_la_mission_n_execute_pas_la_suite` |
 | Nombre inventé dans une action : refusé, puis corrigé par le modèle ; arrondis tolérés | `test_nombre_invente_dans_une_action_est_refuse_puis_corrige`, `test_nombres_non_verifies_tolere_les_arrondis` |
 | Pensée et plan : nombre non vérifié masqué « [?] », identifiants jamais masqués, numérotation du plan retirée | `test_pensee_et_plan_sans_chiffre_invente`, `test_identifiants_jamais_masques`, `test_texte_citant_un_autre_marche_refuse_et_plan_renumerote` |
+| Révision du plan par le modèle : plan affiché remplacé, ancien plan conservé, nombre non vérifié masqué, 2 révisions au plus ; révision automatique à la reprise après une décision | `test_le_modele_revise_son_plan_sans_chiffre_invente_et_dans_la_limite`, `test_le_plan_est_revise_a_la_reprise_apres_la_decision` |
+| Mémoire : décision humaine et bilan de mission mémorisés, rappelés dans la mission suivante sur le même marché (étape « mémoire », chiffres acceptés) ; rien pour un autre marché ; tout le portefeuille pour la DG ; pas de doublon ni de fuite entre modules | `test_memoire_des_decisions_et_des_missions_sur_le_meme_marche`, `test_table_de_memoire` |
+| Dalila : mémoire propre à chaque visiteur, identifiant de session jamais affiché | `test_dalila_se_souvient_du_visiteur_et_seulement_de_lui` |
 | Doublons : appel identique non réexécuté, action ouverte non recréée, projet de courrier mis à jour après la décision | `test_doublons_ni_reexecutes_ni_recrees`, `test_courrier_existant_mis_a_jour_apres_la_decision` |
 | Marché hors périmètre, texte citant un autre marché, outil en erreur : rendus au modèle sans casser la mission | `test_marche_hors_perimetre_et_outil_en_erreur_rendus_au_modele` |
 | Budget d'étapes épuisé : rapport déterministe ; plan illisible : échec ; modèle indisponible : 503 | `test_budget_d_etapes_epuise_conclusion_deterministe`, `test_plan_illisible_et_modele_indisponible` |
@@ -297,7 +300,15 @@ HTTP directe ne le reçoit pas.
 Les missions autonomes ont été pilotées dans Chrome avec le vrai modèle local :
 - Marchés, mission sur AO-2026-01 lancée par le chef de projet : en attente de la DG au bout de 72 s ; la DG
   approuve dans la boîte de l'agent, puis la mission reprend et se termine en 31 s ;
+- Marchés, mémoire et révision avec le vrai modèle : après l'approbation de la DG, plan révisé en 10 s puis
+  mission terminée ; une nouvelle mission sur AO-2026-01 rappelle la décision et le bilan, et ne recrée rien ;
 - Dalila, bouton « Confier mon projet » : dossier et demande de rendez-vous en 64 s. L'agent AFI accepte dans la
   supervision, puis la mission reprend en 10 s et le visiteur lit le créneau dans le widget.
 
 Aucune erreur JavaScript n'a été relevée.
+
+La mascotte de Dalila a été contrôlée dans Chrome (1500 px) par captures successives :
+- au repos : respiration et clignement des yeux ;
+- en parole : ouverture et fermeture de la bouche, mouvement de la main ;
+- mode compact (bouton ▴) : portrait rond, choix restauré au rechargement ;
+- aucun bandeau ni mention « démonstration » sur les trois écrans, et aucune erreur JavaScript.

@@ -106,6 +106,15 @@
     des moteurs (budget, surface, compatibilité, pénalités), et les décisions réservées restent humaines.
   - **Rôle de veille** : la veille utilise le rôle technique `agent_veille`, qui reste à intégrer à la gestion des
     habilitations de l'AFI.
+  - **Mémoire** : les souvenirs sont des faits datés (bilans, décisions), rappelés par référence de marché ou
+    par session. Il n'y a ni recherche sémantique, ni durée de conservation, ni écran pour les corriger ou les
+    effacer : une purge par module est à prévoir avec la politique de conservation de l'AFI. La mémoire d'un
+    visiteur de Dalila ne dure que le temps de sa session.
+  - **Révision du plan** : deux révisions au plus par mission, et la révision à la reprise ajoute un appel au
+    modèle (5 à 10 s en local).
+- **Mascotte de Dalila** : c'est l'animation d'une seule illustration (bouche, yeux, main), pas un avatar 3D.
+  Avec la voix du navigateur, la bouche suit les mots et non les phonèmes exacts. Avec la voix hébergée, elle
+  suit le volume. Le style de l'illustration reste à valider par la communication de l'AFI.
 - **Conversation** : le contexte des assistants Marchés vit dans l'onglet du navigateur (il disparaît au
   rechargement ou avec ↺). Les corrections reconnues portent sur la quantité, le montant, la catégorie et
   l'objet d'un besoin, et, pour Dalila, sur les critères de recherche. Les formes « détail », « synthèse » et

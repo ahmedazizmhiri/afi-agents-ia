@@ -9,7 +9,6 @@ body { margin: 0; font-family: "Segoe UI", system-ui, -apple-system, Roboto, "No
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 [hidden] { display: none !important; }
 
-.demo-banner { background: var(--yellow); color: var(--navy); text-align: center; font-size: .85rem; padding: .35rem .75rem; font-weight: 600; }
 .topbar { background: var(--navy); color: #fff; display: flex; flex-wrap: wrap; gap: .75rem; align-items: center;
           justify-content: space-between; padding: .7rem 1.25rem; }
 .brand { display: flex; gap: .75rem; align-items: center; }

@@ -14,7 +14,7 @@
       <span class="brand-mark" aria-hidden="true">AFI</span>
       <div>
         <strong>Zones industrielles</strong>
-        <small>Carte interactive et assistante Dalila</small>
+        <small>Agence Foncière Industrielle</small>
       </div>
     </div>
     <div class="legend" aria-label="Légende">
@@ -25,9 +25,6 @@
       <span><i class="dot indisponible"></i>Indisponible</span>
     </div>
   </header>
-  <div id="demo-banner" class="demo-banner" hidden>
-    Prototype : zones, lots, prix et procédures sont des <strong>données de démonstration fictives</strong>.
-  </div>
 
   <main class="layout">
     <div class="map-wrap">
@@ -75,12 +72,14 @@
 
     <aside id="chat" class="chat" aria-label="Dalila, assistante de l'AFI">
       <div class="chat-head">
-        <div class="avatar" aria-hidden="true">D</div>
+        <canvas id="dalila" class="dalila" aria-hidden="true"></canvas>
         <div class="chat-title">
           <strong>Dalila</strong>
-          <small>Assistante investisseurs — AFI</small>
+          <small>Conseillère investisseurs</small>
+          <span id="dalila-etat" class="etat"><i class="pastille"></i><span>En ligne</span></span>
           <span id="ia-badge" class="ia-badge" hidden></span>
         </div>
+        <div class="head-tools">
         <label class="lang-select">
           <span class="sr-only">Langue</span>
           <select id="lang" title="Langue">
@@ -95,21 +94,23 @@
             <option value="tr">Türkçe</option>
           </select>
         </label>
-        <button id="tts-toggle" class="icon-btn" type="button" aria-pressed="false" title="Lecture vocale des réponses">🔈</button>
-        <button id="chat-close" class="icon-btn only-mobile" type="button" title="Réduire">✕</button>
+        <button id="tts-toggle" class="icon-btn" type="button" aria-pressed="false" title="Activer la voix">🔈</button>
+        <button id="stage-toggle" class="icon-btn" type="button" aria-pressed="false" title="Réduire l'en-tête">▴</button>
+        <button id="chat-close" class="icon-btn only-mobile" type="button" title="Fermer">✕</button>
+        </div>
       </div>
       <div id="context" class="context" hidden></div>
       <div id="messages" class="messages" role="log" aria-live="polite"></div>
       <form id="composer" class="composer" autocomplete="off">
         <button id="mic" class="icon-btn mic" type="button" title="Dicter (micro)" hidden>🎤</button>
         <textarea id="input" rows="1" maxlength="500" dir="auto"
-                  placeholder="Votre question (toutes langues)…" aria-label="Votre question"></textarea>
+                  placeholder="Écrivez à Dalila…" aria-label="Votre message"></textarea>
         <button id="send" class="send" type="submit" title="Envoyer">➤</button>
       </form>
       <div id="voice-status" class="voice-status" role="status" aria-live="polite" hidden></div>
       <div class="composer-foot">
         <span id="counter">0 / 500</span>
-        <span>Ne saisissez pas de données personnelles. <a href="#" id="privacy-link">Confidentialité</a></span>
+        <span>Pas de données personnelles, merci. <a href="#" id="privacy-link">Confidentialité</a></span>
       </div>
     </aside>
     <button id="chat-open" class="chat-fab only-mobile" type="button" aria-label="Ouvrir Dalila">💬 Dalila</button>
@@ -143,6 +144,7 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
           integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="/static/carte/mascotte.js"></script>
   <script src="/static/carte/app.js"></script>
 </body>
 </html>

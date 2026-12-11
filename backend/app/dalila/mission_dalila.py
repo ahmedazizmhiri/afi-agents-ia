@@ -20,6 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..core import pii
+from ..core import mission as mission_mod
 from ..core.mission import FABRIQUES, AgentAction, AgentMission, Configuration, OutilMission
 from ..core.textnorm import normalize, numbers_in
 from . import tools
@@ -31,13 +32,9 @@ from .nlu import Parsed, parse
 
 LANGUES = {"fr": "français", "en": "anglais", "ar": "arabe standard"}
 MESSAGES = {
-    "fr": "Je prends votre projet en charge : je cherche les terrains, vérifie que votre activité y est autorisée, "
-          "compare les avantages, prépare votre dossier et demande un rendez-vous à l'AFI. Suivez chaque étape "
-          "ci-dessous.",
-    "en": "I'm taking charge of your project: I search the plots, check your activity is allowed, compare the "
-          "incentives, prepare your file and request a meeting with AFI. Follow each step below.",
-    "ar": "أتكفل بمشروعك: أبحث عن المقاسم، وأتحقق من أن نشاطك مسموح به، وأقارن الامتيازات، وأعد ملفك وأطلب موعدا "
-          "مع الوكالة. تابع كل خطوة أدناه.",
+    "fr": "Entendu, je m'en occupe : terrains, activité autorisée, avantages, dossier, puis rendez-vous avec l'AFI.",
+    "en": "Got it, I'm on it: plots, permitted activity, incentives, your file, then a meeting with AFI.",
+    "ar": "حاضر، سأتكفل بذلك: المقاسم، النشاط المسموح به، الامتيازات، الملف، ثم موعد مع الوكالة.",
 }
 EXEMPLE = ("Je veux installer une usine textile d'environ 2 000 m² à Sousse ou Monastir avec un budget de "
            "400 000 DT : trouve-moi le meilleur terrain et prépare mon dossier.")
@@ -365,7 +362,7 @@ def fabrique(db: Session, mission: AgentMission) -> Configuration:
     o = _Outils(db, mission)
     outils = _outils(o)
     return Configuration(outils=outils, systeme=systeme(outils, mission.langue), max_etapes=10, delai_s=300.0,
-                         langue=mission.langue)
+                         langue=mission.langue, cles_memoire=[mission.user_id])  # souvenirs de ce visiteur seulement
 
 
 FABRIQUES["dalila"] = fabrique
@@ -427,6 +424,7 @@ def decider(db: Session, a: AgentAction, user: Any, decision: str, commentaire: 
                  object_type="agent_action", object_id=a.id,
                  details={"decision": a.statut, "mission": a.mission_id}, commit=False)
     db.commit()
+    mission_mod.memoriser_decision(db, a)
     return a
 
 

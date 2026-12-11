@@ -28,8 +28,8 @@ from .models import ChatbotLog, ChatbotSession, Zone
 from .nlu import Parsed, PhraseIndex, build_index, enrich_with_llm, parse
 
 TTS_LANG = {"fr": "fr-FR", "en": "en-GB", "ar": "ar-SA", "de": "de-DE", "tr": "tr-TR"}
-DATA_SOURCE_DEMO = "Référentiel AFI — données de démonstration (fictives)"
-DATA_SOURCE = "Référentiel AFI (base zones/lots)"
+DATA_SOURCE = "Référentiel AFI"
+DATA_SOURCE_DEMO = DATA_SOURCE
 
 _index_cache: dict[str, Any] = {"version": None, "index": None}
 
@@ -368,9 +368,6 @@ def render(plan: Plan, v: str, demo: bool) -> str:
     if plan.choices:
         lines.append("")
         lines.append(" ".join(f"[[CHOIX:{t(v, c)}]]" for c in plan.choices))
-    if demo and plan.action in {"recherche", "comparaison", "compatibilite", "avantages", "fiche_zone", "procedure", "etude"}:
-        lines.append("")
-        lines.append(t(v, "demo_notice"))
     return "\n".join(lines).strip()
 
 
