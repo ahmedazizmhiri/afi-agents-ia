@@ -329,6 +329,28 @@ def test_etude_de_projet_10_questions_et_pdf(client):
     assert client.get("/api/dalila/etudes/..%2F..%2Ftest.db").status_code == 404
 
 
+def test_rapport_pdf_sans_police_unicode(client, monkeypatch):
+    """Serveur sans police système (ex. Vercel) : signes typographiques en Latin-1, arabe remplacé par le français."""
+    import io
+
+    from pypdf import PdfReader
+
+    from app.dalila import study
+
+    monkeypatch.setattr(study, "_font_paths", lambda: (None, None))
+    assert study._Report("fr", True)._t("AFI — Dalila : ≤ 120 DT/m² • 1 000 m²") == "AFI - Dalila : <= 120 DT/m² - 1 000 m²"
+    assert [study.langue_du_rapport(v) for v in ("ar", "tn_arab", "fr", "en")] == ["fr", "fr", "fr", "en"]
+    session = uuid.uuid4().hex
+    chat(client, "je veux faire une étude de projet", session=session)
+    for a in ["textile", "confection", "2000 m2", "250 mille dinars", "Monastir", "autoroute", "60", "non", "2027",
+              "tunisien"]:
+        d = chat(client, a, session=session)
+    m = re.search(r"\[\[PDF:([^:\]]+):", d["message"])
+    assert m, d["message"]
+    texte = "\n".join(p.extract_text() for p in PdfReader(io.BytesIO(client.get(m.group(1)).content)).pages)
+    assert "AFI - Dalila" in texte and "AFI ? Dalila" not in texte
+
+
 def test_etude_annulable(client):
     session = uuid.uuid4().hex
     chat(client, "je veux faire une étude de projet", session=session)

@@ -257,6 +257,14 @@ def pdf_lang(variant: str) -> str:
     return "fr"
 
 
+def langue_du_rapport(variant: str) -> str:
+    """Langue du PDF. L'arabe exige une police Unicode : sans elle, un rapport lisible en français."""
+    lang = pdf_lang(variant)
+    if lang == "ar" and _font_paths()[0] is None:
+        return "fr"
+    return lang
+
+
 def _font_paths() -> tuple[Path | None, Path | None]:
     candidates = [
         (Path("C:/Windows/Fonts/arial.ttf"), Path("C:/Windows/Fonts/arialbd.ttf")),
@@ -268,6 +276,11 @@ def _font_paths() -> tuple[Path | None, Path | None]:
         if regular.exists():
             return regular, bold if bold and bold.exists() else None
     return None, None
+
+
+# Sans police Unicode (serveur sans polices système, ex. Vercel) : équivalents Latin-1 plutôt que « ? »
+_LATIN1 = str.maketrans({"—": "-", "–": "-", "‑": "-", "’": "'", "‘": "'", "“": '"', "”": '"', "…": "...",
+                         "•": "-", "≤": "<=", "≥": ">=", "→": "->", " ": " ", " ": " ", "‏": ""})
 
 
 class _Report(FPDF):
@@ -294,7 +307,7 @@ class _Report(FPDF):
     def _t(self, text: str) -> str:
         if self.unicode:
             return text
-        return text.encode("latin-1", "replace").decode("latin-1")
+        return text.translate(_LATIN1).encode("latin-1", "replace").decode("latin-1")
 
     def header(self) -> None:
         self.set_fill_color(25, 90, 141)
@@ -371,7 +384,7 @@ def _reasons_text(raisons: list, lang: str) -> str:
 
 def write_pdf(path: Path, etude: ChatbotEtude, reponses: dict, analysis: dict) -> Path:
     settings = get_settings()
-    lang = pdf_lang(etude.langue)
+    lang = langue_du_rapport(etude.langue)
     tx = L[lang]
     demo = bool(analysis.get("demo", settings.demo_mode))
     pdf = _Report(lang, demo)

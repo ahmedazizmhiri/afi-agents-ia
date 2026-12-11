@@ -1,0 +1,4 @@
+# Déploiement Vercel : le préréglage FastAPI lit les dépendances à la racine du dépôt.
+# Une seule liste à maintenir : celle du backend.
+fastapi>=0.115
+-r backend/requirements.txt

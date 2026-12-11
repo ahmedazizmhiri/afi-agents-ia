@@ -1,0 +1,25 @@
+# Vercel CLI : seuls les fichiers ci-dessous sont envoyés (liste d'autorisation).
+# Les données réelles de l'AFI (backend/data/private, backend/var, exports .sql, bases .db) ne quittent
+# jamais le poste, même si `vercel deploy` est lancé depuis une copie de travail qui les contient.
+/*
+!index.py
+!requirements.txt
+!.python-version
+!backend
+!frontend
+
+backend/data/private
+backend/var
+backend/tests
+backend/.venv
+backend/.pytest_cache
+backend/.env
+backend/.env.*
+**/__pycache__
+**/*.sql
+**/*.db
+**/*.sqlite
+**/*.sqlite3
+**/*.xlsx
+**/*.xls
+**/*.pdf

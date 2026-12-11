@@ -71,7 +71,7 @@ cd backend
 .venv\Scripts\python -m pytest -q        # Windows (Linux : .venv/bin/python)
 ```
 
-363 tests : 199 pour Dalila, 14 pour sa voix hébergée, 98 pour Marchés publics, 32 pour la sécurité
+364 tests : 200 pour Dalila, 14 pour sa voix hébergée, 98 pour Marchés publics, 32 pour la sécurité
 d'exploitation (SSO, HTTPS, sauvegardes) et 20 pour les scénarios de conversation du guide d'évaluation. Le test d'aller-retour avec les vrais modèles vocaux ne s'exécute que
 si `AFI_TEST_MODELES_VOIX` désigne leur dossier. Voir [docs/recette.md](docs/recette.md), qui fait le lien
 entre chaque critère de recette du cahier de conception et le test qui le vérifie.
@@ -229,6 +229,8 @@ est transmis encadré comme document non fiable.
   import du plan prévisionnel de passation
 - [docs/exploitation.md](docs/exploitation.md) — HTTPS, SSO/MFA, sauvegarde et restauration, voix hébergée,
   liste de contrôle
+- [docs/deploiement-vercel.md](docs/deploiement-vercel.md) — démonstration en ligne sur Vercel (données de
+  démonstration seulement) et ses limites
 - [docs/recette.md](docs/recette.md) — critères de recette et tests associés
 - [docs/demonstration-jury.md](docs/demonstration-jury.md) — déroulé de démonstration, critère par critère du
   guide d'évaluation
@@ -250,4 +252,5 @@ frontend/
   supervision/   supervision de Dalila (agents AFI)
   marches/       espace interne Marchés publics
 deploy/          nginx (HTTPS), service systemd, sauvegarde quotidienne
+index.py         point d'entrée de la démonstration en ligne sur Vercel (avec requirements.txt, .vercelignore)
 ```

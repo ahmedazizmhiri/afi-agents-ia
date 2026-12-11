@@ -1,6 +1,6 @@
 # Critères de recette et tests associés
 
-Pour lancer les tests : `cd backend && .venv\Scripts\python -m pytest -q`. Résultat : 363 tests, durée inférieure
+Pour lancer les tests : `cd backend && .venv\Scripts\python -m pytest -q`. Résultat : 364 tests, durée inférieure
 à 15 secondes, sans LLM ni réseau. Le test d'aller-retour avec les vrais modèles vocaux est ignoré, sauf si
 `AFI_TEST_MODELES_VOIX` désigne le dossier produit par `python -m app.dalila.voice telecharger`.
 
@@ -35,6 +35,7 @@ Pour lancer les tests : `cd backend && .venv\Scripts\python -m pytest -q`. Résu
 | Non-régression multilingue (36 cas) | `test_jeu_de_non_regression_complet` |
 | Ontologie valide (Turtle), cohérente (OWL RL), interrogeable en SPARQL en lecture seule | `test_ontologie_valide_et_interrogeable` |
 | Étude de projet en 10 questions, rapport PDF, pas de traversée de chemin | `test_etude_de_projet_10_questions_et_pdf`, `test_etude_annulable` |
+| Rapport PDF sur un serveur sans police Unicode (ex. Vercel) : signes en Latin-1, arabe remplacé par le français | `test_rapport_pdf_sans_police_unicode` |
 | Accès réservés (sources, apprentissage) | `test_sources_reservees_aux_agents`, `test_apprentissage_reserve_aux_agents_afi` |
 
 ### Import du référentiel AFI
