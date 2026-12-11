@@ -2,7 +2,7 @@
 
 Usage :  python -m app.marches.import_plan data/private/plan_2026.yaml [--base sqlite:///…]
 
-Le fichier réel reste dans `backend/data/private/` (ignoré par git). Format attendu (exemple fictif dans
+Le fichier réel reste dans `backend/data/private/` (ignoré par git). Format attendu (exemple dans
 `backend/tests/data/plan_fictif.yaml`) :
 
     annee: 2026
@@ -21,7 +21,7 @@ Le fichier réel reste dans `backend/data/private/` (ignoré par git). Format at
         marche_ref: AO-2026-01 # facultatif : lien avec un marché suivi
         jalons: {cahier_charges: "2026-02", lancement: "2026-03", …, demarrage: "2026-07"}
 
-L'import REMPLACE les lignes de la même année (y compris les lignes de démonstration). L'avancement saisi et le
+L'import REMPLACE les lignes de la même année (y compris les lignes du jeu de départ). L'avancement saisi et le
 lien avec un marché sont repris pour les lignes dont le numéro et l'objet sont inchangés ; les autres sont
 signalés dans le rapport (les saisies restent dans le journal d'audit, action `plan.jalon`). Il est journalisé.
 """

@@ -1,4 +1,4 @@
-"""Harnais de test : base SQLite isolée, LLM désactivé, données de démonstration chargées."""
+"""Harnais de test : base SQLite isolée, LLM désactivé, jeu de données de départ chargé."""
 from __future__ import annotations
 
 import os

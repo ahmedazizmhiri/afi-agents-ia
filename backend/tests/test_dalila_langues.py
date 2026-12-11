@@ -100,7 +100,7 @@ def test_reponse_arabe_avec_noms_et_ponctuation_arabes(db, variante):
     message = _rendu(db, RECHERCHE, variante)
     assert "(صفاقس)" in message and "(Sfax)" not in message
     assert "؛" in message and "; " not in message
-    assert "ZI Démo Sfax A" in message  # noms de zones jamais traduits
+    assert "ZI Sfax A" in message  # noms de zones jamais traduits
 
 
 @pytest.mark.parametrize("variante,attendu,absent", [

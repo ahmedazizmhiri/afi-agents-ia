@@ -1,43 +1,43 @@
-# Comptes de DÉMONSTRATION uniquement (aucune personne réelle).
+# Comptes locaux à jeton (aucune personne réelle), pour un poste sans SSO.
 # En production, l'authentification passe par le SSO/MFA de l'AFI ; ce fichier n'est pas chargé.
 users:
-  demo-agent-afi:
+  afi-agent:
     id: u-agent
     name: "Agent AFI"
     role: agent_afi
-  demo-admin:
+  afi-admin:
     id: u-admin
     name: "Administrateur"
     role: administrateur
-  demo-acheteur:
+  afi-acheteur:
     id: u-acheteur
     name: "Service des marchés"
     role: acheteur
     directions: ["DAF", "DT"]
     confidentialite: 2
-  demo-chef-projet:
+  afi-chef-projet:
     id: u-dt
     name: "Chef de projet — Direction technique"
     role: direction_technique
     directions: ["DT"]
     confidentialite: 1
-  demo-finances:
+  afi-finances:
     id: u-dfc
     name: "Direction financière"
     role: direction_financiere
     directions: ["DAF", "DT"]
     confidentialite: 2
-  demo-commission-eval:
+  afi-commission:
     id: u-ceval
     name: "Commission d'évaluation"
     role: commission_evaluation
     confidentialite: 2
-  demo-juriste:
+  afi-juriste:
     id: u-jur
     name: "Administrateur juridique"
     role: admin_juridique
     confidentialite: 3
-  demo-dg:
+  afi-dg:
     id: u-dg
     name: "Direction Générale"
     role: direction_generale

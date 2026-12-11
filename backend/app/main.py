@@ -30,7 +30,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 
 
 def bootstrap() -> None:
-    """Crée le schéma et charge les données de démonstration si la base est vide."""
+    """Crée le schéma et charge le jeu de données de départ si la base est vide."""
     db.create_all()
     with db.session() as s:
         dalila_seed.seed(s)
@@ -66,7 +66,7 @@ def create_app() -> FastAPI:
     app = FastAPI(
         title="AFI — Agents IA (Dalila & Marchés publics)",
         version="0.1.0",
-        description="Prototype Hackathon AGENTIC. Faits séparés de la génération ; décisions réservées aux humains.",
+        description="Agents IA de l'AFI : Dalila (investisseurs) et Marchés publics. Les chiffres viennent des moteurs de calcul ; les décisions restent aux personnes habilitées.",
         lifespan=lifespan,
         docs_url="/docs" if docs else None,
         redoc_url="/redoc" if docs else None,

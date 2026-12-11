@@ -417,7 +417,7 @@
                                         onclick: () => focusLot(id) }));
       } else if (m[5]) {
         const url = m[5].startsWith("/") ? m[5] : "#";
-        container.append(el("a", { class: "pdf-link", href: url, target: "_blank", rel: "noopener", text: "📄 " + m[6] }));
+        container.append(el("a", { class: "pdf-link", href: url, target: "_blank", rel: "noopener", text: m[6] }));
       }
       last = m.index + m[0].length;
     }
@@ -606,7 +606,7 @@
     if (data.mission?.id) msg.append(missionPanel(data.mission.id));
     const meta = el("div", { class: "meta", dir: "ltr" });
     if (data.source) meta.append(el("span", { text: "Source : " + data.source }));
-    if (state.tts && data.tts?.notice) meta.append(el("span", { class: "notice", text: "🔊 " + data.tts.notice }));
+    if (state.tts && data.tts?.notice) meta.append(el("span", { class: "notice", text: data.tts.notice }));
     const up = el("button", { type: "button", class: "fb", "aria-pressed": "false", title: "Réponse utile", text: "👍" });
     const down = el("button", { type: "button", class: "fb", "aria-pressed": "false", title: "Réponse pas utile", text: "👎" });
     const vote = (avis, btn, other) => {

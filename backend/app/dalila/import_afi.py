@@ -229,7 +229,7 @@ def _vider_referentiel(db: Session) -> None:
     db.execute(delete(Zone))
     db.execute(delete(Procedure))
     db.execute(delete(ChatbotConnaissance))
-    db.execute(delete(ChatbotSource).where(ChatbotSource.url.like("demo://%")))
+    db.execute(delete(ChatbotSource).where(ChatbotSource.url.like("demo://%") | ChatbotSource.url.like("interne://%")))
     db.flush()
 
 
@@ -272,7 +272,7 @@ def importer(db: Session, tables: dict[str, list[dict]], aujourd_hui: date | Non
     if db.execute(select(Gouvernorat)).first() is None:
         seed_base(db)
     _vider_referentiel(db)
-    # Les groupes de développement régional de la démonstration sont fictifs : l'information réelle est par zone
+    # Les groupes de développement régional du jeu de départ sont provisoires : l'information réelle est par zone
     for g in db.execute(select(Gouvernorat)).scalars():
         g.groupe_zdr = None
     govs = {g.code: g for g in db.execute(select(Gouvernorat)).scalars()}

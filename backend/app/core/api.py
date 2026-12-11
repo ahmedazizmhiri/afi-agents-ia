@@ -1,4 +1,4 @@
-"""Routes transverses : identité, santé, comptes de démonstration, journal d'audit."""
+"""Routes transverses : identité, santé, comptes locaux, journal d'audit."""
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query, Request

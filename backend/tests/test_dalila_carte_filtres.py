@@ -40,7 +40,7 @@ def test_bornes_de_surface_de_prix_et_de_budget(client, db):
     data = client.get(URL, params={"surface_min": 1000, "surface_max": 5000, "prix_m2_max": 120,
                                    "budget_max": 400_000}).json()
     retenus = _lots_retenus(data)
-    assert retenus, "les données de démonstration doivent offrir au moins un lot dans ces bornes"
+    assert retenus, "le jeu de départ doit offrir au moins un lot dans ces bornes"
     for lot_id in retenus:
         lot = lots[lot_id]
         assert 1000 <= lot.superficie_m2 <= 5000
@@ -81,7 +81,7 @@ def test_activite_interdite_ecarte_la_zone(client, db):
     retenues = {z["id"]: z for z in data["zones"]}
     zones_proposees = {lot.zone for lot in _proposes(db)}
     interdites = {z.id for z in zones_proposees if tools.zone_allows(z, "textile") is False}
-    assert interdites, "les données de démonstration interdisent le textile dans au moins une zone"
+    assert interdites, "le jeu de départ interdit le textile dans au moins une zone"
     assert not interdites & retenues.keys()
     assert data["zones_activite_interdite"] == len(interdites)
     for zone in zones_proposees:

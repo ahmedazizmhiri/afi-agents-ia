@@ -6,7 +6,7 @@ import pytest
 from app.dalila.lang import detect
 from app.dalila.nlu import build_index, parse
 
-INDEX = build_index([(8, "ZI Démo Sfax A"), (9, "ZI Démo Sfax B")])
+INDEX = build_index([(8, "ZI Sfax A"), (9, "ZI Sfax B")])
 
 
 @pytest.mark.parametrize("text,lang,script", [
@@ -87,13 +87,13 @@ def test_aide_ou_incitations(text, intent):
 
 
 @pytest.mark.parametrize("text,intent", [
-    ("fiche de la ZI Démo Sfax A", "zone_info"), ("ZI Démo Sfax A", "zone_info"),
-    ("infos sur ZI Démo Sfax A", "zone_info"), ("tell me about ZI Démo Sfax A", "zone_info"),
-    ("معلومات عن ZI Démo Sfax A", "zone_info"),
+    ("fiche de la ZI Sfax A", "zone_info"), ("ZI Sfax A", "zone_info"),
+    ("infos sur ZI Sfax A", "zone_info"), ("tell me about ZI Sfax A", "zone_info"),
+    ("معلومات عن ZI Sfax A", "zone_info"),
     # Avec un critère de lot ou un mot de recherche : une recherche dans la zone
-    ("terrains à ZI Démo Sfax A", "search"), ("ZI Démo Sfax A 3000 m2", "search"),
-    ("le moins cher à ZI Démo Sfax A", "search"), ("lots aux enchères à ZI Démo Sfax A", "search"),
-    ("comparer ZI Démo Sfax A et ZI Démo Sfax B", "compare"), ("textile autorisé à ZI Démo Sfax A ?", "compatibility"),
+    ("terrains à ZI Sfax A", "search"), ("ZI Sfax A 3000 m2", "search"),
+    ("le moins cher à ZI Sfax A", "search"), ("lots aux enchères à ZI Sfax A", "search"),
+    ("comparer ZI Sfax A et ZI Sfax B", "compare"), ("textile autorisé à ZI Sfax A ?", "compatibility"),
 ])
 def test_fiche_de_zone_ou_recherche(text, intent):
     p = parse(text, "fr", INDEX)

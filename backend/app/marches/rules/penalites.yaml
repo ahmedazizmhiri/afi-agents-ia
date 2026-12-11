@@ -36,5 +36,5 @@ regle:
   validated_at: null
   commentaire: >-
     Formule : retard (jours) × taux contractuel × montant HT, plafonnée à 5 % du montant final HT. Le montant
-    TTC n'est jamais utilisé comme base. Les retards partiels (tranches) suivent la même formule ; le prototype ne
+    TTC n'est jamais utilisé comme base. Les retards partiels (tranches) suivent la même formule ; le moteur ne
     calcule aujourd'hui que le retard sur le délai global d'exécution.

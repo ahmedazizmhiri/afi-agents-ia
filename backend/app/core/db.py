@@ -1,4 +1,4 @@
-"""Accès base de données (SQLAlchemy 2). SQLite par défaut pour la démo, MariaDB via AFI_DATABASE_URL."""
+"""Accès base de données (SQLAlchemy 2). SQLite par défaut (poste local), MariaDB via AFI_DATABASE_URL."""
 from __future__ import annotations
 
 import logging

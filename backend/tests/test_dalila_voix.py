@@ -215,11 +215,11 @@ def test_service_occupe(client, hosted, monkeypatch):
 
 def test_lecture_hebergee(client, hosted):
     _, syn = hosted
-    texte = "Voici [[ZONE:3:ZI Démo Sfax A]] et le lot [[LOT:12:SFX-A-07]]. ✅ [[CHOIX:Voir les procédures]]"
+    texte = "Voici [[ZONE:3:ZI Sfax A]] et le lot [[LOT:12:SFX-A-07]]. ✅ [[CHOIX:Voir les procédures]]"
     r = client.post("/carte/voix/lecture", json={"texte": texte, "langue": "fr-FR"})
     assert r.status_code == 200 and r.headers["content-type"] == "audio/wav" and r.content[:4] == b"RIFF"
     assert r.headers["cache-control"] == "no-store"
-    assert syn.calls[-1] == ("Voici ZI Démo Sfax A et le lot SFX-A-07.", "fr")
+    assert syn.calls[-1] == ("Voici ZI Sfax A et le lot SFX-A-07.", "fr")
     # Même texte : servi depuis le cache, pas de nouvelle synthèse
     client.post("/carte/voix/lecture", json={"texte": texte, "langue": "fr-FR"})
     assert len(syn.calls) == 1

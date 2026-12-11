@@ -41,7 +41,7 @@ l'orchestration et les garde-fous, pas la qualité d'un modèle réel. Le test d
 
 ### Import du référentiel AFI
 
-Sur un export fictif (`tests/data/afi_mini.sql`) qui reproduit la structure d'afi.sql
+Sur un export de test (`tests/data/afi_mini.sql`) qui reproduit la structure d'afi.sql
 (`tests/test_dalila_import.py`) :
 
 | Critère | Test |
@@ -52,7 +52,7 @@ Sur un export fictif (`tests/data/afi_mini.sql`) qui reproduit la structure d'af
 | Zones, lots, contours et capacités des réseaux | `test_import_zones_lots_et_reseaux` |
 | Ni acquéreurs, ni projets, ni questions des visiteurs dans la base importée | `test_import_ne_reprend_aucune_donnee_personnelle` |
 | Procédures tirées des fiches de l'AFI ; champ absent laissé vide | `test_import_procedures_connaissances_sources` |
-| Réponses sans mention de démonstration ; liste des zones ; « zone subventionnée » | `test_dalila_reponses_sans_mention_demo`, `test_dalila_zone_subventionnee` |
+| Réponses sans bandeau d'avertissement ; liste des zones ; « zone subventionnée » | `test_dalila_reponses_sans_mention_demo`, `test_dalila_zone_subventionnee` |
 | Zone homonyme d'un gouvernorat : le gouvernorat reste compris | `test_dalila_lieu_homonyme_du_gouvernorat`, `test_noms_de_zones` (12 cas) |
 | Cahier des charges absent : rien n'est présumé ; avantages par zone sans taux inventé, source TIA | `test_dalila_fiche_compatibilite_avantages` |
 | Lot vendu sans prix ; lot cité par son numéro dans la zone ; lot introuvable | `test_dalila_lots_par_reference_et_numero`, `test_references_et_numeros_de_lots` |
@@ -134,7 +134,7 @@ Les fichiers sont `test_marches_engines.py` (48 tests), `test_marches_api.py` (1
 - l'injection dans un document importé ;
 - l'intégrité du journal d'audit.
 
-Pénalités de retard et plan prévisionnel, sur des données fictives seulement :
+Pénalités de retard et plan prévisionnel, sur des données de test :
 
 | Critère | Test |
 |---|---|
@@ -152,8 +152,8 @@ Pénalités de retard et plan prévisionnel, sur des données fictives seulement
 
 ## Scénarios du guide d'évaluation : conversation
 
-Le fichier est `test_conversation_jury.py` (20 tests), sur les données de démonstration (fictives). Le
-déroulé de démonstration correspondant est dans [demonstration-jury.md](demonstration-jury.md).
+Le fichier est `test_conversation_jury.py` (20 tests), sur le jeu de données de départ. Le
+déroulé de présentation correspondant est dans [presentation-jury.md](presentation-jury.md).
 
 | Critère | Test |
 |---|---|
@@ -238,7 +238,7 @@ est simulé, mais ses jetons RS256 sont réellement signés et il contrôle PKCE
 |---|---|
 | Connexion SSO complète : cookie `HttpOnly; Secure; SameSite=Lax`, empreinte seule en base, trace d'audit | `test_connexion_sso_complete` |
 | Jeton anti-CSRF exigé, déconnexion avec révocation et lien de déconnexion de l'IdP | `test_csrf_et_deconnexion` |
-| Jetons de démonstration refusés quand le SSO est actif | `test_jetons_de_demo_refuses_avec_le_sso` |
+| Jetons locaux refusés quand le SSO est actif | `test_jetons_de_demo_refuses_avec_le_sso` |
 | Expiration après inactivité et après la durée maximale | `test_session_expiree_ou_inactive` |
 | Nouvelle connexion dans le même navigateur : l'ancienne session est révoquée | `test_nouvelle_connexion_revoque_l_ancienne_session` |
 | MFA exigée (`amr` ou `acr`), refus journalisé | `test_mfa_exigee`, `test_mfa_par_acr` |
@@ -253,11 +253,11 @@ est simulé, mais ses jetons RS256 sont réellement signés et il contrôle PKCE
 | Leaflet chargé avec contrôle d'intégrité (SRI) | `test_leaflet_charge_avec_controle_d_integrite` |
 | Sauvegarde chiffrée, vérifiée, restaurée à l'identique ; jamais d'écrasement | `test_sauvegarde_chiffree_verifiee_puis_restauree` |
 | Archive altérée ou mauvaise clé détectée ; altération d'une archive en clair détectée | `test_archive_alteree_ou_mauvaise_cle`, `test_archive_en_clair_alteree_detectee` |
-| Chiffrement obligatoire hors mode démo | `test_production_exige_le_chiffrement` |
+| Chiffrement obligatoire hors mode local | `test_production_exige_le_chiffrement` |
 | Rotation des archives, ancres conservées | `test_retention_et_ancres` |
 | Réécriture du journal détectée par les ancres | `test_controle_du_journal_par_les_ancres` |
 | Ligne de commande et codes de retour | `test_ligne_de_commande` |
-| Démonstration Vercel : dépendances alignées sur le backend, données réelles exclues de l'envoi | `test_deploiement_vercel_dependances_et_exclusions` |
+| Mise en ligne Vercel : dépendances alignées sur le backend, données réelles exclues de l'envoi | `test_deploiement_vercel_dependances_et_exclusions` |
 
 ## Vérification de l'interface
 
@@ -313,4 +313,4 @@ La mascotte 3D de Dalila a été contrôlée dans Chrome (1500 px) par captures 
 - regard : la tête et les yeux suivent le pointeur ;
 - logo de l'AFI dans les trois en-têtes, sur le badge de la mascotte et dans le rapport PDF ;
 - mode compact (bouton ▴) : portrait rond, choix restauré au rechargement ;
-- aucun bandeau ni mention « démonstration » sur les trois écrans, et aucune erreur JavaScript.
+- aucun bandeau d'avertissement sur les trois écrans, et aucune erreur JavaScript.

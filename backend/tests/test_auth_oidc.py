@@ -157,7 +157,7 @@ def test_csrf_et_deconnexion(idp, browser, db):
 
 
 def test_jetons_de_demo_refuses_avec_le_sso(idp, browser):
-    r = browser.get("/api/me", headers={"Authorization": "Bearer demo-admin"})
+    r = browser.get("/api/me", headers={"Authorization": "Bearer afi-admin"})
     assert r.status_code == 401
     assert browser.get("/api/demo/users").json() == []
 
@@ -284,7 +284,7 @@ def test_configurations_refusees_au_demarrage(monkeypatch):
         assert check_settings(base) == []
         from dataclasses import replace
 
-        assert any("jetons de démonstration sont publics" in p
+        assert any("jetons locaux sont publics" in p
                    for p in check_settings(replace(base, demo_mode=False)))
         assert any("HTTPS" in p for p in check_settings(replace(base, auth_mode="oidc",
                                                                  public_url="http://agents.afi.test")))
@@ -303,7 +303,7 @@ def test_configurations_refusees_au_demarrage(monkeypatch):
 
 def test_mode_demo_inchange(client):
     assert client.get("/auth/login", follow_redirects=False).status_code == 404
-    me = client.get("/api/me", headers={"Authorization": "Bearer demo-agent-afi"}).json()
+    me = client.get("/api/me", headers={"Authorization": "Bearer afi-agent"}).json()
     assert me["auth_mode"] == "demo" and "csrf" not in me
 
 

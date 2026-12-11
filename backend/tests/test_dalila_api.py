@@ -19,7 +19,7 @@ from app.dalila.lexicon import SERVICES
 from app.dalila.models import ChatbotLog, ChatbotSource, LearningCandidate, Lot
 
 LOT_TAG = re.compile(r"\[\[LOT:(\d+):([^\]]+)\]\]")
-AGENT = auth("demo-agent-afi")
+AGENT = auth("afi-agent")
 
 
 def chat(client, message, lang=None, session=None, **ctx):
@@ -118,7 +118,7 @@ def test_arabe_affiche_de_droite_a_gauche_et_dialecte_lu_en_arabe_standard(clien
 def test_les_noms_de_zones_ne_sont_jamais_traduits(client):
     for lang in ("en", "ar", "de"):
         d = chat(client, QUESTIONS_8_LANGUES[lang], lang=lang)
-        assert "ZI Démo Sfax" in d["message"]
+        assert "ZI Sfax" in d["message"]
 
 
 def test_relance_reprend_les_criteres(client):
@@ -135,7 +135,7 @@ def test_aide_seule_presente_dalila(client):
 
 
 def test_fiche_de_zone(client, db):
-    d = chat(client, "fiche de la ZI Démo Sfax A")
+    d = chat(client, "fiche de la ZI Sfax A")
     assert d["action"] == "fiche_zone", d["message"]
     assert "[[ZONE:" in d["message"] and "DT/m²" in d["message"] and "[[LOT:" not in d["message"]
 
@@ -143,13 +143,13 @@ def test_fiche_de_zone(client, db):
 def test_zone_citee_apres_une_recherche_reprend_les_criteres(client):
     session = uuid.uuid4().hex
     chat(client, "terrain de 3000 m2 à Sfax", session=session)
-    d = chat(client, "et dans la ZI Démo Sousse A ?", session=session)
+    d = chat(client, "et dans la ZI Sousse A ?", session=session)
     assert d["action"] == "recherche" and "(2 400–4 500 m²)" in d["message"], d["message"]  # surface reprise
     zones = set(re.findall(r"\[\[ZONE:\d+:([^\]]+)\]\]", d["message"]))
-    assert zones == {"ZI Démo Sousse A"}, d["message"]  # Sfax remplacé par la zone citée, sans assouplir le lieu
+    assert zones == {"ZI Sousse A"}, d["message"]  # Sfax remplacé par la zone citée, sans assouplir le lieu
     s = chat(client, "et à Sfax ?", session=session)
     assert all("Sfax" in z for z in re.findall(r"\[\[ZONE:\d+:([^\]]+)\]\]", s["message"])), s["message"]
-    f = chat(client, "fiche de la ZI Démo Sousse A", session=session)
+    f = chat(client, "fiche de la ZI Sousse A", session=session)
     assert f["action"] == "fiche_zone", f["message"]
 
 
@@ -218,7 +218,7 @@ def test_adresses_internes_refusees():
 
 def test_sources_reservees_aux_agents(client):
     assert client.get("/api/dalila/sources").status_code == 401
-    assert client.get("/api/dalila/sources", headers=auth("demo-acheteur")).status_code == 403
+    assert client.get("/api/dalila/sources", headers=auth("afi-acheteur")).status_code == 403
     assert client.get("/api/dalila/sources", headers=AGENT).status_code == 200
 
 
@@ -292,7 +292,7 @@ def test_jamais_apprendre_un_prix_ou_une_regle(db):
 
 def test_apprentissage_reserve_aux_agents_afi(client):
     assert client.get("/api/dalila/apprentissage").status_code == 401
-    assert client.get("/api/dalila/apprentissage", headers=auth("demo-dg")).status_code == 403
+    assert client.get("/api/dalila/apprentissage", headers=auth("afi-dg")).status_code == 403
     assert client.get("/api/dalila/incomprises", headers=AGENT).status_code == 200
 
 

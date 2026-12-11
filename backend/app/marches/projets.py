@@ -28,8 +28,7 @@ TYPES: dict[str, dict[str, Any]] = {
               "roles": ["direction_generale", "conseil_administration"]},
 }
 
-BANDEAU = ("PROJET préparé par l'assistant IA — sans valeur décisionnelle. "
-           "À relire, compléter et valider par l'organe habilité.")
+BANDEAU = "PROJET — sans valeur décisionnelle avant validation par l'organe habilité."
 
 
 def statut_initial(type_: str) -> str:

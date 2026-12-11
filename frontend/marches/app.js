@@ -1,4 +1,4 @@
-/* Agent Marchés publics — interface interne de démonstration (vanilla JS, sans build).
+/* Agent Marchés publics — interface interne (vanilla JS, sans build).
  * Toutes les décisions restent humaines : l'interface n'expose aucun bouton « éliminer / attribuer / signer / payer ».
  * Tout texte venant de l'API est échappé avant insertion (esc). */
 (() => {
@@ -130,7 +130,7 @@
   const errBox = (r) => `<div class="alert">${r.status === 403 ? "Accès refusé — " : ""}${esc(errText(r))}</div>`;
 
   // ------------------------------------------------------------------------------------------ session
-  // Mode démo : comptes fictifs à jeton. Mode SSO : session du compte AFI (cookie HttpOnly + jeton anti-CSRF).
+  // Mode local : comptes à jeton. Mode SSO : session du compte AFI (cookie HttpOnly + jeton anti-CSRF).
   async function initSession() {
     const r = await api("/api/me");
     state.mode = r.ok && r.data ? r.data.auth_mode : "demo";
@@ -167,7 +167,7 @@
     const r = await api("/api/demo/users");
     const sel = $("#user-select");
     if (!r.ok || !Array.isArray(r.data) || !r.data.length) {
-      sel.innerHTML = "<option>Mode démo désactivé</option>";
+      sel.innerHTML = "<option>Aucun compte local</option>";
       return;
     }
     state.users = r.data.filter((u) => MARCHES_ROLES.includes(u.role));
@@ -371,7 +371,7 @@
   });
 
   // Analyse de document : extraction par le modèle, citations vérifiées par le serveur, contrôles par les règles
-  const DOC_STATUT = { retenu: "✅ retenu", ecarte: "⚠️ écarté", absent: "— absent" };
+  const DOC_STATUT = { retenu: "retenu", ecarte: "écarté", absent: "absent" };
   $("#doc-exemple").addEventListener("click", async () => {
     const r = await fetch("/static/marches/exemple_cahier_des_charges.txt");
     $("#form-doc").elements.texte.value = r.ok ? await r.text() : "";
@@ -465,7 +465,7 @@
     if (!state.markets.length) { tb.innerHTML = `<tr><td colspan="5" class="muted">Aucun marché dans votre périmètre.</td></tr>`; return; }
     tb.innerHTML = state.markets.map((m) => `<tr class="clickable ${m.reference === state.selectedRef ? "selected" : ""}" data-ref="${esc(m.reference)}">
       <td class="mono">${esc(m.reference)}</td><td>${esc(m.objet)}</td><td>${esc(m.phase_libelle)}</td>
-      <td>${esc(m.direction)}${m.confidentialite > 1 ? " 🔒" + m.confidentialite : ""}</td>
+      <td>${esc(m.direction)}${m.confidentialite > 1 ? ` <span class="muted">· conf. ${m.confidentialite}</span>` : ""}</td>
       <td>${m.alerte_max ? pill(m.alerte_max, ALERTE_LIB[m.alerte_max]) : pill("none", "—")}</td></tr>`).join("");
   }
   $("#markets-table").addEventListener("click", (e) => {
@@ -864,8 +864,8 @@
     const secs = ((a.duree_ms || 0) / 1000).toFixed(1).replace(".", ",");
     const ok = a.ok && steps.some((s) => s.ok);
     const head = ok
-      ? `🤖 Agent IA · ${steps.length} outil${steps.length > 1 ? "s" : ""} appelé${steps.length > 1 ? "s" : ""} · ${secs} s`
-      : `🤖 Agent IA : ${a.erreur || "aucun outil choisi"} — réponse par les règles`;
+      ? `Agent IA · ${steps.length} outil${steps.length > 1 ? "s" : ""} appelé${steps.length > 1 ? "s" : ""} · ${secs} s`
+      : `Agent IA : ${a.erreur || "aucun outil choisi"} — réponse par les règles`;
     const det = document.createElement("details");
     det.className = "agent-trace";
     det.dir = "ltr";
@@ -937,9 +937,8 @@
     return wrap;
   }
 
-  const WELCOME = "Bonjour. Je prépare, vérifie, calcule et trace ; je ne décide jamais. Posez votre question en français, "
-    + "en arabe, en tunisien ou en anglais. Je garde le fil de la conversation : « ce même marché », « en détail », "
-    + "« synthèse courte », « sous forme de tableau ». ↺ repart de zéro.\nمرحبا — نجم نعاونك بالعربية أو بالتونسي.";
+  const WELCOME = "Bonjour. Une question sur un marché : procédure, délais, pénalités, avancement ? "
+    + "Français, arabe, tunisien ou anglais.\nمرحبا — نجم نعاونك بالعربية أو بالتونسي.";
 
   function resetConversation() {
     state.contextes = {};
@@ -1098,7 +1097,6 @@
   const MISSION_CLS = { en_file: "rappel", planification: "rappel", en_cours: "rappel", en_attente_validation: "echeance",
     terminee: "ok", arretee: "none", echec: "ko", interrompue: "none" };
   const MISSION_ACTIFS = ["en_file", "planification", "en_cours"];
-  const ACTION_ICO = { tache: "📋", alerte: "🔔", courrier: "✉️", document: "📄", decision: "⚖️" };
   const ACTION_LIB = { tache: "Tâche", alerte: "Alerte", courrier: "Projet de courrier", document: "Projet de document",
     decision: "Décision demandée" };
   const ACTION_STATUT = { a_faire: "À faire", faite: "Faite", non_lue: "Non lue", lue: "Lue", projet: "Projet à valider",
@@ -1115,6 +1113,7 @@
     if (text !== undefined && text !== null) n.textContent = text;
     return n;
   };
+  const tag = (texte, cls) => el("span", `tag${cls ? " " + cls : ""}`, texte);
   const parseJson = (t) => { try { return JSON.parse(t); } catch (_) { return null; } };
   const paramsText = (p) => Object.entries(p || {}).filter(([, v]) => v !== "" && v !== null && v !== undefined)
     .map(([k, v]) => `${k}=${typeof v === "string" ? `« ${v} »` : v}`).join(", ");
@@ -1147,20 +1146,20 @@
       ` ${m.declencheur === "veille" ? "Veille autonome · " : ""}${m.modele || ""}${m.duree_s ? ` · ${String(m.duree_s).replace(".", ",")} s` : ""} · ${m.etapes_utilisees} étape(s)`);
     head.append(meta);
     wrap.append(head);
-    if (!compact) wrap.append(el("p", "mission-objectif", `🎯 ${m.objectif}`));
+    if (!compact) wrap.append(el("p", "mission-objectif", `Objectif : ${m.objectif}`));
     const etapes = m.etapes || [];
     const plan = etapes.find((e) => e.type === "plan");
     const revisions = etapes.filter((e) => e.type === "revision").length;
     if (plan) {
       const box = el("div", "mission-plan");
-      box.append(el("div", "step-title", revisions ? `🗺️ Plan de l'agent · révisé ${revisions} fois` : "🗺️ Plan de l'agent"));
+      box.append(el("div", "step-title", revisions ? `Plan de l'agent · révisé ${revisions} fois` : "Plan de l'agent"));
       if (plan.contenu) box.append(el("p", "muted", plan.contenu));
       const ol = el("ol");
       (m.plan || (plan.parametres || {}).plan || []).forEach((p) => ol.append(el("li", null, p)));
       box.append(ol);
       wrap.append(box);
     } else if (MISSION_ACTIFS.includes(m.statut)) {
-      wrap.append(el("p", "muted", "🗺️ L'agent établit son plan…"));
+      wrap.append(el("p", "muted", "L'agent établit son plan…"));
     }
     const ol = el("ol", "mission-steps");
     let courant = null;
@@ -1169,11 +1168,11 @@
       if (e.type === "pensee") {
         courant = el("li", "step");
         const t = el("div", "step-think");
-        t.append(el("span", "ico", "🧠"), " ", el("span", null, e.contenu || "…"));
+        t.append(tag("Pensée"), " ", el("span", null, e.contenu || "…"));
         courant.append(t);
         if (e.outil !== "terminer" && e.outil !== "reviser_plan") {
           const a = el("div", "step-act");
-          a.append(el("span", "ico", "🔧"), " ", el("b", null, e.libelle || e.outil), " ",
+          a.append(tag("Outil"), " ", el("b", null, e.libelle || e.outil), " ",
             el("code", null, `${e.outil}(${paramsText(e.parametres)})`));
           courant.append(a);
         }
@@ -1184,7 +1183,7 @@
       if (e.type === "observation" || e.type === "action") {
         const li = courant || ol.appendChild(el("li", "step"));
         const o = el("div", `step-obs ${e.type === "action" ? "done" : ""} ${e.ok ? "" : "ko"}`);
-        o.append(el("span", "ico", e.type === "action" ? "✅" : (e.ok ? "👁️" : "⚠️")), " ",
+        o.append(e.type === "action" ? tag("Fait", "ok") : (e.ok ? tag("Résultat") : tag("Échec", "ko")), " ",
           el("span", null, resumeObservation(e)));
         li.append(o);
         if (!compact && e.type === "observation" && e.ok) {
@@ -1202,8 +1201,7 @@
       if (e.type === "memoire" || e.type === "revision") {
         const li = el("li", `step step-${e.type}`);
         const lignes = e.type === "memoire" ? (e.contenu || "").split("\n").filter(Boolean) : ((e.parametres || {}).plan || []);
-        li.append(el("span", "ico", e.type === "memoire" ? "🗂️" : "🔁"), " ",
-          el("b", null, e.type === "memoire" ? "Mémoire : " : "Plan révisé : "),
+        li.append(tag(e.type === "memoire" ? "Mémoire" : "Plan révisé"), " ",
           el("span", null, e.type === "memoire" ? `${lignes.length} souvenir(s) sur ${((e.parametres || {}).cles || []).join(", ") || "ce dossier"}` : e.contenu));
         const liste = el(e.type === "memoire" ? "ul" : "ol", "step-list");
         lignes.forEach((x) => liste.append(el("li", null, x)));
@@ -1213,9 +1211,8 @@
         return;
       }
       const li = el("li", `step step-${e.type}`);
-      const ico = { decision_humaine: "👤", rapport: "📋", erreur: "⛔" }[e.type] || "•";
-      const lib = { decision_humaine: "Décision humaine", rapport: "Rapport de l'agent", erreur: "Incident" }[e.type] || e.type;
-      li.append(el("span", "ico", ico), " ", el("b", null, `${lib} : `), el("span", null, e.contenu));
+      const lib = { decision_humaine: "Décision", rapport: "Rapport", erreur: "Incident" }[e.type] || e.type;
+      li.append(tag(lib, e.type === "erreur" ? "ko" : (e.type === "rapport" ? "ok" : "")), " ", el("span", null, e.contenu));
       ol.append(li);
       courant = null;
     });
@@ -1240,7 +1237,7 @@
   function actionCard(a) {
     const card = el("div", `action-card t-${a.type}`);
     const h = el("div", "action-head");
-    h.append(el("span", "ico", ACTION_ICO[a.type] || "•"), " ", el("b", null, ACTION_LIB[a.type] || a.type), " ",
+    h.append(el("b", null, ACTION_LIB[a.type] || a.type), " ",
       el("span", `pill ${ACTION_CLS[a.statut] || "none"}`, ACTION_STATUT[a.statut] || a.statut));
     if (a.priorite === "haute") h.append(" ", el("span", "pill ko", "priorité haute"));
     card.append(h);
@@ -1266,8 +1263,8 @@
       const com = el("input");
       com.placeholder = "Commentaire (facultatif)";
       com.maxLength = 500;
-      const ok = el("button", "small", "✔ Approuver");
-      const ko = el("button", "small secondary", "✖ Rejeter");
+      const ok = el("button", "small", "Approuver");
+      const ko = el("button", "small secondary", "Rejeter");
       [ok, ko].forEach((b, i) => {
         b.type = "button";
         b.addEventListener("click", async () => {
@@ -1360,10 +1357,10 @@
     };
     box.classList.remove("muted");
     box.replaceChildren(
-      sec("⚖️ Décisions en attente", decisions, "Aucune décision en attente."),
-      sec("📋 Pour mon service", pourMoi, "Rien pour votre service."),
-      sec("✉️ Projets préparés par l'agent", projets, "Aucun projet en cours."),
-      sec("🔔 Autres tâches et alertes ouvertes", autres, "Aucune."),
+      sec("Décisions en attente", decisions, "Aucune décision en attente."),
+      sec("Pour mon service", pourMoi, "Rien pour votre service."),
+      sec("Projets préparés par l'agent", projets, "Aucun projet en cours."),
+      sec("Autres tâches et alertes ouvertes", autres, "Aucune."),
     );
   }
 
@@ -1452,7 +1449,7 @@
     open.addEventListener("click", () => { switchTab("agent"); showMission(id); });
     const render = (m) => {
       holder.replaceChildren(missionTimeline(m, { compact: true }), open);
-      if (m.rapport && !MISSION_ACTIFS.includes(m.statut)) holder.append(el("p", "chat-rapport", `📋 ${m.rapport}`));
+      if (m.rapport && !MISSION_ACTIFS.includes(m.statut)) holder.append(el("p", "chat-rapport", m.rapport));
       $("#chat-log").scrollTop = $("#chat-log").scrollHeight;
     };
     pollMission(id, render);

@@ -28,6 +28,9 @@ from ..core.config import get_settings
 from ..core.safety import html_to_text, sanitize_external
 from ..core.textnorm import normalize
 from .lexicon import COMMON_WORDS
+
+# Source interne (référentiel chargé en base, pas une page web) ; « demo:// » : ancien préfixe
+INTERNE = ("interne://", "demo://")
 from .models import ChatbotConnaissance, ChatbotSource, ChatbotSourceVersion
 
 MAX_BYTES = 5 * 1024 * 1024
@@ -102,8 +105,8 @@ class RefreshResult:
 
 def refresh_source(db: Session, src: ChatbotSource, fetcher: Fetcher | None = None,
                    actor: str = "systeme", role: str = "systeme") -> RefreshResult:
-    if src.url.startswith("demo://"):
-        return RefreshResult(src.id, src.url, "ignore", src.version, src.injection_detectee, "source de démonstration")
+    if src.url.startswith(INTERNE):
+        return RefreshResult(src.id, src.url, "ignore", src.version, src.injection_detectee, "source interne")
     fetcher = fetcher or http_fetch
     src.derniere_lecture = _now()
     try:
@@ -163,8 +166,8 @@ def add_source(db: Session, url: str, titre: str, kind: str, actor: str, role: s
 
 
 def set_active(db: Session, src: ChatbotSource, active: bool, actor: str, role: str) -> ChatbotSource:
-    if src.url.startswith("demo://"):
-        raise SourceError("La source de démonstration ne peut pas être activée")
+    if src.url.startswith(INTERNE):
+        raise SourceError("La source interne ne peut pas être activée")
     if src.active != active:
         src.active = active
         audit.append(db, actor=actor, role=role, module="dalila",
@@ -243,7 +246,7 @@ def find_knowledge(db: Session, text: str, theme_contient: str | None = None) ->
     if best is None:
         return None
     src = best.source
-    demo = bool(src and src.url.startswith("demo://"))
+    demo = bool(src and src.url.startswith(INTERNE))
     url = None if not src or demo or not src.url.startswith("http") else src.url
     return {"theme": best.theme, "reponse": best.reponse, "langue": best.langue, "demo": demo,
             "source_titre": src.titre if src else "AFI", "source_url": url}

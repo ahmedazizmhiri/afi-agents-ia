@@ -120,13 +120,13 @@ def test_dalila_aucun_outil_choisi_repli_sur_les_regles(db):
 
 
 def test_dalila_outil_inconnu_ne_casse_pas_la_reponse(db):
-    fake = FakeProvider([tools_turn(call("supprimer_base")), tools_turn(call("fiche_zone", lieu="ZI Démo Nabeul A")),
+    fake = FakeProvider([tools_turn(call("supprimer_base")), tools_turn(call("fiche_zone", lieu="ZI Nabeul A")),
                          text_turn("Voici la fiche de la zone.")])
-    r = dalila(db, "Parle-moi de la ZI Démo Nabeul A", fake, session="agent-inconnu")
+    r = dalila(db, "Parle-moi de la ZI Nabeul A", fake, session="agent-inconnu")
     etapes = r["agent"]["etapes"]
     assert etapes[0]["ok"] is False and etapes[0]["resultat"] == "outil inconnu"
     assert etapes[1]["outil"] == "fiche_zone" and etapes[1]["ok"]
-    assert "ZI Démo Nabeul A" in r["message"]
+    assert "ZI Nabeul A" in r["message"]
 
 
 def test_dalila_salutation_sans_appel_au_modele(db):
@@ -154,7 +154,7 @@ def test_dalila_api_publie_la_trace_de_l_agent(client, monkeypatch):
 
 
 # ------------------------------------------------------------------------------------------ Marchés publics
-def _marches(client, monkeypatch, fake, message, token="demo-dg", assistant="suivi", **extra):
+def _marches(client, monkeypatch, fake, message, token="afi-dg", assistant="suivi", **extra):
     monkeypatch.setattr(agent_ia, "get_provider", lambda: fake)
     r = client.post("/api/marches/assistant", headers=auth(token),
                     json={"assistant": assistant, "message": message, "date_reference": REF_DATE, **extra})
@@ -199,14 +199,14 @@ def test_marches_seuil_par_l_agent(client, monkeypatch):
     fake = FakeProvider([tools_turn(call("verifier_seuil", montant_dt=150000, montant_ttc=True,
                                          objet="matériel informatique")), text_turn("")])
     d = _marches(client, monkeypatch, fake, "Pour du matériel informatique à 150 000 DT TTC, quelle procédure ?",
-                 token="demo-acheteur", assistant="passation")
+                 token="afi-acheteur", assistant="passation")
     assert d["intention"] == "agent:verification_seuil"
     assert d["sources"]
 
 
 def test_marches_vue_dg_reservee_aux_habilites(client, monkeypatch):
     fake = FakeProvider([tools_turn(call("vue_direction")), text_turn("")])
-    d = _marches(client, monkeypatch, fake, "Quels marchés sont à risque cette semaine ?", token="demo-acheteur",
+    d = _marches(client, monkeypatch, fake, "Quels marchés sont à risque cette semaine ?", token="afi-acheteur",
                  assistant="suivi")
     assert "vue_direction" not in fake.calls[0]["tools"]
     assert d["agent"]["etapes"][0]["resultat"] == "outil inconnu"
@@ -336,7 +336,7 @@ def test_marches_reference_et_nombres_inventes_sont_ecartes(client, monkeypatch)
     fake = FakeProvider([tools_turn(call("prochaines_etapes", reference="AO-2026-04"),
                                     call("verifier_seuil", montant_dt=999999)), text_turn("")])
     d = _marches(client, monkeypatch, fake, "Quelles sont les prochaines étapes et quelle procédure ?",
-                 token="demo-acheteur", assistant="passation")
+                 token="afi-acheteur", assistant="passation")
     etapes = {e["outil"]: e for e in d["agent"]["etapes"]}
     assert "AO-2026-04" not in d["message"]
     assert etapes["verifier_seuil"]["ok"] is False and "non cité" in etapes["verifier_seuil"]["resultat"]
@@ -417,7 +417,7 @@ class FakeExtracteur(FakeProvider):
 
 def _analyser(client, monkeypatch, provider, **form):
     monkeypatch.setattr(analyse_document, "get_provider", lambda: provider)
-    r = client.post("/api/marches/documents/analyser", headers=auth("demo-acheteur"), **form)
+    r = client.post("/api/marches/documents/analyser", headers=auth("afi-acheteur"), **form)
     assert r.status_code == 200, r.text
     return r.json()
 
@@ -473,7 +473,7 @@ def test_analyse_document_pdf(client, monkeypatch, tmp_path):
 
 
 def test_analyse_document_vide_refusee(client):
-    r = client.post("/api/marches/documents/analyser", headers=auth("demo-acheteur"), data={"texte": "trop court"})
+    r = client.post("/api/marches/documents/analyser", headers=auth("afi-acheteur"), data={"texte": "trop court"})
     assert r.status_code == 422
 
 

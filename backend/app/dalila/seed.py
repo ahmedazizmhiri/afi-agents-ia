@@ -1,8 +1,9 @@
-"""Données de DÉMONSTRATION pour Dalila.
+"""Jeu de données de départ de Dalila.
 
-⚠ Les zones « ZI Démo … », leurs lots, prix, distances, groupes de développement régional et taux d'aide sont
-FICTIFS. Ils servent uniquement à démontrer le fonctionnement en l'absence de la base afi.sql dans ce dépôt
-public. Le référentiel réel est chargé depuis afi.sql par `python -m app.dalila.import_afi` (docs/donnees-et-import.md).
+Le dépôt public ne contient aucune donnée de l'AFI : les zones « ZI … » (lettre A ou B), leurs lots, prix,
+distances, groupes de développement régional et taux d'aide sont un jeu de départ, signalé en base
+(`demo = true`). Le référentiel de l'AFI se charge depuis afi.sql par `python -m app.dalila.import_afi`
+(docs/donnees-et-import.md).
 Les gouvernorats (noms, coordonnées approximatives des chefs-lieux) et les organismes sont des données publiques.
 """
 from __future__ import annotations
@@ -20,13 +21,13 @@ from .models import (Activite, ChatbotConnaissance, ChatbotSource, Commodite, Go
 
 DEMO_MAJ = date(2026, 12, 1)
 
-# Groupes de développement régional — PARAMÈTRE DE DÉMONSTRATION (à remplacer par la liste officielle)
+# Groupes de développement régional — valeurs provisoires (à remplacer par la liste officielle)
 GROUPES_ZDR_DEMO = {
     "zaghouan": 1, "beja": 1, "jendouba": 2, "kef": 2, "siliana": 2, "gabes": 1, "medenine": 1, "mahdia": 1,
     "kairouan": 2, "kasserine": 2, "sidi_bouzid": 2, "gafsa": 2, "tozeur": 2, "kebili": 2, "tataouine": 2,
 }
 
-# Activités (démo) : code, libellé, secteur, nuisance (0-3), sensible au voisinage
+# Activités : code, libellé, secteur, nuisance (0-3), sensible au voisinage
 ACTIVITES = [
     ("huilerie", "Huilerie (huile d'olive)", "agroalimentaire", 1, False),
     ("conserverie", "Conserverie alimentaire", "agroalimentaire", 1, True),
@@ -54,26 +55,26 @@ ACTIVITES = [
     ("logiciel", "Développement logiciel et services IT", "tic", 0, False),
 ]
 
-# Zones de démonstration : code, nom, gouvernorat, décalage (dlat, dlon), superficie ha, prix de base DT/m²,
+# Zones du jeu de départ : code, nom, gouvernorat, décalage (dlat, dlon), superficie ha, prix de base DT/m²,
 # secteurs autorisés, activités interdites, distances km (port, aeroport, autoroute, gare ; None = absent)
 ZONES = [
-    ("BZT-A", "ZI Démo Bizerte A", "bizerte", (-0.02, -0.12), 85, 85, ["mecanique", "electrique", "plastique", "logistique", "metallurgie", "emballage"], ["engrais", "tannerie"], (3, 65, 4, 6)),
-    ("BAR-A", "ZI Démo Ben Arous A", "ben_arous", (-0.03, 0.02), 60, 120, ["mecanique", "electrique", "plastique", "logistique", "emballage", "pharmaceutique", "agroalimentaire", "tic"], ["fonderie", "briqueterie", "peintures", "engrais", "tannerie"], (12, 18, 2, 3)),
-    ("NBL-A", "ZI Démo Nabeul A", "nabeul", (0.05, -0.12), 40, 70, ["agroalimentaire", "textile", "emballage", "bois"], ["fonderie", "engrais", "peintures"], (45, 50, 5, 2)),
-    ("ZAG-A", "ZI Démo Zaghouan A", "zaghouan", (-0.08, -0.05), 120, 45, ["materiaux", "metallurgie", "mecanique", "recyclage", "logistique", "plastique"], [], (70, 60, 8, 10)),
-    ("SOU-A", "ZI Démo Sousse A", "sousse", (0.04, -0.04), 90, 90, ["logistique", "mecanique", "electrique", "agroalimentaire", "plastique", "textile"], ["engrais", "tannerie"], (8, 15, 3, 4)),
-    ("SOU-B", "ZI Démo Sousse B", "sousse", (0.20, -0.10), 150, 70, ["logistique", "mecanique", "electrique", "metallurgie", "materiaux"], [], (30, 12, 2, 9)),
-    ("MON-A", "ZI Démo Monastir A", "monastir", (-0.06, -0.05), 55, 75, ["textile", "cuir", "emballage", "electrique"], ["fonderie", "engrais"], (20, 9, 10, 3)),
-    ("SFX-A", "ZI Démo Sfax A", "sfax", (0.03, -0.06), 110, 65, ["agroalimentaire", "chimie", "metallurgie", "plastique", "logistique", "materiaux"], [], (6, 10, 6, 7)),
-    ("SFX-B", "ZI Démo Sfax B", "sfax", (0.08, -0.10), 75, 55, ["agroalimentaire", "textile", "emballage", "logistique", "pharmaceutique", "tic"], ["fonderie", "engrais", "briqueterie", "tannerie"], (18, 14, 4, 12)),
-    ("KAI-A", "ZI Démo Kairouan A", "kairouan", (-0.04, 0.03), 80, 30, ["agroalimentaire", "textile", "materiaux", "bois"], ["engrais"], (60, 55, 25, 4)),
-    ("GAB-A", "ZI Démo Gabès A", "gabes", (0.03, -0.05), 140, 35, ["chimie", "materiaux", "metallurgie", "logistique", "agroalimentaire"], [], (5, 10, 8, 4)),
-    ("BEJ-A", "ZI Démo Béja A", "beja", (0.03, 0.04), 45, 28, ["agroalimentaire", "cuir", "bois", "emballage"], ["fonderie", "engrais"], (100, 110, 5, 3)),
-    ("KAS-A", "ZI Démo Kasserine A", "kasserine", (0.02, 0.05), 70, 15, ["textile", "materiaux", "agroalimentaire", "recyclage", "bois"], [], (200, 210, 120, 15)),
-    ("MED-A", "ZI Démo Médenine A", "medenine", (0.05, 0.03), 65, 25, ["agroalimentaire", "logistique", "materiaux", "tic"], ["engrais"], (30, 25, 60, None)),
+    ("BZT-A", "ZI Bizerte A", "bizerte", (-0.02, -0.12), 85, 85, ["mecanique", "electrique", "plastique", "logistique", "metallurgie", "emballage"], ["engrais", "tannerie"], (3, 65, 4, 6)),
+    ("BAR-A", "ZI Ben Arous A", "ben_arous", (-0.03, 0.02), 60, 120, ["mecanique", "electrique", "plastique", "logistique", "emballage", "pharmaceutique", "agroalimentaire", "tic"], ["fonderie", "briqueterie", "peintures", "engrais", "tannerie"], (12, 18, 2, 3)),
+    ("NBL-A", "ZI Nabeul A", "nabeul", (0.05, -0.12), 40, 70, ["agroalimentaire", "textile", "emballage", "bois"], ["fonderie", "engrais", "peintures"], (45, 50, 5, 2)),
+    ("ZAG-A", "ZI Zaghouan A", "zaghouan", (-0.08, -0.05), 120, 45, ["materiaux", "metallurgie", "mecanique", "recyclage", "logistique", "plastique"], [], (70, 60, 8, 10)),
+    ("SOU-A", "ZI Sousse A", "sousse", (0.04, -0.04), 90, 90, ["logistique", "mecanique", "electrique", "agroalimentaire", "plastique", "textile"], ["engrais", "tannerie"], (8, 15, 3, 4)),
+    ("SOU-B", "ZI Sousse B", "sousse", (0.20, -0.10), 150, 70, ["logistique", "mecanique", "electrique", "metallurgie", "materiaux"], [], (30, 12, 2, 9)),
+    ("MON-A", "ZI Monastir A", "monastir", (-0.06, -0.05), 55, 75, ["textile", "cuir", "emballage", "electrique"], ["fonderie", "engrais"], (20, 9, 10, 3)),
+    ("SFX-A", "ZI Sfax A", "sfax", (0.03, -0.06), 110, 65, ["agroalimentaire", "chimie", "metallurgie", "plastique", "logistique", "materiaux"], [], (6, 10, 6, 7)),
+    ("SFX-B", "ZI Sfax B", "sfax", (0.08, -0.10), 75, 55, ["agroalimentaire", "textile", "emballage", "logistique", "pharmaceutique", "tic"], ["fonderie", "engrais", "briqueterie", "tannerie"], (18, 14, 4, 12)),
+    ("KAI-A", "ZI Kairouan A", "kairouan", (-0.04, 0.03), 80, 30, ["agroalimentaire", "textile", "materiaux", "bois"], ["engrais"], (60, 55, 25, 4)),
+    ("GAB-A", "ZI Gabès A", "gabes", (0.03, -0.05), 140, 35, ["chimie", "materiaux", "metallurgie", "logistique", "agroalimentaire"], [], (5, 10, 8, 4)),
+    ("BEJ-A", "ZI Béja A", "beja", (0.03, 0.04), 45, 28, ["agroalimentaire", "cuir", "bois", "emballage"], ["fonderie", "engrais"], (100, 110, 5, 3)),
+    ("KAS-A", "ZI Kasserine A", "kasserine", (0.02, 0.05), 70, 15, ["textile", "materiaux", "agroalimentaire", "recyclage", "bois"], [], (200, 210, 120, 15)),
+    ("MED-A", "ZI Médenine A", "medenine", (0.05, 0.03), 65, 25, ["agroalimentaire", "logistique", "materiaux", "tic"], ["engrais"], (30, 25, 60, None)),
 ]
 
-# Occupants (lots vendus) pour démontrer l'alerte de voisinage
+# Occupants (lots vendus), utiles à l'alerte de voisinage
 OCCUPANTS = {"GAB-A": ["engrais", "briqueterie"], "SFX-A": ["fonderie", "huilerie"], "ZAG-A": ["fonderie"],
              "SOU-B": ["charpente_metallique"], "BZT-A": ["pieces_auto"], "KAI-A": ["confection"]}
 
@@ -128,9 +129,9 @@ SOURCES = [
 
 
 def _demo_source(db: Session) -> ChatbotSource:
-    src = db.execute(select(ChatbotSource).where(ChatbotSource.url == "demo://donnees-de-demonstration")).scalar_one_or_none()
+    src = db.execute(select(ChatbotSource).where(ChatbotSource.url == "interne://referentiel")).scalar_one_or_none()
     if src is None:
-        src = ChatbotSource(url="demo://donnees-de-demonstration", titre="Référentiel des zones et des lots", type="url",
+        src = ChatbotSource(url="interne://referentiel", titre="Référentiel des zones et des lots", type="url",
                             active=False, contenu="Zones, lots et procédures du référentiel.", dernier_statut="ok", version=1)
         db.add(src)
         db.flush()
@@ -138,7 +139,7 @@ def _demo_source(db: Session) -> ChatbotSource:
 
 
 def seed(db: Session) -> None:
-    """Base vide : données publiques (gouvernorats, commodités, organismes) puis référentiel de démonstration."""
+    """Base vide : données publiques (gouvernorats, commodités, organismes) puis jeu de départ."""
     if db.execute(select(func.count()).select_from(Gouvernorat)).scalar_one() > 0:
         return
     seed_base(db, groupes_zdr=GROUPES_ZDR_DEMO)
@@ -147,7 +148,7 @@ def seed(db: Session) -> None:
 
 
 def seed_base(db: Session, groupes_zdr: dict[str, int] | None = None) -> None:
-    """Données publiques communes à la démonstration et au référentiel réel (sans zones ni lots)."""
+    """Données publiques communes au jeu de départ et au référentiel de l'AFI (sans zones ni lots)."""
     groupes_zdr = groupes_zdr or {}
     for i, (code, fr, ar, en, lat, lon, _variants) in enumerate(GOUVERNORATS, start=1):
         db.add(Gouvernorat(id=i, code=code, nom_fr=fr, nom_ar=ar, nom_en=en, lat=lat, lon=lon,
@@ -165,7 +166,7 @@ def seed_base(db: Session, groupes_zdr: dict[str, int] | None = None) -> None:
 
 
 def seed_demo(db: Session) -> None:
-    """Référentiel FICTIF : zones « ZI Démo … », lots, procédures et fiches de connaissance de démonstration."""
+    """Jeu de départ : zones « ZI … », lots, procédures et fiches de connaissance."""
     rng = random.Random(2026)
     govs = {g.code: g for g in db.execute(select(Gouvernorat)).scalars()}
     commodites = {c.code: c for c in db.execute(select(Commodite)).scalars()}

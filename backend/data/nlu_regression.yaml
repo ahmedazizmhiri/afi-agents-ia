@@ -34,6 +34,6 @@ cases:
   - {text: "aide", lang: fr, expected: help}
   - {text: "j'ai besoin d'aide", lang: fr, expected: help}
   - {text: "quelles aides à Kairouan ?", lang: fr, expected: incentives, gov: kairouan}
-  - {text: "fiche de la ZI Démo Sfax A", lang: fr, expected: zone_info}
-  - {text: "ZI Démo Sousse A", lang: fr, expected: zone_info}
-  - {text: "terrains à ZI Démo Sfax A", lang: fr, expected: search}
+  - {text: "fiche de la ZI Sfax A", lang: fr, expected: zone_info}
+  - {text: "ZI Sousse A", lang: fr, expected: zone_info}
+  - {text: "terrains à ZI Sfax A", lang: fr, expected: search}

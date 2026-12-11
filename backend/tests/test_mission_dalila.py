@@ -18,7 +18,7 @@ from app.dalila import mission_dalila as md
 
 from conftest import auth
 
-AGENT_AFI = auth("demo-agent-afi")
+AGENT_AFI = auth("afi-agent")
 SESSION = "session-test-0001"
 OBJECTIF = ("Je veux installer une usine textile d'environ 2 000 m² à Sousse ou Monastir avec un budget de "
             "400 000 DT : trouve-moi le meilleur terrain et prépare mon dossier.")
@@ -159,7 +159,7 @@ def test_demandes_reservees_aux_agents_afi(client, modele):
     modele(SCENARIO)
     _lancer(client)
     assert client.get("/api/dalila/agent/demandes").status_code == 401
-    assert client.get("/api/dalila/agent/demandes", headers=auth("demo-acheteur")).status_code == 403
+    assert client.get("/api/dalila/agent/demandes", headers=auth("afi-acheteur")).status_code == 403
     assert client.post("/api/dalila/agent/demandes/999999/reponse", headers=AGENT_AFI,
                        json={"decision": "approuver"}).status_code == 404
 

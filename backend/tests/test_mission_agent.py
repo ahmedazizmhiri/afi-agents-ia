@@ -102,7 +102,7 @@ def _vider_actions():
         s.commit()
 
 
-def _lancer(client, token="demo-chef-projet", objectif=OBJECTIF, assistant="suivi"):
+def _lancer(client, token="afi-chef-projet", objectif=OBJECTIF, assistant="suivi"):
     r = client.post("/api/marches/agent/missions", headers=auth(token),
                     json={"objectif": objectif, "assistant": assistant})
     assert r.status_code == 201, r.text
@@ -140,7 +140,7 @@ def test_mission_planifie_observe_agit_et_attend_la_decision_humaine(client, mod
     courrier = actions["courrier"]
     assert courrier["statut"] == "projet" and "jour(s)" in courrier["contenu"]
     assert "l'agent ne signe ni n'envoie" in courrier["contenu"]
-    assert client.get("/api/marches/projets", headers=auth("demo-dg")).json()[0]["id"] == courrier["projet_id"]
+    assert client.get("/api/marches/projets", headers=auth("afi-dg")).json()[0]["id"] == courrier["projet_id"]
     # La décision est une demande, en attente de l'organe habilité, avec les faits calculés
     dec = actions["decision"]
     assert dec["statut"] == "en_attente" and dec["destinataire"] == "direction_generale"
@@ -151,7 +151,7 @@ def test_mission_planifie_observe_agit_et_attend_la_decision_humaine(client, mod
     assert {v["properties"]["outil"]["const"] for v in schema["properties"]["prochaine_action"]["anyOf"]} >= {
         "etat_marche", "creer_tache", "rediger_courrier", "demander_decision", "terminer"}
     # Journal d'audit : lancement et chaque action, au nom de l'utilisateur « via l'agent »
-    journal = client.get("/api/audit", headers=auth("demo-dg"), params={"module": "marches", "limit": 30}).json()
+    journal = client.get("/api/audit", headers=auth("afi-dg"), params={"module": "marches", "limit": 30}).json()
     faites = {x["action"] for x in journal if x["actor"] == "agent:u-dt"}
     assert {"agent.tache", "agent.courrier", "agent.decision"} <= faites
 
@@ -162,9 +162,9 @@ def test_decision_humaine_approuvee_reprend_la_mission(client, modele):
     d = _lancer(client)
     dec = next(a for a in d["actions"] if a["type"] == "decision")
     # Seul l'organe habilité tranche : ni le chef de projet, ni une commission
-    assert client.post(f"/api/marches/agent/actions/{dec['id']}/decision", headers=auth("demo-chef-projet"),
+    assert client.post(f"/api/marches/agent/actions/{dec['id']}/decision", headers=auth("afi-chef-projet"),
                        json={"decision": "approuver"}).status_code == 403
-    assert client.post(f"/api/marches/agent/actions/{dec['id']}/decision", headers=auth("demo-commission-eval"),
+    assert client.post(f"/api/marches/agent/actions/{dec['id']}/decision", headers=auth("afi-commission"),
                        json={"decision": "approuver"}).status_code in (403, 404)
     modele([
         pas("rediger_courrier", "Décision approuvée : je prépare la notification.", reference="AO-2026-01",
@@ -174,10 +174,10 @@ def test_decision_humaine_approuvee_reprend_la_mission(client, modele):
             echeance_jours=5, priorite="haute"),
         pas("terminer", rapport="Notification préparée et retenue confiée à la direction financière."),
     ])
-    r = client.post(f"/api/marches/agent/actions/{dec['id']}/decision", headers=auth("demo-dg"),
+    r = client.post(f"/api/marches/agent/actions/{dec['id']}/decision", headers=auth("afi-dg"),
                     json={"decision": "approuver", "commentaire": "Accord selon la note AFI."})
     assert r.status_code == 200 and r.json()["statut"] == "approuvee" and r.json()["mission_reprise"] == d["id"]
-    m = client.get(f"/api/marches/agent/missions/{d['id']}", headers=auth("demo-chef-projet")).json()
+    m = client.get(f"/api/marches/agent/missions/{d['id']}", headers=auth("afi-chef-projet")).json()
     assert m["statut"] == "terminee"
     reprise = [e for e in m["etapes"] if e["type"] == "decision_humaine"]
     assert reprise and "APPROUVÉE" in reprise[0]["contenu"] and "Accord selon la note AFI." in reprise[0]["contenu"]
@@ -185,7 +185,7 @@ def test_decision_humaine_approuvee_reprend_la_mission(client, modele):
     assert f"Décision n° {dec['id']} approuvée" in notif["contenu"]
     assert any(a["destinataire"] == "direction_financiere" for a in m["actions"] if a["type"] == "tache")
     # Une décision ne se tranche qu'une fois
-    assert client.post(f"/api/marches/agent/actions/{dec['id']}/decision", headers=auth("demo-dg"),
+    assert client.post(f"/api/marches/agent/actions/{dec['id']}/decision", headers=auth("afi-dg"),
                        json={"decision": "rejeter"}).status_code == 409
 
 
@@ -197,11 +197,11 @@ def test_decision_rejetee_la_mission_n_execute_pas_la_suite(client, modele):
     d = _lancer(client)
     dec = d["actions"][0]
     fake = modele([pas("terminer", rapport="Décision rejetée : aucune suite donnée.")])
-    client.post(f"/api/marches/agent/actions/{dec['id']}/decision", headers=auth("demo-dg"),
+    client.post(f"/api/marches/agent/actions/{dec['id']}/decision", headers=auth("afi-dg"),
                 json={"decision": "rejeter", "commentaire": "Pas à ce stade."})
     assert "REJETÉE" in fake.appels[0]["messages"][-2]["content"]  # [-1] : consigne de révision du plan
     assert "N'exécute pas" in fake.appels[0]["messages"][-2]["content"]  # [-1] : consigne de révision du plan
-    m = client.get(f"/api/marches/agent/missions/{d['id']}", headers=auth("demo-chef-projet")).json()
+    m = client.get(f"/api/marches/agent/missions/{d['id']}", headers=auth("afi-chef-projet")).json()
     assert m["statut"] == "terminee" and [a["statut"] for a in m["actions"]] == ["rejetee"]
 
 
@@ -282,7 +282,7 @@ def test_plan_illisible_et_modele_indisponible(client, modele):
     d = _lancer(client)
     assert d["statut"] == "echec" and d["etapes"][0]["type"] == "erreur"
     modele([], available=False)
-    r = client.post("/api/marches/agent/missions", headers=auth("demo-chef-projet"), json={"objectif": OBJECTIF})
+    r = client.post("/api/marches/agent/missions", headers=auth("afi-chef-projet"), json={"objectif": OBJECTIF})
     assert r.status_code == 503
 
 
@@ -309,16 +309,16 @@ def test_arret_et_missions_orphelines(client, db, modele):
 def test_rbac_des_missions(client, modele):
     modele([plan("Lire"), pas("terminer", rapport="Fin.")])
     # Une commission ne confie pas de mission ; le chef de projet n'a pas la vue DG
-    assert client.post("/api/marches/agent/missions", headers=auth("demo-commission-eval"),
+    assert client.post("/api/marches/agent/missions", headers=auth("afi-commission"),
                        json={"objectif": OBJECTIF}).status_code == 403
-    assert client.post("/api/marches/agent/missions", headers=auth("demo-chef-projet"),
+    assert client.post("/api/marches/agent/missions", headers=auth("afi-chef-projet"),
                        json={"objectif": OBJECTIF, "assistant": "dg"}).status_code == 403
     d = _lancer(client)
     # La mission d'un autre utilisateur n'est visible que par son auteur et la DG
-    assert client.get(f"/api/marches/agent/missions/{d['id']}", headers=auth("demo-acheteur")).status_code == 404
-    assert client.get(f"/api/marches/agent/missions/{d['id']}", headers=auth("demo-dg")).status_code == 200
+    assert client.get(f"/api/marches/agent/missions/{d['id']}", headers=auth("afi-acheteur")).status_code == 404
+    assert client.get(f"/api/marches/agent/missions/{d['id']}", headers=auth("afi-dg")).status_code == 200
     assert all(m["user_id"] == "u-acheteur" for m in
-               client.get("/api/marches/agent/missions", headers=auth("demo-acheteur")).json())
+               client.get("/api/marches/agent/missions", headers=auth("afi-acheteur")).json())
 
 
 def test_tache_cloturee_par_le_service_destinataire(client, modele):
@@ -331,13 +331,13 @@ def test_tache_cloturee_par_le_service_destinataire(client, modele):
     d = _lancer(client)
     tache = next(a for a in d["actions"] if a["type"] == "tache")
     alerte = next(a for a in d["actions"] if a["type"] == "alerte")
-    pour_moi = client.get("/api/marches/agent/actions", headers=auth("demo-finances"), params={"pour_moi": True}).json()
+    pour_moi = client.get("/api/marches/agent/actions", headers=auth("afi-finances"), params={"pour_moi": True}).json()
     assert {tache["id"], alerte["id"]} <= {a["id"] for a in pour_moi}
-    assert client.post(f"/api/marches/agent/actions/{tache['id']}/statut", headers=auth("demo-acheteur"),
+    assert client.post(f"/api/marches/agent/actions/{tache['id']}/statut", headers=auth("afi-acheteur"),
                        json={"statut": "faite"}).status_code == 404  # ni destinataire ni auteur : invisible
-    assert client.post(f"/api/marches/agent/actions/{tache['id']}/statut", headers=auth("demo-finances"),
+    assert client.post(f"/api/marches/agent/actions/{tache['id']}/statut", headers=auth("afi-finances"),
                        json={"statut": "lue"}).status_code == 422
-    r = client.post(f"/api/marches/agent/actions/{tache['id']}/statut", headers=auth("demo-finances"),
+    r = client.post(f"/api/marches/agent/actions/{tache['id']}/statut", headers=auth("afi-finances"),
                     json={"statut": "faite"})
     assert r.status_code == 200 and r.json()["statut"] == "faite"
 
@@ -346,15 +346,15 @@ def test_tache_cloturee_par_le_service_destinataire(client, modele):
 def test_demande_d_action_dans_le_chat_devient_une_mission(client, modele):
     _vider_actions()
     modele([plan("Lire"), pas("etat_marche", reference="AO-2026-01"), pas("terminer", rapport="Point fait.")])
-    r = client.post("/api/marches/assistant", headers=auth("demo-chef-projet"),
+    r = client.post("/api/marches/assistant", headers=auth("afi-chef-projet"),
                     json={"assistant": "suivi", "message": "Traite le retard du marché AO-2026-01"})
     d = r.json()
     assert d["intention"] == "mission" and d["mission"]["id"] and "Mission n°" in d["message"]
-    m = client.get(f"/api/marches/agent/missions/{d['mission']['id']}", headers=auth("demo-chef-projet")).json()
+    m = client.get(f"/api/marches/agent/missions/{d['mission']['id']}", headers=auth("afi-chef-projet")).json()
     assert m["statut"] == "terminee" and m["objectif"].startswith("Traite le retard")
     # Une question n'est pas une mission ; une décision réservée reste refusée par les règles
     assert not ma.est_une_mission("Où en est le marché AO-2026-01 ?")
-    r = client.post("/api/marches/assistant", headers=auth("demo-acheteur"),
+    r = client.post("/api/marches/assistant", headers=auth("afi-acheteur"),
                     json={"assistant": "passation", "message": "Attribue le marché AO-2026-05 au moins-disant"})
     assert r.json()["refus"] is True and r.json()["intention"] != "mission"
     assert ma.est_une_mission("Peux-tu traiter le retard du marché AO-2026-01 ?")
@@ -368,13 +368,13 @@ def test_veille_autonome_lancee_par_la_dg(client, modele):
             pas("alerter", reference="AO-2026-01", destinataire="direction_technique", niveau="urgent",
                 message="Retard d'exécution : constat et suivi à organiser."),
             pas("terminer", rapport="Revue faite : une alerte envoyée.")])
-    assert client.post("/api/marches/agent/veille", headers=auth("demo-chef-projet")).status_code == 403
-    d = client.post("/api/marches/agent/veille", headers=auth("demo-dg")).json()
+    assert client.post("/api/marches/agent/veille", headers=auth("afi-chef-projet")).status_code == 403
+    d = client.post("/api/marches/agent/veille", headers=auth("afi-dg")).json()
     assert d["declencheur"] == "veille" and d["user_id"] == "agent-veille" and d["statut"] == "terminee"
     obs = next(e for e in d["etapes"] if e["outil"] == "situation_portefeuille" and e["type"] == "observation")
     assert '"retards"' in obs["contenu"] and '"actions_agent_ouvertes"' in obs["contenu"]
     assert d["actions"][0]["cree_par"] == "agent:agent-veille"
-    statut = client.get("/api/marches/agent/statut", headers=auth("demo-dg")).json()
+    statut = client.get("/api/marches/agent/statut", headers=auth("afi-dg")).json()
     assert statut["veille"]["derniere"]["id"] == d["id"] and statut["veille"]["peut_lancer"]
 
 
@@ -387,7 +387,7 @@ def test_mission_de_passation_prepare_et_demande_le_lancement(client, modele):
             pas("demander_decision", reference="", decision="lancer_consultation",
                 justification="Besoin analysé, procédure vérifiée par le moteur."),
             pas("terminer", rapport="Avis préparé ; lancement soumis à la Direction générale.")])
-    d = _lancer(client, token="demo-acheteur", assistant="passation",
+    d = _lancer(client, token="afi-acheteur", assistant="passation",
                 objectif="Prépare la consultation pour 40 ordinateurs portables, environ 150 000 DT TTC.")
     assert d["statut"] == "en_attente_validation"
     obs = {e["outil"]: e["contenu"] for e in d["etapes"] if e["type"] == "observation"}
@@ -434,14 +434,14 @@ def test_courrier_existant_mis_a_jour_apres_la_decision(client, modele):
     modele([pas("rediger_courrier", "Décision approuvée : je mets la notification à jour.", reference="AO-2026-01",
                 modele="notification_penalites"),
             pas("terminer", rapport="Notification visée.")])
-    client.post(f"/api/marches/agent/actions/{dec['id']}/decision", headers=auth("demo-dg"),
+    client.post(f"/api/marches/agent/actions/{dec['id']}/decision", headers=auth("afi-dg"),
                 json={"decision": "approuver"})
-    m = client.get(f"/api/marches/agent/missions/{d['id']}", headers=auth("demo-chef-projet")).json()
+    m = client.get(f"/api/marches/agent/missions/{d['id']}", headers=auth("afi-chef-projet")).json()
     maj = [e for e in m["etapes"] if e["outil"] == "rediger_courrier" and e["type"] == "action"][-1]
     assert "mis_a_jour" in maj["contenu"]
     courriers = [a for a in m["actions"] if a["type"] == "courrier"]
     assert len(courriers) == 1 and f"Décision n° {dec['id']} approuvée" in courriers[0]["contenu"]
-    projet = next(p for p in client.get("/api/marches/projets", headers=auth("demo-dg")).json()
+    projet = next(p for p in client.get("/api/marches/projets", headers=auth("afi-dg")).json()
                   if p["id"] == courriers[0]["projet_id"])
     assert f"Décision n° {dec['id']} approuvée" in projet["contenu"]
 
@@ -482,9 +482,9 @@ def test_le_plan_est_revise_a_la_reprise_apres_la_decision(client, modele):
     d = _lancer(client)
     modele([plan("Informer la direction technique", "Clore sans suite"),
             pas("terminer", rapport="Décision rejetée : dossier clos sans suite.")])
-    client.post(f"/api/marches/agent/actions/{d['actions'][0]['id']}/decision", headers=auth("demo-dg"),
+    client.post(f"/api/marches/agent/actions/{d['actions'][0]['id']}/decision", headers=auth("afi-dg"),
                 json={"decision": "rejeter"})
-    m = client.get(f"/api/marches/agent/missions/{d['id']}", headers=auth("demo-chef-projet")).json()
+    m = client.get(f"/api/marches/agent/missions/{d['id']}", headers=auth("afi-chef-projet")).json()
     revision = next(e for e in m["etapes"] if e["type"] == "revision")
     assert revision["contenu"] == "Réponse reçue : rejetée"
     assert revision["parametres"]["ancien"] == ["Demander la décision", "Notifier le titulaire"]
@@ -498,7 +498,7 @@ def test_memoire_des_decisions_et_des_missions_sur_le_meme_marche(client, modele
             pas("terminer", rapport="Décision demandée.")])
     d = _lancer(client)
     modele([pas("terminer", rapport="Décision rejetée : aucune suite.")])
-    client.post(f"/api/marches/agent/actions/{d['actions'][0]['id']}/decision", headers=auth("demo-dg"),
+    client.post(f"/api/marches/agent/actions/{d['actions'][0]['id']}/decision", headers=auth("afi-dg"),
                 json={"decision": "rejeter", "commentaire": "Pas à ce stade."})
 
     # Nouvelle mission sur le même marché : l'agent se souvient de la décision et de la mission
@@ -526,7 +526,7 @@ def test_memoire_des_decisions_et_des_missions_sur_le_meme_marche(client, modele
     autre = _lancer(client, objectif="Traite le retard du marché AO-2026-04.")
     assert all(e["type"] != "memoire" for e in autre["etapes"])
     modele([plan("Lire"), pas("terminer", rapport="Rien.")])
-    dg = _lancer(client, token="demo-dg", objectif="Fais la revue du portefeuille.", assistant="dg")
+    dg = _lancer(client, token="afi-dg", objectif="Fais la revue du portefeuille.", assistant="dg")
     assert dg["etapes"][0]["type"] == "memoire" and "Pas à ce stade." in dg["etapes"][0]["contenu"]
 
 

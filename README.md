@@ -1,6 +1,6 @@
-# AFI — Agents IA (Hackathon AGENTIC, 9 décembre 2026)
+# AFI — Agents IA : Dalila et Marchés publics
 
-Prototype de deux agents IA pour l'Agence Foncière Industrielle (AFI) :
+Deux agents IA pour l'Agence Foncière Industrielle (AFI) :
 
 1. **Dalila** — assistante publique des investisseurs : carte interactive des zones industrielles, 8 langues
    (français, anglais, arabe, tunisien, algérien, libyen, allemand, turc) en écriture arabe, latine et arabizi,
@@ -45,10 +45,10 @@ Le modèle recommandé est **local et gratuit** (Qwen3 4B servi par Ollama, aucu
 Sans modèle joignable, les mêmes réponses sont produites par les règles seules ; les missions autonomes, elles,
 exigent un modèle.
 
-> ⚠️ **Données de démonstration.** Les zones (« ZI Démo … »), lots, prix, procédures, incitations, marchés et
-> règles juridiques livrés sont **fictifs ou à valider**. L'interface ne l'affiche pas en bandeau : c'est ce
-> document qui le précise. Les numéros d'article juridique sont marqués « à confirmer ». Les données réelles (afi.sql, fichiers Excel,
-> cahiers des charges) restent hors du dépôt public. Le référentiel réel s'importe en une commande
+> **Données.** Le dépôt public ne contient aucune donnée de l'AFI (afi.sql, fichiers Excel, cahiers des
+> charges). Il est livré avec un jeu de données de départ : zones « ZI … », lots, prix, procédures, incitations,
+> marchés et plan prévisionnel. Les taux, seuils et numéros d'article restent marqués « à valider » ou « à
+> confirmer » jusqu'à leur validation par l'AFI. Le référentiel de l'AFI s'importe en une commande
 > (`python -m app.dalila.import_afi data/private/afi.sql`) : voir [docs/donnees-et-import.md](docs/donnees-et-import.md).
 
 ---
@@ -68,32 +68,32 @@ python -m venv .venv
 .venv/bin/python -m uvicorn app.main:app --reload
 ```
 
-Au premier lancement, la base SQLite (`backend/var/afi.db`) est créée puis remplie avec les données de
-démonstration.
+Au premier lancement, la base SQLite (`backend/var/afi.db`) est créée puis remplie avec le jeu de données de
+départ.
 
 | Adresse | Contenu |
 |---|---|
 | http://127.0.0.1:8000/carte/ | Carte des zones et assistante **Dalila** (public) |
-| http://127.0.0.1:8000/supervision/ | **Supervision de Dalila** pour les agents AFI (compte `demo-agent-afi`) |
-| http://127.0.0.1:8000/static/marches/index.html | Espace interne **Marchés publics** (connexion par compte de démo) |
+| http://127.0.0.1:8000/supervision/ | **Supervision de Dalila** pour les agents AFI (compte `afi-agent`) |
+| http://127.0.0.1:8000/static/marches/index.html | Espace interne **Marchés publics** (connexion par compte local) |
 | http://127.0.0.1:8000/docs | Documentation OpenAPI de toutes les routes |
 
-### Comptes de démonstration (jetons porteurs)
+### Comptes locaux (jetons porteurs)
 
 | Jeton | Rôle | Accès |
 |---|---|---|
-| `demo-agent-afi` | Agent AFI | Supervision de l'apprentissage, sources, ontologie, journal d'audit |
-| `demo-acheteur` | Service des marchés (DAF, DT ; confidentialité 2) | Passation |
-| `demo-chef-projet` | Direction technique (DT ; confidentialité 1) | Suivi |
-| `demo-finances` | Direction financière | Suivi |
-| `demo-commission-eval` | Commission d'évaluation | Dossiers soumis à la commission |
-| `demo-juriste` | Administrateur juridique | Validation des règles et des textes |
-| `demo-dg` | Direction Générale | Tableau de bord consolidé, audit |
-| `demo-admin` | Administrateur | Configuration |
+| `afi-agent` | Agent AFI | Supervision de l'apprentissage, sources, ontologie, journal d'audit |
+| `afi-acheteur` | Service des marchés (DAF, DT ; confidentialité 2) | Passation |
+| `afi-chef-projet` | Direction technique (DT ; confidentialité 1) | Suivi |
+| `afi-finances` | Direction financière | Suivi |
+| `afi-commission` | Commission d'évaluation | Dossiers soumis à la commission |
+| `afi-juriste` | Administrateur juridique | Validation des règles et des textes |
+| `afi-dg` | Direction Générale | Tableau de bord consolidé, audit |
+| `afi-admin` | Administrateur | Configuration |
 
-Ces jetons sont publics : ils ne fonctionnent qu'en mode démo. En production (`AFI_AUTH_MODE=oidc`), les
+Ces jetons sont publics : ils ne fonctionnent qu'en mode local (`AFI_DEMO_MODE=true`). En production (`AFI_AUTH_MODE=oidc`), les
 agents se connectent par le SSO de l'AFI avec authentification à plusieurs facteurs, et l'application refuse de
-démarrer si les jetons de démonstration restent actifs hors mode démo. Voir
+démarrer si les jetons locaux restent actifs hors de ce mode. Voir
 [docs/exploitation.md](docs/exploitation.md).
 
 ### Tests
@@ -116,7 +116,7 @@ entre chaque critère de recette du cahier de conception et le test qui le véri
    (2,5 Go) : `ollama pull qwen3:4b-instruct`.
 2. Dans `backend/.env` : `AFI_LLM_PROVIDER=ollama`, `AFI_LLM_MODEL=qwen3:4b-instruct`, `AFI_LLM_TIMEOUT_S=30`.
 3. Redémarrer le serveur. Le modèle est chargé en arrière-plan au démarrage. Les écrans affichent le badge
-   « IA : qwen3:4b-instruct · local », et sous chaque réponse un volet « 🤖 Agent IA » liste les outils appelés,
+   « IA : qwen3:4b-instruct · local », et sous chaque réponse un volet « Agent IA » liste les outils appelés,
    leurs arguments et leurs résultats.
 
 Sur un portable avec un GPU de 4 Go, une question à trois volets prend de 10 à 20 s. La première question après
@@ -245,7 +245,7 @@ sauvegarde.
   puis les règles signalent les écarts : seuil, taux et plafond de pénalités différents de la note AFI, pièces
   usuelles absentes. Les consignes cachées dans le document sont retirées avant l'envoi au modèle. Sans modèle,
   une extraction par motifs prend le relais (`POST /api/marches/documents/analyser`).
-- **Agent autonome** (onglet « 🤖 Agent autonome », ou une demande d'action dans le chat : « traite le retard du
+- **Agent autonome** (onglet « Agent autonome », ou une demande d'action dans le chat : « traite le retard du
   marché AO-2026-01 »). L'agent planifie, lit l'état du marché et calcule les pénalités, puis il **agit** :
   - il crée une tâche pour la direction concernée ;
   - il prépare la mise en demeure, qui reste un projet de courrier ;
@@ -284,7 +284,7 @@ Copier `backend/.env.example` vers `backend/.env` puis l'adapter. Le fichier `.e
 | Variable | Défaut | Rôle |
 |---|---|---|
 | `AFI_DATABASE_URL` | SQLite `backend/var/afi.db` | Pour MariaDB : `mysql+pymysql://user:pass@host/afi` |
-| `AFI_DEMO_MODE` | `true` | Authentification et documentation de démonstration |
+| `AFI_DEMO_MODE` | `true` | Mode local : comptes à jeton et documentation interactive de l'API |
 | `AFI_LLM_PROVIDER` | `none` | `none` (100 % déterministe), `ollama` (modèle local), `openai` (service compatible OpenAI) ou `anthropic` |
 | `AFI_LLM_MODEL` | selon le fournisseur | `qwen3:4b-instruct` (Ollama), `claude-opus-5-5` (Anthropic) ; obligatoire pour `openai` |
 | `AFI_LLM_BASE_URL` | `http://127.0.0.1:11434` (Ollama) | Adresse du serveur de modèle (`…/v1` pour un service compatible OpenAI) |
@@ -314,14 +314,14 @@ de secours en cas de surcharge (`fallbacks: "default"`).
 
 - [docs/architecture.md](docs/architecture.md) — composants, flux d'une question, choix justifiés, ajout d'un
   assistant ou d'une règle, sécurité
-- [docs/donnees-et-import.md](docs/donnees-et-import.md) — schéma, remplacement des données de démo par afi.sql,
+- [docs/donnees-et-import.md](docs/donnees-et-import.md) — schéma, remplacement du jeu de départ par afi.sql,
   import du plan prévisionnel de passation
 - [docs/exploitation.md](docs/exploitation.md) — HTTPS, SSO/MFA, sauvegarde et restauration, voix hébergée,
   liste de contrôle
-- [docs/deploiement-vercel.md](docs/deploiement-vercel.md) — démonstration en ligne sur Vercel (données de
-  démonstration seulement) et ses limites
+- [docs/deploiement-vercel.md](docs/deploiement-vercel.md) — mise en ligne facultative sur Vercel (jeu de
+  départ, sans modèle local) et ses limites
 - [docs/recette.md](docs/recette.md) — critères de recette et tests associés
-- [docs/demonstration-jury.md](docs/demonstration-jury.md) — déroulé de démonstration, critère par critère du
+- [docs/presentation-jury.md](docs/presentation-jury.md) — déroulé de présentation, critère par critère du
   guide d'évaluation
 - [docs/limites-et-backlog.md](docs/limites-et-backlog.md) — limites connues, points à valider par l'AFI, suite
 - [docs/licences-et-couts.md](docs/licences-et-couts.md) — dépendances, licences, coûts d'exploitation
@@ -338,12 +338,12 @@ backend/
   app/marches/   règles, moteurs de seuils et de délais, garde-fou, référentiel juridique, assistants, agent IA
                  (agent_ia.py), analyse de document (analyse_document.py), agent autonome (mission_agent.py,
                  mission_api.py), API
-  data/          comptes de démo, jeu de non-régression de la compréhension
+  data/          comptes locaux, jeu de non-régression de la compréhension
   tests/         tests de recette (pytest)
 frontend/
   carte/         carte Leaflet et widget Dalila
   supervision/   supervision de Dalila (agents AFI)
-  marches/       espace interne Marchés publics (et cahier des charges d'exemple, fictif)
+  marches/       espace interne Marchés publics (et cahier des charges d'exemple)
 deploy/          nginx (HTTPS), service systemd, sauvegarde quotidienne
-index.py         point d'entrée de la démonstration en ligne sur Vercel (avec requirements.txt, .vercelignore)
+index.py         point d'entrée de la mise en ligne sur Vercel (facultative) (avec requirements.txt, .vercelignore)
 ```

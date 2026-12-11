@@ -20,7 +20,7 @@ from .nlu import Parsed
 SEARCHABLE_STATUSES = ("disponible", "enchere")
 MAIN_COMMODITIES = ("port", "aeroport", "autoroute", "gare")
 
-# Paramètres de DÉMONSTRATION pour l'estimation de l'aide sur le prix du terrain.
+# Taux provisoires pour l'estimation de l'aide sur le prix du terrain (jeu de départ).
 # À remplacer par les taux et plafonds officiels validés (APII / textes en vigueur) avant tout usage réel.
 INCITATIONS_DEMO = {
     1: {"taux_terrain": 0.15},
@@ -35,7 +35,7 @@ CAPACITES = ("electricite", "eau", "gaz", "telecom")
 
 
 def donnees_demo(db: Session) -> bool:
-    """Vrai si le référentiel affiché est celui de démonstration (zones fictives), faux pour les données de l'AFI."""
+    """Vrai si le référentiel affiché est le jeu de départ, faux pour les données de l'AFI."""
     return bool(db.execute(select(exists().where(Zone.demo.is_(True), Zone.visible.is_(True)))).scalar())
 
 

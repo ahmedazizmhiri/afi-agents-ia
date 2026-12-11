@@ -27,7 +27,7 @@ CSP = "; ".join([
     "frame-ancestors 'none'",
 ])
 HSTS = "max-age=31536000"
-# La documentation OpenAPI (mode démo seulement) charge ses propres scripts : pas de CSP sur ces pages.
+# La documentation OpenAPI (mode local seulement) charge ses propres scripts : pas de CSP sur ces pages.
 CSP_EXEMPT = ("/docs", "/redoc")
 NO_STORE_PREFIXES = ("/api/", "/auth/", "/carte/chatbot", "/carte/voix")
 

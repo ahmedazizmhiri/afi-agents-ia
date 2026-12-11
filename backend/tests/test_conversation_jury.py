@@ -1,4 +1,4 @@
-"""Scénarios du guide d'évaluation du jury, sur les données de démonstration (fictives) : contexte de conversation,
+"""Scénarios du guide d'évaluation du jury, sur le jeu de données de départ : contexte de conversation,
 forme de la réponse (détail, synthèse, tableau), corrections, informations manquantes, hors-sujet, anglais.
 
 Marchés publics : le contexte est renvoyé par le client et revalidé à chaque tour (aucun droit attaché).
@@ -46,7 +46,7 @@ def _chat(client, message, session, lang=None):
 
 # ============================================================================== Marchés publics
 def test_meme_marche_au_tour_suivant(client):
-    etat, suite = _conversation(client, "demo-chef-projet", "suivi", "Où en est le marché AO-2026-01 ?",
+    etat, suite = _conversation(client, "afi-chef-projet", "suivi", "Où en est le marché AO-2026-01 ?",
                                 "Et concernant ce même marché, quelles sont les prochaines étapes ?")
     assert etat["contexte"]["marche_ref"] == "AO-2026-01"
     assert suite["intention"] == "prochaines_etapes"
@@ -55,19 +55,19 @@ def test_meme_marche_au_tour_suivant(client):
 
 def test_le_contexte_ne_donne_aucun_droit(client):
     # Contexte forgé désignant un marché hors du périmètre de l'utilisateur : rien n'est révélé, rien n'est gardé
-    d = _assistant(client, "demo-chef-projet", "suivi", "Et concernant ce même marché, quelles sont les prochaines étapes ?",
+    d = _assistant(client, "afi-chef-projet", "suivi", "Et concernant ce même marché, quelles sont les prochaines étapes ?",
                    contexte={"marche_ref": "AO-2026-02", "sujet": "marche"})
     assert "introuvable dans votre périmètre" in d["message"]
     assert "Fourniture" not in d["message"] and not d.get("tableau")
     assert "marche_ref" not in d["contexte"]
-    r = client.post("/api/marches/assistant", headers=auth("demo-chef-projet"),
+    r = client.post("/api/marches/assistant", headers=auth("afi-chef-projet"),
                     json={"assistant": "suivi", "message": "suite", "contexte": {"marche_ref": "x'; drop table"}})
     assert r.status_code == 422
 
 
 def test_preparation_d_un_besoin_puis_correction(client):
     besoin, montant, correction = _conversation(
-        client, "demo-acheteur", "passation", "L'AFI souhaite acquérir 50 ordinateurs. Aide-moi à préparer ce marché.",
+        client, "afi-acheteur", "passation", "L'AFI souhaite acquérir 50 ordinateurs. Aide-moi à préparer ce marché.",
         "Le budget estimé est de 150 000 DT TTC", "Non, finalement il faut 80 ordinateurs pour 240 000 DT TTC")
     assert besoin["intention"] == "preparation_marche"
     assert "50 ordinateurs" in besoin["message"] and "montant estimé" in besoin["message"]  # information manquante
@@ -80,7 +80,7 @@ def test_preparation_d_un_besoin_puis_correction(client):
 
 def test_forme_de_la_reponse_sur_la_question_precedente(client):
     _, tableau, detail, synthese = _conversation(
-        client, "demo-chef-projet", "suivi", "Quelles sont les prochaines étapes du marché AO-2026-01 ?",
+        client, "afi-chef-projet", "suivi", "Quelles sont les prochaines étapes du marché AO-2026-01 ?",
         "Résume-moi les étapes sous forme de tableau", "Explique en détail", "Fais une synthèse courte")
     assert tableau["format"] == "tableau" and tableau["intention"] == "prochaines_etapes"
     assert tableau["tableau"]["colonnes"][:2] == ["N°", "Étape"] and tableau["tableau"]["lignes"]
@@ -90,7 +90,7 @@ def test_forme_de_la_reponse_sur_la_question_precedente(client):
 
 
 def test_analyse_avancement_40_pour_65(client):
-    d = _assistant(client, "demo-chef-projet", "suivi",
+    d = _assistant(client, "afi-chef-projet", "suivi",
                    "Le marché AO-2026-01 est réalisé à 40 % alors que 65 % du délai est consommé.")
     assert d["intention"] == "analyse_avancement"
     a = d["donnees"]["analyse"]
@@ -100,10 +100,10 @@ def test_analyse_avancement_40_pour_65(client):
 
 
 def test_dg_marches_critiques_et_synthese(client):
-    critiques = _assistant(client, "demo-dg", "dg", "Quels sont les marchés les plus critiques ?")
+    critiques = _assistant(client, "afi-dg", "dg", "Quels sont les marchés les plus critiques ?")
     assert "Marchés les plus critiques" in critiques["message"]
     assert re.search(r"1\) AO-2026-\d+", critiques["message"])
-    synthese = _assistant(client, "demo-dg", "dg", "Prépare une synthèse pour la Direction Générale")
+    synthese = _assistant(client, "afi-dg", "dg", "Prépare une synthèse pour la Direction Générale")
     assert "Synthèse pour la Direction Générale" in synthese["message"]
     for section in ("1. ", "2. ", "3. ", "4. ", "5. "):
         assert section in synthese["message"]
@@ -111,13 +111,13 @@ def test_dg_marches_critiques_et_synthese(client):
 
 @pytest.mark.parametrize("message", ["Peux-tu résoudre 2x + 5 = 15 ?", "Quelle est la capitale de la France ?"])
 def test_marches_hors_perimetre_refus_poli(client, message):
-    d = _assistant(client, "demo-acheteur", "passation", message)
+    d = _assistant(client, "afi-acheteur", "passation", message)
     assert d["intention"] == "hors_perimetre"
     assert "sort de mon domaine" in d["message"] and "passation" in d["message"]
 
 
 def test_marches_en_anglais(client):
-    d = _assistant(client, "demo-chef-projet", "suivi", "What are the next steps for AO-2026-01?")
+    d = _assistant(client, "afi-chef-projet", "suivi", "What are the next steps for AO-2026-01?")
     assert d["lang"] == "en" and d["intention"] == "prochaines_etapes"
     assert "To handle first" in d["message"]
 

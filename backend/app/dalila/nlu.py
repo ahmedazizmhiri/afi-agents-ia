@@ -18,7 +18,7 @@ from .lexicon import COMMODITES, COMMON_WORDS, GOUVERNORATS, INTENTS, PROXIMITE_
 
 _AR_PREFIXES = ("وبال", "فال", "بال", "وال", "لل", "ال", "و", "ب", "ف", "ل", "ك")
 _ELISION = re.compile(r"^(l|d|qu|j|s|n|m|t)'")
-# Références de lots : démo (« SFX-A-L01 ») et référentiel AFI, code de zone + numéro (« 900001-20 », « 90001-42:2 »,
+# Références de lots : jeu de départ (« SFX-A-L01 ») et référentiel AFI, code de zone + numéro (« 900001-20 », « 90001-42:2 »,
 # « 900003-A12 »)
 _LOT_REF = re.compile(r"\b([a-z]{3}-[a-z]-l\d{2}|\d{5,7}[a-z]?-[0-9a-z][0-9a-z:.\-]{0,24})", re.IGNORECASE)
 # Mots qui ne suffisent pas à désigner une zone quand on retire le nom du gouvernorat (« Kef Extension »)
@@ -156,8 +156,8 @@ def _zone_variants(name: str, gov_phrases: list[str]) -> tuple[set[str], set[str
         if any(len(t) >= 4 and t not in _ZONE_STOP and not t.isdigit() for t in rest.split()):
             bare.add(rest)
         break
-    # « Sousse I » nu se confond avec l'anglais « … in Sousse I want … »
-    bare = {b for b in bare if not b.endswith(" i")}
+    # « Sousse I » ou « Sousse A » nus se confondent avec « … in Sousse I want … », « … à Sousse a … »
+    bare = {b for b in bare if not re.search(r" [a-z]$", b)}
     return qualified, bare
 
 

@@ -9,7 +9,7 @@ from conftest import auth
 from app.dalila import sources
 from app.dalila.models import ChatbotSource
 
-AGENT = auth("demo-agent-afi")
+AGENT = auth("afi-agent")
 
 
 def test_page_et_identite(client):
@@ -22,9 +22,9 @@ def test_page_et_identite(client):
 
 def test_supervision_refusee_aux_autres_roles(client):
     for path in ("/api/dalila/statistiques", "/api/dalila/apprentissage/concepts", "/api/dalila/sources/1"):
-        assert client.get(path, headers=auth("demo-dg")).status_code == 403, path
+        assert client.get(path, headers=auth("afi-dg")).status_code == 403, path
         assert client.get(path).status_code == 401, path
-    assert client.post("/api/dalila/sources/1/activation", headers=auth("demo-acheteur"),
+    assert client.post("/api/dalila/sources/1/activation", headers=auth("afi-acheteur"),
                        json={"active": True}).status_code == 403
 
 
@@ -68,7 +68,7 @@ def test_source_detail_activation_et_relecture(client, db, monkeypatch):
     assert "zones industrielles" in detail["extrait"]
     assert detail["versions"][0]["version"] == 1
 
-    demo = db.execute(select(ChatbotSource).where(ChatbotSource.url.like("demo://%"))).scalar_one()
+    demo = db.execute(select(ChatbotSource).where(ChatbotSource.url.like("interne://%"))).scalar_one()
     assert client.post(f"/api/dalila/sources/{demo.id}/activation", headers=AGENT,
                        json={"active": True}).status_code == 400
     assert client.post(f"/api/dalila/sources/{sid}/activation", headers=AGENT, json={"active": False}).json()["active"] is False

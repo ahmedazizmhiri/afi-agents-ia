@@ -266,14 +266,14 @@ def _plan(client, token):
 
 
 def test_api_plan_statuts_de_demonstration(client):
-    d = _plan(client, "demo-acheteur")
+    d = _plan(client, "afi-acheteur")
     assert d["annee"] == 2026 and d["synthese"]["demo"] is True and len(d["jalons"]) == 9
     par_num = {x["numero"]: x for x in d["lignes"]}
     assert par_num[1]["statut"] == "termine" and par_num[1]["marche"] == "AO-2026-01"
     assert (par_num[2]["statut"], par_num[2]["glissement_jours"]) == ("en_glissement", 40)
     assert (par_num[3]["statut"], par_num[3]["glissement_jours"]) == ("en_glissement", 10)
     assert par_num[4]["marche"] == "hors de votre périmètre"  # marché confidentiel pour l'acheteur
-    dg = {x["numero"]: x for x in _plan(client, "demo-dg")["lignes"]}
+    dg = {x["numero"]: x for x in _plan(client, "afi-dg")["lignes"]}
     assert dg[4]["marche"] == "AO-2026-08" and dg[4]["statut"] == "dans_les_temps"
 
 
@@ -282,7 +282,7 @@ def test_api_plan_exige_une_habilitation(client):
 
 
 def test_api_contrat_penalites_note_afi(client):
-    d = client.get("/api/marches/AO-2026-01", headers=auth("demo-dg"), params={"date_reference": REF}).json()
+    d = client.get("/api/marches/AO-2026-01", headers=auth("afi-dg"), params={"date_reference": REF}).json()
     assert d["montant_attribue_ht"] == 1_915_966.387 and d["penalite_taux_jour"] == "1/1000"
     pen = d["contrat"]["penalites"]
     assert d["contrat"]["retard_jours"] == 14 and pen["montant"] == 26_823.529
@@ -290,7 +290,7 @@ def test_api_contrat_penalites_note_afi(client):
 
 
 def test_dashboard_dg_integre_le_plan(client):
-    d = client.get("/api/marches/dg/tableau-de-bord", headers=auth("demo-dg"), params={"date_reference": REF}).json()
+    d = client.get("/api/marches/dg/tableau-de-bord", headers=auth("afi-dg"), params={"date_reference": REF}).json()
     pp = d["plan_previsionnel"]
     assert pp["nombre_lignes"] == 6 and pp["par_statut"]["en_glissement"] == 2
     assert any(r["type"] == "glissement_plan" and r["reference"] == "AO-2026-02" for r in d["risques"])
@@ -306,46 +306,46 @@ def _assistant(client, token, assistant, message):
 
 
 def test_assistant_estime_les_penalites(client):
-    r = _assistant(client, "demo-chef-projet", "suivi",
+    r = _assistant(client, "afi-chef-projet", "suivi",
                    "Pénalités pour 45 jours de retard sur un marché de 800 000 DT HT au taux 1/1000")
     assert r["intention"] == "penalites" and r["donnees"]["estimation"]["montant"] == 36_000.0
     assert "36 000 DT" in r["message"] and r["sources"][0]["regle"] == "P-RETARD"
     assert any("P-RETARD à valider" in w for w in r["avertissements"])
-    ar = _assistant(client, "demo-chef-projet", "suivi",
+    ar = _assistant(client, "afi-chef-projet", "suivi",
                     "غرامات التأخير 30 يوم صفقة 1.200.000 دينار دون اعتبار الأداء نسبة 1/600")
     assert ar["lang"] == "ar" and ar["donnees"]["estimation"]["montant"] == 60_000.0 and "التقدير" in ar["message"]
-    ttc = _assistant(client, "demo-chef-projet", "suivi", "pénalités 10 jours 1/1000 marché 500 000 DT TTC")
+    ttc = _assistant(client, "afi-chef-projet", "suivi", "pénalités 10 jours 1/1000 marché 500 000 DT TTC")
     assert ttc["donnees"]["estimation"] is None and "HORS TVA" in ttc["message"]
-    regle = _assistant(client, "demo-acheteur", "passation", "Comment sont calculées les pénalités de retard ?")
+    regle = _assistant(client, "afi-acheteur", "passation", "Comment sont calculées les pénalités de retard ?")
     assert regle["intention"] == "penalites" and "5 % du montant final hors TVA" in regle["message"]
 
 
 def test_assistant_plan_previsionnel(client):
-    r = _assistant(client, "demo-acheteur", "passation", "Où en est le plan prévisionnel ?")
+    r = _assistant(client, "afi-acheteur", "passation", "Où en est le plan prévisionnel ?")
     assert r["intention"] == "plan_previsionnel" and "En glissement : 2" in r["message"]
     assert "n° 2 — Fourniture d'équipements de bureau" in r["message"]
     assert not any("démonstration" in w for w in r["avertissements"])
-    dg = _assistant(client, "demo-dg", "dg", "Tableau de bord du portefeuille")
+    dg = _assistant(client, "afi-dg", "dg", "Tableau de bord du portefeuille")
     assert "Plan 2026 : 2 ligne(s) en glissement" in dg["message"]
-    dg = _assistant(client, "demo-dg", "dg", "Synthèse du portefeuille")
+    dg = _assistant(client, "afi-dg", "dg", "Synthèse du portefeuille")
     assert "Plan prévisionnel 2026 : 2 ligne(s) en glissement" in dg["message"]
-    tn = _assistant(client, "demo-acheteur", "passation", "chnowa el glissement fel plan 2026 ?")
+    tn = _assistant(client, "afi-acheteur", "passation", "chnowa el glissement fel plan 2026 ?")
     assert tn["intention"] == "plan_previsionnel" and tn["lang"] == "tn"
 
 
 def test_saisie_d_un_jalon_et_lien_marche(client, db):
-    lignes = {x["numero"]: x for x in _plan(client, "demo-acheteur")["lignes"]}
+    lignes = {x["numero"]: x for x in _plan(client, "afi-acheteur")["lignes"]}
     l5 = lignes[5]
     assert l5["statut"] == "non_renseigne"
     body = {"jalon": "cahier_charges", "date": "2026-05-12", "piece_reference": "Bordereau fictif n° 12"}
-    assert client.post(f"/api/marches/plan/{l5['id']}/jalons", headers=auth("demo-chef-projet"),
+    assert client.post(f"/api/marches/plan/{l5['id']}/jalons", headers=auth("afi-chef-projet"),
                        json=body).status_code == 403  # suivi : pas d'habilitation passation
-    assert client.post(f"/api/marches/plan/{l5['id']}/jalons", headers=auth("demo-acheteur"),
+    assert client.post(f"/api/marches/plan/{l5['id']}/jalons", headers=auth("afi-acheteur"),
                        json={**body, "jalon": "inconnu"}).status_code == 422
-    assert client.post("/api/marches/plan/99999/jalons", headers=auth("demo-acheteur"), json=body).status_code == 404
-    r = client.post(f"/api/marches/plan/{l5['id']}/jalons", headers=auth("demo-acheteur"), json=body)
+    assert client.post("/api/marches/plan/99999/jalons", headers=auth("afi-acheteur"), json=body).status_code == 404
+    r = client.post(f"/api/marches/plan/{l5['id']}/jalons", headers=auth("afi-acheteur"), json=body)
     assert r.status_code == 201, r.text
-    apres = {x["numero"]: x for x in _plan(client, "demo-acheteur")["lignes"]}[5]
+    apres = {x["numero"]: x for x in _plan(client, "afi-acheteur")["lignes"]}[5]
     assert apres["statut"] == "en_glissement"
     cdc = next(j for j in apres["jalons"] if j["jalon"] == "cahier_charges")
     assert cdc["statut"] == "realise_en_retard" and cdc["ecart_jours"] == 12 and cdc["piece"] == "Bordereau fictif n° 12"
@@ -353,27 +353,27 @@ def test_saisie_d_un_jalon_et_lien_marche(client, db):
                        .order_by(AuditEntry.id.desc())).scalars().first()
     assert entry is not None and entry.actor == "u-acheteur"
 
-    lien = client.post(f"/api/marches/plan/{l5['id']}/marche", headers=auth("demo-acheteur"),
+    lien = client.post(f"/api/marches/plan/{l5['id']}/marche", headers=auth("afi-acheteur"),
                        json={"marche_ref": "AO-2026-05"})
     assert lien.status_code == 200 and lien.json()["marche"] == "AO-2026-05"
-    assert client.post(f"/api/marches/plan/{l5['id']}/marche", headers=auth("demo-acheteur"),
+    assert client.post(f"/api/marches/plan/{l5['id']}/marche", headers=auth("afi-acheteur"),
                        json={"marche_ref": "AO-2026-08"}).status_code == 404  # hors périmètre de l'acheteur
-    delie = client.post(f"/api/marches/plan/{l5['id']}/marche", headers=auth("demo-acheteur"), json={})
+    delie = client.post(f"/api/marches/plan/{l5['id']}/marche", headers=auth("afi-acheteur"), json={})
     assert delie.status_code == 200 and delie.json()["marche"] is None
 
 
 def test_validation_de_la_regle_penalites(client):
     """En dernier : la validation modifie l'état partagé de la règle P-RETARD."""
     url = "/api/marches/regles/P-RETARD/valider"
-    assert client.post(url, headers=auth("demo-acheteur"), json={"statut": "valide"}).status_code == 403
-    assert client.post(url, headers=auth("demo-juriste"), json={"statut": "valide"}).status_code == 422
-    r = client.post(url, headers=auth("demo-juriste"),
+    assert client.post(url, headers=auth("afi-acheteur"), json={"statut": "valide"}).status_code == 403
+    assert client.post(url, headers=auth("afi-juriste"), json={"statut": "valide"}).status_code == 422
+    r = client.post(url, headers=auth("afi-juriste"),
                     json={"statut": "valide", "note_afi_ref": "Note AFI fictive n° 00/2026"})
     assert r.status_code == 200 and r.json()["statut_validation"] == "valide"
-    regles = client.get("/api/marches/regles", headers=auth("demo-acheteur")).json()
+    regles = client.get("/api/marches/regles", headers=auth("afi-acheteur")).json()
     assert regles["penalites"]["statut_validation"] == "valide"
     assert regles["penalites"]["note_afi_ref"] == "Note AFI fictive n° 00/2026"
-    rep = _assistant(client, "demo-chef-projet", "suivi", "pénalités 10 jours 1/1000 marché 100 000 DT HT")
+    rep = _assistant(client, "afi-chef-projet", "suivi", "pénalités 10 jours 1/1000 marché 100 000 DT HT")
     assert not any("P-RETARD à valider" in w for w in rep["avertissements"])
 
 

@@ -64,7 +64,7 @@ class Settings:
     # Sécurité
     auth_mode: str  # "demo" (jetons publics de démonstration) | "oidc" (SSO de l'AFI, MFA exigée)
     store_audio: bool
-    public_url: str  # adresse publique, en HTTPS (redirections du SSO, cookies) ; inutile en démo
+    public_url: str  # adresse publique, en HTTPS (redirections du SSO, cookies) ; inutile en local
     allow_insecure_http: bool  # essais locaux du SSO sans HTTPS uniquement
     session_hours: float  # durée maximale d'une session
     session_idle_minutes: float  # déconnexion après inactivité
@@ -97,7 +97,7 @@ def check_settings(s: Settings) -> list[str]:
     if s.auth_mode not in AUTH_MODES:
         problems.append(f"AFI_AUTH_MODE={s.auth_mode!r} inconnu (valeurs : demo, oidc).")
     if s.auth_mode == "demo" and not s.demo_mode:
-        problems.append("Les jetons de démonstration sont publics : AFI_AUTH_MODE=demo exige AFI_DEMO_MODE=true. "
+        problems.append("Les jetons locaux sont publics : AFI_AUTH_MODE=demo exige AFI_DEMO_MODE=true. "
                         "En production, utilisez AFI_AUTH_MODE=oidc (SSO de l'AFI).")
     if s.auth_mode == "oidc":
         if not s.public_url:

@@ -150,7 +150,7 @@ def test_import_procedures_connaissances_sources(sdb):
     assert sdb.scalar(select(func.count(ChatbotConnaissance.id))) == 4  # fiche désactivée écartée
     urls = [s.url for s in sdb.execute(select(ChatbotSource)).scalars()]
     assert urls.count("https://www.exemple.tn/page-1") == 1 and not any(u.startswith("ftp") for u in urls)
-    assert not any(u.startswith("demo://") for u in urls)
+    assert not any(u.startswith(("demo://", "interne://")) for u in urls)
 
 
 # ---------------------------------------------------------------------------------------------------------

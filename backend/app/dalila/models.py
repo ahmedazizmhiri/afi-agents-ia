@@ -43,7 +43,7 @@ class Zone(Base):
     cahier_charges_url: Mapped[str | None] = mapped_column(String(300), nullable=True)
     visible: Mapped[bool] = mapped_column(Boolean, default=True)
     demo: Mapped[bool] = mapped_column(Boolean, default=False)
-    # Données du référentiel AFI (afi.sql) ; vides pour les zones de démonstration
+    # Données du référentiel AFI (afi.sql) ; vides pour les zones du jeu de départ
     code_afi: Mapped[str | None] = mapped_column(String(20), nullable=True, index=True)
     nom_ar: Mapped[str | None] = mapped_column(String(120), nullable=True)
     dev_regional: Mapped[bool | None] = mapped_column(Boolean, nullable=True)  # zone de développement régional

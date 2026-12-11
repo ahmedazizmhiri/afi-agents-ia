@@ -114,12 +114,12 @@ def _demo_users() -> dict[str, User]:
 
 
 def demo_users_public() -> list[dict]:
-    """Liste des comptes de démonstration (pour l'écran de connexion démo uniquement)."""
+    """Liste des comptes locaux (écran de connexion sans SSO uniquement)."""
     return [{"token": t, "id": u.id, "name": u.name, "role": u.role} for t, u in _demo_users().items()]
 
 
 def resolve_token(token: str | None) -> User:
-    """Jeton porteur de démonstration (mode `demo` uniquement)."""
+    """Jeton porteur local (mode `demo` uniquement)."""
     if not token:
         return ANONYMOUS
     if get_settings().auth_mode != "demo":

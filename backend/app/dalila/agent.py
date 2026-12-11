@@ -437,7 +437,7 @@ def decide(db: Session, p: Parsed, state: dict, contexte: dict, lang: LangResult
     plan = Plan()
     intents = p.intents
     if "zone_info" in intents and not p.demande_fiche and state.get("last_criteria"):
-        # « et dans la ZI Démo Sousse A ? » après une recherche : relance avec les critères précédents
+        # « et dans la ZI Sousse A ? » après une recherche : relance avec les critères précédents
         intents = ["search" if i == "zone_info" else i for i in intents]
     ctx_zone = contexte.get("zone_id")
     if ctx_zone and not p.zones and not p.gouvernorats and any(i in intents for i in ("compatibility", "incentives", "zone_info", "compare")):

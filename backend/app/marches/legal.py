@@ -256,7 +256,7 @@ def ingest(db: Session, *, by: str, intitule: str, reference: str, rang: int, te
         "texte_vide": n == 0,
         "message": ("Document enregistré comme donnée, inactif (statut « projet ») jusqu'à validation juridique."
                     + (" Des phrases à forme d'instruction ont été retirées et signalées." if removed else "")
-                    + (" Aucun texte extrait : OCR requis (non disponible dans ce prototype)." if n == 0 else "")),
+                    + (" Aucun texte extrait : document scanné, à traiter par reconnaissance de caractères (OCR)." if n == 0 else "")),
     }
     return doc, report
 

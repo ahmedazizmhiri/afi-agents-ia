@@ -22,7 +22,7 @@
 | Voix Piper par défaut | `fr_FR-siwis`, `ar_JO-clartts` : CC BY 4.0 ; `en_US-ljspeech` : domaine public ; `de_DE-thorsten` : CC0 | Licence des données d'entraînement, selon la fiche MODEL_CARD de chaque voix |
 | Leaflet | BSD-2 | Carte |
 | Three.js (copie locale dans `frontend/vendor/three`) | MIT | Mascotte 3D de Dalila (WebGL) |
-| Logo de l'AFI (`frontend/img`) | Propriété de l'AFI | Fourni par l'AFI pour ce prototype ; à ne pas réutiliser hors de ses services |
+| Logo de l'AFI (`frontend/img`) | Propriété de l'AFI | Fourni par l'AFI pour cette application ; à ne pas réutiliser hors de ses services |
 | Fonds OpenStreetMap | ODbL (attribution affichée) | Tuiles de la carte. Pour un trafic élevé, prévoir un serveur de tuiles propre ou un fournisseur, conformément à la politique d'usage d'OSM |
 
 Aucune dépendance n'impose de licence payante.
@@ -56,7 +56,7 @@ Ces points sont à valider par le juriste de l'AFI avant la mise en service.
   en mémoire vidéo et réduit ce délai. Aucune donnée ne quitte le serveur.
 - **Agent IA sur un service compatible OpenAI** (`AFI_LLM_PROVIDER=openai`) : selon l'offre du fournisseur.
   Les offres gratuites (Groq, Google Gemini, OpenRouter…) imposent des quotas et peuvent utiliser les données
-  envoyées. Elles conviennent pour une démonstration sur des données fictives, pas pour la production.
+  envoyées. Elles conviennent pour des essais sans données réelles, pas pour la production.
 - **Avec LLM Anthropic** (`AFI_LLM_PROVIDER=anthropic`) : facturation au nombre de jetons. Le modèle n'est appelé que pour
   les questions **non comprises** par le moteur de règles, et pour la reformulation si elle est activée. Le coût
   dépend donc du taux d'incompréhension, visible dans `GET /api/dalila/statistiques`. Mesurer ce taux pendant

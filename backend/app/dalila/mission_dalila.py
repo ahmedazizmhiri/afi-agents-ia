@@ -239,8 +239,9 @@ class _Outils:
         compat = tools.compatibility(self.db, secteurs, zones, None).resultats if secteurs else []
         avantages = tools.incentives(self.db, sorted({f.gouvernorat_code for f in facts}), zones)
         proc = tools.procedure(self.db, "ACQ")
-        lignes = ["DOSSIER INVESTISSEUR — préparé par Dalila, agent IA de l'AFI",
-                  "Informations indicatives issues du référentiel de l'AFI, à confirmer par le service commercial.",
+        lignes = ["DOSSIER INVESTISSEUR — Agence Foncière Industrielle",
+                  "Préparé par Dalila, assistante virtuelle de l'AFI. Prix et disponibilités à confirmer par le "
+                  "service commercial.",
                   f"Date : {date.today().strftime('%d/%m/%Y')}", "", f"Projet : {self.m.objectif}", "",
                   "1. Lots présélectionnés"]
         for f in facts:

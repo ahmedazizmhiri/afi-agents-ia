@@ -2,17 +2,17 @@
 
 ## Ce qui est livré
 
-Les données livrées sont **fictives et signalées comme telles** : `demo = true` en base, bandeau dans
-l'interface, mention dans les réponses et dans les rapports PDF.
+Le dépôt est livré avec un **jeu de données de départ**, sans aucune donnée de l'AFI. Ces données sont
+marquées `demo = true` en base ; l'import du référentiel de l'AFI les remplace.
 
-| Domaine | Contenu de démonstration |
+| Domaine | Contenu du jeu de départ |
 |---|---|
-| Gouvernorats | Les 24 gouvernorats, avec leurs noms en français, arabe et anglais et leurs variantes dialectales. Les groupes de développement régional sont **fictifs** |
-| Zones | 14 zones nommées « ZI Démo … », avec secteurs autorisés, activités interdites et distances aux commodités |
+| Gouvernorats | Les 24 gouvernorats, avec leurs noms en français, arabe et anglais et leurs variantes dialectales. Les groupes de développement régional sont **provisoires** |
+| Zones | 14 zones nommées « ZI … », avec secteurs autorisés, activités interdites et distances aux commodités |
 | Lots | 62 lots : 34 disponibles, 14 réservés, 6 aux enchères, 8 vendus (occupants qui illustrent le voisinage) |
 | Procédures | Les 8 procédures AFI. Les champs non connus sont laissés vides **exprès** : Dalila répond alors « non disponible » |
-| Incitations | Taux fictifs par groupe (`INCITATIONS_DEMO` dans `dalila/tools.py`), à remplacer par les textes en vigueur |
-| Marchés | Marchés, événements et règles de démonstration ; articles « à confirmer » |
+| Incitations | Taux provisoires par groupe (`INCITATIONS_DEMO` dans `dalila/tools.py`), à remplacer par les textes en vigueur |
+| Marchés | Marchés, événements et règles ; articles « à confirmer » |
 
 ## Tables
 
@@ -48,9 +48,8 @@ L'import remplace le référentiel de Dalila (zones, lots, commodités, procédu
 garde le reste (journaux, apprentissage, marchés). Il écrit un rapport dans `var/import_afi_rapport.json` :
 compteurs, anomalies à vérifier et hypothèses de correspondance. Redémarrer ensuite le serveur.
 
-Il n'est plus nécessaire de passer `AFI_DEMO_MODE=false` pour retirer les mentions de démonstration : elles
-dépendent de la provenance des données (`zones.demo`). `AFI_DEMO_MODE` ne règle plus que l'authentification de
-démonstration et la documentation interactive de l'API.
+`AFI_DEMO_MODE` ne règle que les comptes locaux à jeton et la documentation interactive de l'API ; la
+provenance des données est enregistrée à part (`zones.demo`).
 
 ### Ce qui est repris
 
@@ -129,7 +128,7 @@ cité avec le nom de sa zone et la tolérance aux transcriptions approximatives 
 
 ### Tests
 
-`tests/data/afi_mini.sql` est un export **fictif** (codes de zone 9000xx, noms et acquéreurs inventés) qui
+`tests/data/afi_mini.sql` est un export **de test** (codes de zone 9000xx, noms et acquéreurs inventés) qui
 reproduit la structure de la base de l'AFI. `tests/test_dalila_import.py` vérifie la lecture de l'export, les
 correspondances, l'absence de données personnelles après import, les réponses de Dalila et l'API de la carte sur
 ces données.
@@ -225,7 +224,7 @@ mode laissé vide.
 
 ### Tests
 
-`tests/data/plan_fictif.yaml` est un plan **fictif** (année 2031, objets inventés, total volontairement faux,
+`tests/data/plan_fictif.yaml` est un plan **de test** (année 2031, objets inventés, total volontairement faux,
 lien vers un marché inexistant, ordre de jalons incohérent). `tests/test_marches_plan_penalites.py` vérifie la
-lecture, l'import, les statuts, l'avancement déduit d'un marché, le RBAC et les assistants. Les données de
-démonstration contiennent six lignes fictives, dont quatre liées aux marchés de démonstration.
+lecture, l'import, les statuts, l'avancement déduit d'un marché, le RBAC et les assistants. Le jeu de
+départ contient six lignes de plan, dont quatre liées à ses marchés.

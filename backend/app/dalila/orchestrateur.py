@@ -115,7 +115,7 @@ def _lieu(ctx: Contexte, value: Any) -> tuple[list[str], list[int]]:
     cites = ctx.ancrage()
     ctx.ecartes += [f"{g} (non cité)" for g in govs if g not in cites["gouvernorats"]]
     govs = [g for g in govs if g in cites["gouvernorats"]]
-    if zones:  # une zone d'un gouvernorat cité est acceptée (« Sousse » → « ZI Démo Sousse A »)
+    if zones:  # une zone d'un gouvernorat cité est acceptée (« Sousse » → « ZI Sousse A »)
         gov_of = {z.id: z.gouvernorat.code for z in tools.zones_for(ctx.db, zones)}
         gardees = [z for z in zones if z in cites["zones"] or gov_of.get(z) in cites["gouvernorats"]]
         ctx.ecartes += [f"zone {z} (non citée)" for z in zones if z not in gardees]
@@ -226,7 +226,7 @@ def _run(ctx: Contexte, p: Parsed, message: str | None = None) -> dict:
 # ---------------------------------------------------------------------------------------------------------
 # Outils
 # ---------------------------------------------------------------------------------------------------------
-_LIEU = {"type": "string", "description": "Gouvernorat ou zone industrielle, tel que cité (ex. « Sfax », « ZI Démo Sousse A »)."}
+_LIEU = {"type": "string", "description": "Gouvernorat ou zone industrielle, tel que cité (ex. « Sfax », « ZI Sousse A »)."}
 _SECTEUR = {"type": "string", "enum": list(SECTEURS), "description": "Secteur d'activité du projet."}
 
 

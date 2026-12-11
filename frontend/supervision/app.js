@@ -14,7 +14,7 @@
   };
   const DIALECTS = new Set(["tn", "dz", "ly"]);
   const STATUTS = {
-    candidat: ["wait", "⏳ En attente"], publie: ["ok", "✓ Publié"], rejete: ["ko", "✗ Rejeté"], annule: ["info", "↺ Annulé"],
+    candidat: ["wait", "En attente"], publie: ["ok", "✓ Publié"], rejete: ["ko", "✗ Rejeté"], annule: ["info", "↺ Annulé"],
   };
   const CONTROLES = {
     concept_valide: "Rattaché à un concept existant",
@@ -130,7 +130,7 @@ SELECT ?libelle ?concept ?origine ?version WHERE {
   const fail = (err) => notify(err.status === 403 ? `Accès refusé — ${err.message}` : err.message, "error");
 
   // ------------------------------------------------------------------------------------------- session
-  // Mode démo : comptes fictifs à jeton. Mode SSO : session du compte AFI (cookie HttpOnly + jeton anti-CSRF).
+  // Mode local : comptes à jeton. Mode SSO : session du compte AFI (cookie HttpOnly + jeton anti-CSRF).
   async function initSession() {
     const me = await api("/api/me").catch(() => null);
     state.mode = me ? me.auth_mode : "demo";
@@ -169,7 +169,7 @@ SELECT ?libelle ?concept ?origine ?version WHERE {
     const users = await api("/api/demo/users").catch(() => []);
     const sel = $("#user-select");
     if (!users.length) {
-      sel.append(h("option", { text: "Mode démo désactivé" }));
+      sel.append(h("option", { text: "Aucun compte local" }));
       return;
     }
     const order = (u) => (["agent_afi", "administrateur"].includes(u.role) ? 0 : 1);
@@ -234,7 +234,7 @@ SELECT ?libelle ?concept ?origine ?version WHERE {
   }
 
   // ------------------------------------------------------------------------------------------- demandes (agent)
-  const RDV = { en_attente: ["wait", "⏳ À traiter"], approuvee: ["ok", "✓ Rendez-vous accepté"], rejetee: ["ko", "✗ Non retenu"] };
+  const RDV = { en_attente: ["wait", "À traiter"], approuvee: ["ok", "✓ Rendez-vous accepté"], rejetee: ["ko", "✗ Non retenu"] };
   const MISSION = {
     en_file: "en file", planification: "planification", en_cours: "en cours", en_attente_validation: "attend votre réponse",
     terminee: "terminée", arretee: "arrêtée", echec: "échec", interrompue: "interrompue",
@@ -258,7 +258,7 @@ SELECT ?libelle ?concept ?origine ?version WHERE {
     if (d.mission) card.append(h("p", { class: "objectif" }, h("b", { text: "Projet du visiteur : " }), d.mission.objectif));
     card.append(h("p", { class: "motif" }, h("b", { text: "Motif : " }), d.contenu));
     if (d.dossier) {
-      card.append(h("details", { class: "dossier" }, h("summary", { text: "📁 " + d.dossier.titre }),
+      card.append(h("details", { class: "dossier" }, h("summary", { text: d.dossier.titre }),
         h("pre", { text: d.dossier.contenu })));
     }
     if (d.statut === "en_attente") {
@@ -271,8 +271,8 @@ SELECT ?libelle ?concept ?origine ?version WHERE {
         } catch (err) { fail(err); }
       };
       card.append(com, h("div", { class: "actions" },
-        h("button", { type: "button", onclick: go("approuver"), text: "✓ Accepter le rendez-vous" }),
-        h("button", { type: "button", class: "secondary", onclick: go("rejeter"), text: "✗ Ne pas retenir" })));
+        h("button", { type: "button", onclick: go("approuver"), text: "Accepter le rendez-vous" }),
+        h("button", { type: "button", class: "secondary", onclick: go("rejeter"), text: "Ne pas retenir" })));
     } else {
       card.append(h("p", { class: "muted", text: `Réponse de ${d.decide_par || "?"} le ${fmtDate(d.decide_le)}` + (d.commentaire ? ` — « ${d.commentaire} »` : "") }));
       if (d.mission?.rapport) card.append(h("p", { class: "rapport" }, h("b", { text: "Message de Dalila au visiteur : " }), d.mission.rapport));
@@ -331,10 +331,10 @@ SELECT ?libelle ?concept ?origine ?version WHERE {
 
     const items = [];
     const goto = (tab, label) => h("button", { type: "button", class: "small secondary", text: label, onclick: () => showTab(tab) });
-    if (attente) items.push(h("li", {}, pill("wait", "⏳"), h("span", { text: `${attente} terme(s) inconnu(s) attendent une revue.` }), goto("apprentissage", "Revoir")));
+    if (attente) items.push(h("li", {}, pill("wait", "!"), h("span", { text: `${attente} terme(s) inconnu(s) attendent une revue.` }), goto("apprentissage", "Revoir")));
     if (s.sources.en_echec) items.push(h("li", {}, pill("ko", "✗"), h("span", { text: `${s.sources.en_echec} source(s) en échec de lecture (copie précédente conservée).` }), can("dalila.sources.manage") ? goto("sources", "Voir") : null));
     if (s.sources.injection) items.push(h("li", {}, pill("ko", "⚠"), h("span", { text: `${s.sources.injection} source(s) contenaient des consignes cachées, retirées.` }), can("dalila.sources.manage") ? goto("sources", "Voir") : null));
-    if (!s.sources.actives) items.push(h("li", {}, pill("info", "ℹ"), h("span", { text: "Aucune source configurée n'est active." }), can("dalila.sources.manage") ? goto("sources", "Configurer") : null));
+    if (!s.sources.actives) items.push(h("li", {}, pill("info", "i"), h("span", { text: "Aucune source configurée n'est active." }), can("dalila.sources.manage") ? goto("sources", "Configurer") : null));
     const faibles = rows.filter(([, v]) => v.total >= 5 && v.compris / v.total < 0.7).map(([c]) => langLabel(c));
     if (faibles.length) items.push(h("li", {}, pill("wait", "↘"), h("span", { text: `Compréhension sous 70 % : ${faibles.join(", ")}.` }), goto("incomprises", "Analyser")));
     if (!items.length) items.push(h("li", {}, pill("ok", "✓"), h("span", { text: "Rien à signaler." })));
@@ -481,7 +481,7 @@ SELECT ?libelle ?concept ?origine ?version WHERE {
         outcome = h("div", { class: "outcome ok", text: "✓ Publié : Dalila reconnaît désormais ce terme. L'ajout est journalisé et peut être annulé." });
         notify(`« ${c.terme} » publié.`, "ok");
       } else if (r.statut === "candidat") {
-        outcome = h("div", { class: "outcome wait", text: `⏳ Pas encore publiable — à satisfaire : ${failed.join(" ; ")}.` });
+        outcome = h("div", { class: "outcome wait", text: `Pas encore publiable — à satisfaire : ${failed.join(" ; ")}.` });
       } else {
         outcome = h("div", { class: "outcome ko", text: `✗ Rejeté par les contrôles : ${failed.join(" ; ")}.` });
       }
@@ -539,7 +539,7 @@ SELECT ?libelle ?concept ?origine ?version WHERE {
   async function loadSources() {
     state.sources = await api("/api/dalila/sources");
     $("#t-sources tbody").replaceChildren(...state.sources.map((s) => {
-      const demo = s.url.startsWith("demo://");
+      const demo = /^(interne|demo):\/\//.test(s.url);
       const toggle = h("button", { type: "button", class: "small secondary", disabled: demo,
         text: s.active ? "Désactiver" : "Activer",
         "aria-label": `${s.active ? "Désactiver" : "Activer"} ${s.titre}`,
