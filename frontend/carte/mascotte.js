@@ -1,6 +1,9 @@
 /* Dalila animée : lèvres synchronisées sur la voix, clignements, respiration et gestes de la main.
  *
- * Calques (img/) tirés de l'illustration : le corps sans la bouche, la bouche (dont la mâchoire se referme par
+ * Ce module calcule le signal de parole et dessine la version 2D. Quand WebGL est disponible, mascotte3d.js
+ * prend le relais du dessin (api.moteur) et lit le même signal (api.etat) ; la 2D reste la solution de repli.
+ *
+ * Calques 2D (img/) tirés de l'illustration : le corps sans la bouche, la bouche (dont la mâchoire se referme par
  * compression verticale), les yeux fermés et la main (qui pivote au poignet). Trois sources pilotent la bouche :
  * - la voix hébergée : amplitude réelle du signal audio (Web Audio) ;
  * - la voix du navigateur : mots annoncés par la synthèse (événements « boundary »), découpés en syllabes ;
@@ -28,7 +31,14 @@
   const s = {
     ouverture: 1, cible: 1, rond: 0, parle: false, syllabes: [], t0: 0, fin: 0,
     analyseur: null, donnees: null, niveau: 0, clin: 0, prochainClin: 1.5, geste: 0,
+    o3: 0, // ouverture pour la 3D : 0 au repos (bouche fermée, souriante)
   };
+  let moteur3d = null;
+
+  function monter(sc) {
+    if (!moteur3d || sc.rendu) return;
+    try { sc.rendu = moteur3d.monter(sc.canvas, sc.vue); } catch (e) { sc.rendu = null; }
+  }
 
   // ---------------------------------------------------------------------------------------- syllabes
   const VOYELLES = /[aeiouyàâäéèêëîïôöûüùœæ]+/gi;
@@ -115,13 +125,23 @@
       s.fin = 0;
     },
     attacher(canvas, vue = "buste") {
-      scenes.push({ canvas, vue });
+      const sc = { canvas, vue };
+      scenes.push(sc);
+      monter(sc);
       dessinerTout(performance.now() / 1000);
     },
     vue(canvas, vue) {
       const sc = scenes.find((x) => x.canvas === canvas);
-      if (sc) sc.vue = vue;
+      if (sc) { sc.vue = vue; sc.rendu?.vue(vue); }
       dessinerTout(performance.now() / 1000);
+    },
+    /** Moteur de rendu 3D : { monter(canvas, vue) -> { dessiner(t, etat), vue(v) } }. */
+    moteur(m) {
+      moteur3d = m;
+      for (const sc of scenes) monter(sc);
+    },
+    etat() {
+      return { ouverture: s.o3, rond: s.rond, parole: s.niveau, clin: s.clin, reduit };
     },
     get parle() { return s.parle; },
   };
@@ -147,9 +167,11 @@
     const dt = Math.min(0.1, t - (precedent || t));
     precedent = t;
     if (s.parle && t > s.fin) api.fin();
+    let cible3 = 0;
     if (s.parle) {
       const { o, rond } = ouvertureCourante(t);
       s.cible = o;
+      cible3 = o;
       s.rond += (rond - s.rond) * Math.min(1, dt * 14);
     } else {
       s.cible = 1; // au repos : le sourire de l'illustration
@@ -157,6 +179,7 @@
     }
     const vitesse = s.cible > s.ouverture ? 30 : 18; // ouverture rapide, fermeture un peu plus lente
     s.ouverture += (s.cible - s.ouverture) * Math.min(1, dt * vitesse);
+    s.o3 += (cible3 - s.o3) * Math.min(1, dt * (cible3 > s.o3 ? 30 : 18));
     s.niveau += ((s.parle ? 1 : 0) - s.niveau) * Math.min(1, dt * 3);
     // clignements : toutes les 2 à 6 s, 150 ms
     if (t > s.prochainClin) { s.clin = t; s.prochainClin = t + 2 + Math.random() * 4; }
@@ -165,8 +188,10 @@
   }
 
   function dessinerTout(t) {
-    if (!imgs.corps) return;
-    for (const sc of scenes) dessiner(sc, t);
+    for (const sc of scenes) {
+      if (sc.rendu) sc.rendu.dessiner(t, api.etat());
+      else if (imgs.corps) dessiner(sc, t);
+    }
   }
 
   function dessiner({ canvas, vue }, t) {
@@ -227,8 +252,9 @@
     ctx.restore();
   }
 
-  pret.then(() => { dessinerTout(0); requestAnimationFrame(boucle); }).catch(() => {
-    for (const sc of scenes) sc.canvas.hidden = true;
+  requestAnimationFrame(boucle);
+  pret.catch(() => {
+    for (const sc of scenes) if (!sc.rendu) sc.canvas.hidden = true;
   });
   window.DalilaMascotte = api;
 })();

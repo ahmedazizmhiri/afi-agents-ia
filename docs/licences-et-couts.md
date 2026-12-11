@@ -21,6 +21,8 @@
 | piper-tts (voix hébergée, optionnel) | GPL-3.0 ou ultérieure, avec espeak-ng (GPL-3.0) | Lecture sur le serveur |
 | Voix Piper par défaut | `fr_FR-siwis`, `ar_JO-clartts` : CC BY 4.0 ; `en_US-ljspeech` : domaine public ; `de_DE-thorsten` : CC0 | Licence des données d'entraînement, selon la fiche MODEL_CARD de chaque voix |
 | Leaflet | BSD-2 | Carte |
+| Three.js (copie locale dans `frontend/vendor/three`) | MIT | Mascotte 3D de Dalila (WebGL) |
+| Logo de l'AFI (`frontend/img`) | Propriété de l'AFI | Fourni par l'AFI pour ce prototype ; à ne pas réutiliser hors de ses services |
 | Fonds OpenStreetMap | ODbL (attribution affichée) | Tuiles de la carte. Pour un trafic élevé, prévoir un serveur de tuiles propre ou un fournisseur, conformément à la politique d'usage d'OSM |
 
 Aucune dépendance n'impose de licence payante.

@@ -8,7 +8,7 @@ body { margin: 0; font-family: "Segoe UI", system-ui, -apple-system, Roboto, Ari
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .topbar { background: var(--blue); color: #fff; display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; justify-content: space-between; padding: .75rem 1.25rem; }
 .brand { display: flex; gap: .75rem; align-items: center; }
-.logo { background: #fff; color: var(--blue); font-weight: 800; border-radius: 10px; padding: .4rem .6rem; letter-spacing: .05em; }
+.logo { display: block; width: auto; height: 46px; background: #fff; border-radius: 9px; padding: 3px 5px; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); }
 h1 { font-size: 1.25rem; margin: 0; }
 .subtitle { margin: .1rem 0 0; font-size: .85rem; opacity: .85; }
 .session { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; font-size: .85rem; }

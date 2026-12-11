@@ -26,10 +26,8 @@ body { display: flex; flex-direction: column; background: var(--afi-pale); }
 }
 .brand { display: flex; align-items: center; gap: 10px; }
 .brand small { display: block; opacity: .8; font-size: 12px; }
-.brand-mark {
-  display: inline-grid; place-items: center; width: 44px; height: 32px; border-radius: 6px;
-  background: var(--afi-blue); border: 2px solid var(--afi-sky); font-weight: 800; letter-spacing: 1px;
-}
+/* Logo de l'AFI sur une tuile blanche : ses textes bleus restent lisibles sur le bandeau sombre */
+.brand-mark { display: block; width: auto; height: 42px; background: #fff; border-radius: 9px; padding: 3px 5px; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); }
 .legend { display: flex; gap: 14px; font-size: 13px; }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; border: 2px solid #fff; }

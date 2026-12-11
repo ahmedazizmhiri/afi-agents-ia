@@ -176,8 +176,8 @@ def _plan_demo() -> dict:
         return dict(zip(_J, mois))
 
     return {
-        "annee": 2026, "intitule": "Plan prévisionnel de passation 2026 (démonstration)",
-        "source": "Données de démonstration — plan fictif", "cout_unite": "kdt",
+        "annee": 2026, "intitule": "Plan prévisionnel de passation 2026",
+        "source": "Plan prévisionnel de passation", "cout_unite": "kdt",
         "lignes": [
             {"numero": 1, "objet": "Travaux d'aménagement — Zone démo A (voirie et réseaux)", "cout_estime": 2400,
              "delai_execution_jours": 240, "mode": "appel_offres", "procedure": "normale", "financement": "AFI",

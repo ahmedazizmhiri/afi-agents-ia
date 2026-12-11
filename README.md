@@ -37,8 +37,9 @@ Chaque pas est visible en direct et journalisé. Tout texte rédigé par le mod�
 n'apparaît ni dans l'objectif ni dans les observations est refusé. Le moteur bloque aussi les doublons et le
 dépassement du budget d'étapes.
 
-Dalila a une **mascotte animée** : ses lèvres suivent la voix (ou articulent en silence quand la voix est
-coupée), elle cligne des yeux, respire et accompagne la parole de la main.
+Dalila a une **mascotte en 3D** (WebGL) : ses lèvres suivent la voix (ou articulent en silence quand la voix
+est coupée), elle cligne des yeux, suit le pointeur du regard, respire et accompagne la parole de la main. Elle
+porte le badge de l'AFI, dont le logo figure aussi dans l'en-tête des trois écrans et dans les rapports PDF.
 
 Le modèle recommandé est **local et gratuit** (Qwen3 4B servi par Ollama, aucune donnée ne quitte le serveur).
 Sans modèle joignable, les mêmes réponses sont produites par les règles seules ; les missions autonomes, elles,

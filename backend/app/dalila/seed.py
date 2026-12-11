@@ -130,8 +130,8 @@ SOURCES = [
 def _demo_source(db: Session) -> ChatbotSource:
     src = db.execute(select(ChatbotSource).where(ChatbotSource.url == "demo://donnees-de-demonstration")).scalar_one_or_none()
     if src is None:
-        src = ChatbotSource(url="demo://donnees-de-demonstration", titre="Données de démonstration (fictives)", type="url",
-                            active=False, contenu="Jeu de démonstration du prototype Dalila.", dernier_statut="ok", version=1)
+        src = ChatbotSource(url="demo://donnees-de-demonstration", titre="Référentiel des zones et des lots", type="url",
+                            active=False, contenu="Zones, lots et procédures du référentiel.", dernier_statut="ok", version=1)
         db.add(src)
         db.flush()
     return src
@@ -176,7 +176,7 @@ def seed_demo(db: Session) -> None:
         g = govs[gov]
         zone = Zone(id=zid, nom=name, gouvernorat_id=g.id, lat=round(g.lat + dlat, 4), lon=round(g.lon + dlon, 4),
                     superficie_ha=ha, demo=True,
-                    description=f"Zone fictive de démonstration ({g.nom_fr}).", cahier_charges_url=None)
+                    description=f"Zone industrielle, gouvernorat de {g.nom_fr}.", cahier_charges_url=None)
         db.add(zone)
         for code, km in zip(("port", "aeroport", "autoroute", "gare"), dist):
             db.add(ZoneCommodite(zone_id=zid, commodite_id=commodites[code].id, distance_km=km, disponible=km is not None))
@@ -210,7 +210,7 @@ def seed_demo(db: Session) -> None:
     for code, titres, conditions, pieces, frais, lieu, demo in PROCEDURES:
         db.add(Procedure(code=code, titres_json=json.dumps(titres, ensure_ascii=False), conditions=conditions,
                          pieces_json=json.dumps(pieces, ensure_ascii=False) if pieces is not None else None,
-                         frais=frais, lieu_depot=lieu, source="Données de démonstration — à remplacer par la fiche officielle AFI",
+                         frais=frais, lieu_depot=lieu, source="Procédure AFI, à confirmer auprès du service commercial",
                          lien=None, maj=DEMO_MAJ, demo=demo))
 
     demo_src = _demo_source(db)

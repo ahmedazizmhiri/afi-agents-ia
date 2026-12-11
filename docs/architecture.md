@@ -209,12 +209,18 @@ Les essais réels ont mis au jour cinq écarts, aujourd'hui corrigés et couvert
 - un plan révisé qui reprenait les étapes déjà faites (consigne précisée) ;
 - une mission sans action mémorisée hors de son marché.
 
-**Mascotte de Dalila** (`frontend/carte/mascotte.js`)
-- Une seule illustration est découpée en calques, dessinés sur un canvas 2D :
-  - le corps, avec la bouche effacée par diffusion ;
-  - la bouche ;
-  - les yeux fermés ;
-  - la main, qui pivote au poignet.
+**Mascotte de Dalila** (`frontend/carte/mascotte3d.js`, `mascotte.js`)
+- Un personnage en 3D (Three.js, WebGL) est modélisé dans le code, à l'image de l'illustration : cheveux
+  châtains ondulés, lunettes, yeux marron, créoles, veste bleue avec le badge de l'AFI, main qui présente.
+  Aucun fichier de modèle externe.
+- `mascotte.js` calcule le signal de parole ; `mascotte3d.js` le lit à chaque image (`api.etat()`) :
+  - la bouche est recalculée à chaque image : ouverture, voyelles arrondies (o, u), sourire au repos, dents et
+    langue visibles quand elle s'ouvre ;
+  - les paupières clignent ;
+  - la tête et les yeux suivent le pointeur, avec de petites saccades au repos ;
+  - le buste respire, et la tête hoche et la main bouge quand elle parle.
+- Au repos, le rendu est limité à 30 images par seconde, car le GPU sert aussi au modèle de langage local.
+- Sans WebGL, la version 2D prend le relais : une illustration découpée en calques (corps, bouche, yeux, main).
 - La bouche s'ouvre selon la voix :
   - voix hébergée : volume mesuré par un analyseur Web Audio ;
   - voix du navigateur : événements de mot (`onboundary`), découpés en syllabes ;

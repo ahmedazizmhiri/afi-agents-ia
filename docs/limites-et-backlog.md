@@ -112,9 +112,10 @@
     visiteur de Dalila ne dure que le temps de sa session.
   - **Révision du plan** : deux révisions au plus par mission, et la révision à la reprise ajoute un appel au
     modèle (5 à 10 s en local).
-- **Mascotte de Dalila** : c'est l'animation d'une seule illustration (bouche, yeux, main), pas un avatar 3D.
-  Avec la voix du navigateur, la bouche suit les mots et non les phonèmes exacts. Avec la voix hébergée, elle
-  suit le volume. Le style de l'illustration reste à valider par la communication de l'AFI.
+- **Mascotte de Dalila** : un personnage 3D stylisé, modélisé dans le code. Ce n'est ni un avatar scanné ni un
+  personnage animé par squelette. Avec la voix du navigateur, la bouche suit les syllabes des mots annoncés et
+  non les phonèmes exacts ; avec la voix hébergée, elle suit le volume. Sans WebGL, la version 2D s'affiche. Le
+  style du personnage reste à valider par la communication de l'AFI.
 - **Conversation** : le contexte des assistants Marchés vit dans l'onglet du navigateur (il disparaît au
   rechargement ou avec ↺). Les corrections reconnues portent sur la quantité, le montant, la catégorie et
   l'objet d'un besoin, et, pour Dalila, sur les critères de recherche. Les formes « détail », « synthèse » et

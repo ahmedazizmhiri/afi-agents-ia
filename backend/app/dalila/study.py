@@ -16,7 +16,7 @@ from typing import Any
 from fpdf import FPDF
 from sqlalchemy.orm import Session
 
-from ..core.config import VAR_DIR, get_settings
+from ..core.config import FRONTEND_DIR, VAR_DIR, get_settings
 from ..core.textnorm import fmt_num, normalize, numbers_in
 from . import i18n, tools
 from .lang import LangResult
@@ -310,14 +310,25 @@ class _Report(FPDF):
         return text.translate(_LATIN1).encode("latin-1", "replace").decode("latin-1")
 
     def header(self) -> None:
-        self.set_fill_color(25, 90, 141)
-        self.rect(0, 0, 210, 12, style="F")
-        self.set_text_color(255, 255, 255)
+        # Logo de l'AFI (côté début de lecture), titre du rapport à l'opposé, filet bleu
+        logo = FRONTEND_DIR / "img" / "afi-logo-512.png"
+        if logo.is_file():
+            self.image(str(logo), x=178 if self.rtl else 16, y=5, h=15)
+        else:
+            self.set_font(self.family_name, "B", 12)
+            self.set_text_color(25, 90, 141)
+            self.set_xy(16, 9)
+            self.cell(30, 6, "AFI", align="R" if self.rtl else "L")
+        self.set_text_color(25, 90, 141)
         self.set_font(self.family_name, "B", 9)
-        self.set_xy(16, 3)
-        self.cell(178, 6, self._t("AFI — Dalila"), align="R" if self.rtl else "L")
+        self.set_xy(16, 10)
+        self.cell(178, 6, self._t("AFI — Dalila"), align="L" if self.rtl else "R")
+        self.set_draw_color(11, 179, 227)
+        self.set_line_width(0.6)
+        self.line(16, 22.5, 194, 22.5)
+        self.set_line_width(0.2)
         self.set_text_color(18, 64, 106)
-        self.set_y(18)
+        self.set_y(27)
 
     def footer(self) -> None:
         self.set_y(-12)

@@ -118,7 +118,7 @@ Ce qu'il faut dire :
 |---|---|---|
 | Dalila ou Marchés : bouton 🎤, consentement, dicter « appel d'offres pour 50 ordinateurs, procédure simplifiée » | Le texte est placé dans la zone de saisie pour relecture avant l'envoi. En mode hébergé (`AFI_VOICE_MODE=heberge`), la transcription se fait sur le serveur de l'AFI, guidée par le vocabulaire des marchés publics ; aucun audio n'est conservé | `test_dictee_des_assistants_marches_guidee_par_leur_vocabulaire`, `test_dictee_hebergee_sans_conservation` |
 | Dalila : lecture de la réponse (haut-parleur) | Lecture par groupes de phrases ; un dialecte est lu en arabe standard, et c'est signalé | `test_lecture_hebergee` |
-| Dalila : regarder la mascotte pendant une réponse, voix activée puis coupée | Les lèvres suivent la voix : volume réel en voix hébergée, mots en voix du navigateur. Voix coupée, Dalila articule le texte en silence. Elle cligne des yeux, respire, et sa main accompagne la parole. Le bouton ▴ réduit l'en-tête | Contrôle visuel (voir [recette.md](recette.md)) |
+| Dalila : regarder la mascotte 3D pendant une réponse, voix activée puis coupée ; déplacer la souris sur la page | Les lèvres suivent la voix : volume réel en voix hébergée, mots en voix du navigateur. Voix coupée, Dalila articule le texte en silence. Elle cligne des yeux, respire, sa main accompagne la parole, et elle suit le pointeur du regard. Le bouton ▴ réduit l'en-tête à un portrait | Contrôle visuel (voir [recette.md](recette.md)) |
 
 ## 11. Technologies d'IA et analyse de documents
 

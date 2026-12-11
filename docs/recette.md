@@ -307,8 +307,10 @@ Les missions autonomes ont été pilotées dans Chrome avec le vrai modèle loca
 
 Aucune erreur JavaScript n'a été relevée.
 
-La mascotte de Dalila a été contrôlée dans Chrome (1500 px) par captures successives :
-- au repos : respiration et clignement des yeux ;
-- en parole : ouverture et fermeture de la bouche, mouvement de la main ;
+La mascotte 3D de Dalila a été contrôlée dans Chrome (1500 px) par captures successives :
+- au repos : respiration, clignement des yeux, sourire ;
+- en parole : ouverture et fermeture de la bouche (dents et langue visibles), hochement, mouvement de la main ;
+- regard : la tête et les yeux suivent le pointeur ;
+- logo de l'AFI dans les trois en-têtes, sur le badge de la mascotte et dans le rapport PDF ;
 - mode compact (bouton ▴) : portrait rond, choix restauré au rechargement ;
 - aucun bandeau ni mention « démonstration » sur les trois écrans, et aucune erreur JavaScript.
