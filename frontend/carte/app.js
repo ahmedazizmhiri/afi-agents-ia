@@ -559,6 +559,7 @@
     const msg = el("div", { class: "msg bot", dir: data.direction || "auto", lang: data.lang === "tn" || data.lang === "dz" || data.lang === "ly" ? "ar" : data.lang }, body);
     if (choices) msg.append(choices);
     if (data.agent) msg.append(agentTrace(data.agent));
+    if (data.mission?.id) msg.append(missionPanel(data.mission.id));
     const meta = el("div", { class: "meta", dir: "ltr" });
     if (data.source) meta.append(el("span", { text: "Source : " + data.source }));
     if (state.tts && data.tts?.notice) meta.append(el("span", { class: "notice", text: "🔊 " + data.tts.notice }));
@@ -622,6 +623,120 @@
     p.textContent = notes.join(" ");
     det.append(p);
     return det;
+  }
+
+  // ---------------------------------------------------------------------------------------------------
+  // Projet confié (mode agent) : Dalila planifie, cherche, vérifie, constitue le dossier, demande un
+  // rendez-vous à l'AFI et attend sa réponse. Le visiteur suit chaque étape en direct.
+  // ---------------------------------------------------------------------------------------------------
+  const MISSION_LIB = {
+    en_file: "En file d'attente…", planification: "Dalila planifie votre projet…", en_cours: "Dalila travaille…",
+    en_attente_validation: "Dossier prêt — en attente de la réponse de l'AFI", terminee: "Mission terminée",
+    arretee: "Mission arrêtée", echec: "Mission en échec", interrompue: "Mission interrompue",
+  };
+  const MISSION_FINIE = ["terminee", "arretee", "echec", "interrompue"];
+  const RDV_LIB = { en_attente: "en attente de l'AFI", approuvee: "accepté par l'AFI", rejetee: "non retenu par l'AFI" };
+
+  function resumeEtape(e) {
+    let o = null;
+    try { o = JSON.parse(e.contenu); } catch (_) { return e.contenu.slice(0, 160); }
+    if (o.erreur) return "⚠ " + o.erreur;
+    if (o.deja_fait) return "déjà fait — étape suivante";
+    switch (e.outil) {
+      case "rechercher_lots":
+        return `${o.synthese || ""}${o.lots?.length ? " : " + o.lots.map((l) => `${l.reference} (${fmt(l.surface_m2)} m², ${fmt(l.prix_total_dt)} DT${l.dans_le_budget === false ? ", hors budget" : ""})`).join(", ") : ""}`;
+      case "verifier_compatibilite":
+        return (o.zones || []).map((z) => `${z.zone} : ${{ autorisee: "autorisée", interdite: "non autorisée" }[z.statut] || "à confirmer"}`).join(" · ");
+      case "avantages":
+        return (o.avantages || []).map((a) => `${a.gouvernorat} : ${a.groupe_zdr ? "zone de développement régional, groupe " + a.groupe_zdr : "hors zone de développement régional"}`).join(" · ");
+      case "comparer_zones":
+        return (o.zones || []).map((z) => `${z.zone} (${z.lots_disponibles} lots, dès ${fmt(z.prix_m2_min)} DT/m²)`).join(" · ");
+      case "procedure_acquisition":
+        return `${(o.pieces || []).length} pièces à fournir ; dépôt : ${o.lieu_depot || "à confirmer"}`;
+      case "constituer_dossier": return `📁 Dossier constitué : ${(o.lots || []).join(", ")}`;
+      case "demander_rendez_vous": return "📅 Demande de rendez-vous envoyée au service commercial de l'AFI";
+      default: return e.contenu.slice(0, 160);
+    }
+  }
+
+  function missionPanel(id) {
+    const box = el("div", { class: "mission", dir: "ltr", lang: "fr", "aria-live": "polite" });
+    const head = el("div", { class: "mission-head" });
+    const plan = el("ol", { class: "mission-plan" });
+    const steps = el("ol", { class: "mission-steps" });
+    const extra = el("div", { class: "mission-extra" });
+    box.append(head, plan, steps, extra);
+    sessionStorage.setItem("dalila_mission", String(id));
+    let vus = -1;
+    const render = (m) => {
+      const fini = MISSION_FINIE.includes(m.statut);
+      head.replaceChildren(
+        el("span", { class: "spin", hidden: fini || m.statut === "en_attente_validation" ? "" : null }),
+        el("b", { text: "🤖 " + (MISSION_LIB[m.statut] || m.statut) }),
+        el("span", { class: "mission-time", text: m.duree_s != null ? ` · ${String(m.duree_s).replace(".", ",")} s` : "" }));
+      if (m.plan?.length && !plan.childElementCount) {
+        plan.append(el("li", { class: "plan-title", text: "Plan" }));
+        m.plan.forEach((p) => plan.append(el("li", { text: p })));
+      }
+      if (m.etapes.length !== vus) {
+        vus = m.etapes.length;
+        steps.replaceChildren(...m.etapes.filter((e) => !["plan", "rapport"].includes(e.type)).map((e) => {
+          if (e.type === "pensee") return el("li", { class: "pensee" }, el("b", { text: e.libelle || e.outil }), " — 💭 " + e.contenu);
+          if (e.type === "decision_humaine") return el("li", { class: "humain", text: "👤 Réponse de l'AFI reçue : Dalila reprend." });
+          if (e.type === "erreur") return el("li", { class: "ko", text: "⚠ " + e.contenu });
+          return el("li", { class: (e.ok ? "obs" : "obs ko") + (e.type === "action" ? " act" : ""), text: "→ " + resumeEtape(e) });
+        }));
+        scrollDown();
+      }
+      extra.replaceChildren();
+      const dossier = [...m.actions].reverse().find((a) => a.type === "dossier");
+      if (dossier) {
+        const det = el("details", { class: "mission-dossier" }, el("summary", { text: "📁 " + dossier.titre }));
+        det.append(el("pre", { text: dossier.contenu }));
+        extra.append(det);
+      }
+      const rdv = m.actions.find((a) => a.type === "rendez_vous");
+      if (rdv) {
+        extra.append(el("p", { class: "mission-rdv " + rdv.statut, text: `📅 Rendez-vous : ${RDV_LIB[rdv.statut] || rdv.statut}${rdv.commentaire ? " — « " + rdv.commentaire + " »" : ""}` }));
+      }
+      if (m.rapport) extra.append(el("p", { class: "mission-rapport", text: m.rapport }));
+      if (m.erreur && fini) extra.append(el("p", { class: "ko", text: m.erreur }));
+      if (fini || m.statut === "en_attente_validation") {
+        extra.append(el("p", { class: "agent-note", text: `Modèle local ${m.modele || ""} · ${m.etapes_utilisees} étapes. Chiffres, lots et règles : référentiel de l'AFI. Dalila ne réserve ni ne vend : l'AFI confirme.` }));
+      }
+    };
+    const poll = async () => {
+      try {
+        const r = await fetch(`/api/dalila/missions/${id}?session_id=${encodeURIComponent(sessionId)}`);
+        if (r.status === 404) { sessionStorage.removeItem("dalila_mission"); box.remove(); return; }
+        if (!r.ok) throw new Error(String(r.status));
+        const m = await r.json();
+        render(m);
+        if (MISSION_FINIE.includes(m.statut)) { sessionStorage.removeItem("dalila_mission"); return; }
+        setTimeout(poll, m.statut === "en_attente_validation" ? 8000 : 1500);
+      } catch (_) { setTimeout(poll, 5000); }
+    };
+    poll();
+    return box;
+  }
+
+  async function offreMission() {
+    try {
+      const s = await (await fetch("/api/dalila/missions/statut")).json();
+      if (!s.disponible) return;
+      const btn = el("button", { type: "button", class: "choice mission-offre", text: "🤖 Confier mon projet à Dalila" });
+      btn.addEventListener("click", () => ask(s.exemple));
+      $("#messages").append(el("div", { class: "msg bot", dir: "ltr" },
+        "Vous pouvez aussi me confier votre projet : je cherche les terrains, vérifie votre activité, prépare votre dossier et demande un rendez-vous à l'AFI. Exemple : « " + s.exemple + " »",
+        el("div", { class: "choices" }, btn)));
+      scrollDown();
+    } catch (_) { /* mode agent facultatif */ }
+  }
+
+  function reprendreMission() {
+    const id = sessionStorage.getItem("dalila_mission");
+    if (!id) return;
+    $("#messages").append(el("div", { class: "msg bot", dir: "ltr" }, "Votre projet en cours :", missionPanel(Number(id))));
   }
 
   async function initIaBadge() {
@@ -840,5 +955,5 @@
   initIaBadge();
   loadVoice().finally(initMic);
   loadZones().catch(() => { $("#map-fallback").hidden = false; });
-  greet().catch(() => {});
+  greet().catch(() => {}).finally(() => { reprendreMission(); offreMission(); });
 })();

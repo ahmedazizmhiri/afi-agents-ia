@@ -209,6 +209,7 @@ SELECT ?libelle ?concept ?origine ?version WHERE {
     if (can("dalila.learning.review")) {
       state.catalogue = await api("/api/dalila/apprentissage/concepts").catch(() => null);
       refreshPendingCount();
+      refreshDemandesCount();
     }
     await showTab(target.dataset.tab);
   }
@@ -219,7 +220,7 @@ SELECT ?libelle ?concept ?origine ?version WHERE {
     document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
     document.querySelectorAll(".tab-panel").forEach((p) => { p.hidden = p.id !== `tab-${tab}`; });
     try {
-      await ({ tableau: loadDashboard, apprentissage: loadCandidats, incomprises: loadIncomprises, sources: loadSources,
+      await ({ tableau: loadDashboard, demandes: loadDemandes, apprentissage: loadCandidats, incomprises: loadIncomprises, sources: loadSources,
                ontologie: loadOntologie, journal: loadJournal }[tab])();
     } catch (err) { fail(err); }
   }
@@ -231,6 +232,59 @@ SELECT ?libelle ?concept ?origine ?version WHERE {
       badge.textContent = String(pending.length);
       badge.hidden = pending.length === 0;
     } catch { /* indicateur facultatif */ }
+  }
+
+  // ------------------------------------------------------------------------------------------- demandes (agent)
+  const RDV = { en_attente: ["wait", "⏳ À traiter"], approuvee: ["ok", "✓ Rendez-vous accepté"], rejetee: ["ko", "✗ Non retenu"] };
+  const MISSION = {
+    en_file: "en file", planification: "planification", en_cours: "en cours", en_attente_validation: "attend votre réponse",
+    terminee: "terminée", arretee: "arrêtée", echec: "échec", interrompue: "interrompue",
+  };
+
+  async function refreshDemandesCount() {
+    try {
+      const rows = await api("/api/dalila/agent/demandes");
+      const n = rows.filter((d) => d.statut === "en_attente").length;
+      $("#count-demandes").textContent = String(n);
+      $("#count-demandes").hidden = n === 0;
+      return rows;
+    } catch { return null; }
+  }
+
+  function demandeCard(d) {
+    const card = h("article", { class: "card demande" });
+    card.append(h("header", {},
+      pill(...(RDV[d.statut] || ["info", d.statut])),
+      h("span", { class: "muted", text: ` Demande n° ${d.id} · ${fmtDate(d.cree_le)}` + (d.mission ? ` · mission n° ${d.mission.id} (${MISSION[d.mission.statut] || d.mission.statut})` : "") })));
+    if (d.mission) card.append(h("p", { class: "objectif" }, h("b", { text: "Projet du visiteur : " }), d.mission.objectif));
+    card.append(h("p", { class: "motif" }, h("b", { text: "Motif : " }), d.contenu));
+    if (d.dossier) {
+      card.append(h("details", { class: "dossier" }, h("summary", { text: "📁 " + d.dossier.titre }),
+        h("pre", { text: d.dossier.contenu })));
+    }
+    if (d.statut === "en_attente") {
+      const com = h("textarea", { rows: "2", maxlength: "300", placeholder: "Message au visiteur (facultatif) : créneau proposé, pièces à apporter…" });
+      const go = (decision) => async () => {
+        try {
+          await api(`/api/dalila/agent/demandes/${d.id}/reponse`, { method: "POST", body: { decision, commentaire: com.value.trim() || null } });
+          notify(decision === "approuver" ? "Rendez-vous accepté : Dalila reprend la mission et informe le visiteur." : "Réponse enregistrée : Dalila informe le visiteur.", "ok");
+          loadDemandes();
+        } catch (err) { fail(err); }
+      };
+      card.append(com, h("div", { class: "actions" },
+        h("button", { type: "button", onclick: go("approuver"), text: "✓ Accepter le rendez-vous" }),
+        h("button", { type: "button", class: "secondary", onclick: go("rejeter"), text: "✗ Ne pas retenir" })));
+    } else {
+      card.append(h("p", { class: "muted", text: `Réponse de ${d.decide_par || "?"} le ${fmtDate(d.decide_le)}` + (d.commentaire ? ` — « ${d.commentaire} »` : "") }));
+      if (d.mission?.rapport) card.append(h("p", { class: "rapport" }, h("b", { text: "Message de Dalila au visiteur : " }), d.mission.rapport));
+    }
+    return card;
+  }
+
+  async function loadDemandes() {
+    const rows = (await refreshDemandesCount()) || [];
+    $("#demandes-list").replaceChildren(...rows.map(demandeCard));
+    $("#empty-demandes").hidden = rows.length > 0;
   }
 
   // ------------------------------------------------------------------------------------------- tableau de bord
@@ -652,6 +706,7 @@ SELECT ?libelle ?concept ?origine ?version WHERE {
     } catch (err) { fail(err); }
   });
   $("#f-inc-langue").addEventListener("change", () => loadIncomprises().catch(fail));
+  $("#btn-demandes").addEventListener("click", () => loadDemandes().catch(fail));
   $("#btn-refresh-due").addEventListener("click", () => refreshAll(false));
   $("#btn-refresh-all").addEventListener("click", () => refreshAll(true));
   $("#form-source").addEventListener("submit", async (e) => {

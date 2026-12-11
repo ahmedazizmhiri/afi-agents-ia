@@ -230,3 +230,30 @@ body { display: flex; flex-direction: column; background: var(--afi-pale); }
 .agent-trace li.ko { color: #a3460f; }
 .agent-trace code { font-size: 11px; background: rgba(25,90,141,.08); padding: 0 3px; border-radius: 3px; overflow-wrap: anywhere; }
 .agent-trace .agent-note { margin: 4px 0 0; color: #5b6875; font-size: 11px; }
+
+/* Projet confié à Dalila (mode agent) : étapes en direct */
+.mission { margin-top: 8px; padding: 8px 10px; background: #fff; border: 1px solid rgba(25,90,141,.25); border-radius: 10px;
+           white-space: normal; font-size: 12.5px; text-align: left; }
+.mission-head { display: flex; align-items: center; gap: 6px; color: var(--afi-navy); }
+.mission-time { color: #5b6875; font-size: 11.5px; }
+.mission .spin { width: 12px; height: 12px; border: 2px solid rgba(25,90,141,.25); border-top-color: var(--afi-blue);
+                 border-radius: 50%; animation: tourne 0.9s linear infinite; flex: none; }
+.mission .spin[hidden] { display: none; }
+@keyframes tourne { to { transform: rotate(360deg); } }
+.mission-plan { margin: 6px 0 4px; padding-inline-start: 18px; color: #3d4b59; }
+.mission-plan .plan-title { list-style: none; margin-inline-start: -18px; font-weight: 600; color: var(--afi-navy); }
+.mission-steps { margin: 4px 0; padding-inline-start: 0; list-style: none; }
+.mission-steps li { margin: 3px 0; overflow-wrap: anywhere; }
+.mission-steps li.pensee { color: #3d4b59; }
+.mission-steps li.obs { padding-inline-start: 12px; color: #1d2733; }
+.mission-steps li.act { color: var(--afi-green); font-weight: 600; }
+.mission-steps li.humain { color: var(--afi-navy); font-weight: 600; }
+.mission .ko { color: #a3460f; }
+.mission-dossier summary { cursor: pointer; color: var(--afi-blue); font-weight: 600; margin-top: 4px; }
+.mission-dossier pre { white-space: pre-wrap; font: 11.5px/1.4 ui-monospace, Consolas, monospace; background: var(--afi-pale);
+                       padding: 6px 8px; border-radius: 6px; max-height: 260px; overflow: auto; }
+.mission-rdv { margin: 6px 0 0; font-weight: 600; }
+.mission-rdv.approuvee { color: var(--afi-green); }
+.mission-rdv.rejetee { color: #a3460f; }
+.mission-rapport { margin: 6px 0 0; padding: 6px 8px; background: rgba(0,143,57,.08); border-radius: 6px; }
+.mission .agent-note { margin: 4px 0 0; color: #5b6875; font-size: 11px; }

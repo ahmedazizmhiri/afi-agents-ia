@@ -19,6 +19,8 @@ from .core.http_security import SecurityHeaders
 from .dalila import seed as dalila_seed
 from .dalila import voice
 from .dalila.api import carte_router, router as dalila_router
+from .dalila import mission_dalila  # noqa: F401 - enregistre la fabrique de missions « dalila »
+from .dalila.mission_api import router as dalila_agent_router
 from .marches import seed as marches_seed
 from .marches.api import router as marches_router
 from .marches import mission_agent
@@ -74,6 +76,7 @@ def create_app() -> FastAPI:
     app.include_router(core_router)
     app.include_router(auth_router)
     app.include_router(carte_router)
+    app.include_router(dalila_agent_router)  # avant /api/dalila/...
     app.include_router(dalila_router)
     app.include_router(marches_agent_router)  # avant /api/marches/{ref}
     app.include_router(marches_router)

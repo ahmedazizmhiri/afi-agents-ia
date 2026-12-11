@@ -91,6 +91,100 @@ donne que des signalements : la commission décide. Mesure sur l'exemple fictif
 (`frontend/marches/exemple_cahier_des_charges.txt`) : 8 champs sur 8 retenus en 45 s environ avec Qwen3 4B
 local ; 7 sur 8 sans modèle, avec les mêmes signalements.
 
+## Agents autonomes : missions, actions, décision humaine, reprise
+
+L'agent à outils répond à une question. Une **mission** va plus loin : l'utilisateur confie un objectif, et
+l'agent planifie puis agit sur plusieurs étapes. Ses actions modifient l'état du système. Quand une décision
+revient à un humain, il la demande et s'arrête ; il reprend ensuite la mission.
+
+Le moteur est commun aux deux agents (`core/mission.py`). Chaque module fournit ses outils par une fabrique
+(`FABRIQUES["marches"]`, `FABRIQUES["dalila"]`).
+
+```
+objectif ─► mission (en file) ─► travailleur unique (le modèle local traite une requête à la fois)
+         ─► PLAN : sortie JSON contrainte {analyse, plan[]}, sans chiffre ni conclusion
+         ─► BOUCLE (12 étapes, 420 s au plus) : sortie JSON contrainte par schéma
+               {pensee, prochaine_action:{outil (const), parametres}}  ← une variante par outil (anyOf)
+               outil de lecture  ─► moteur déterministe ─► observation rendue au modèle
+               outil d'action    ─► tâche, alerte, projet de courrier ou de document, dossier : écrit en base
+               outil de décision ─► demande adressée à un rôle humain (statut « en attente »)
+               terminer          ─► rapport contrôlé
+         ─► décision en attente ? statut « en attente de validation » : la mission s'arrête
+humain : approuve ou rejette (rôle destinataire uniquement) ─► la mission reprend avec la décision
+```
+
+Les états d'une mission :
+
+| Phase | États |
+|---|---|
+| En cours | en file, planification, en cours |
+| Arrêt | en attente de validation |
+| Fin | terminée, arrêtée (à la demande), échec, interrompue (serveur redémarré pendant la mission) |
+
+Ollama ordonne les propriétés par ordre alphabétique. Les clés sont choisies en conséquence (`analyse` avant
+`plan`, `pensee` avant `prochaine_action`, `outil` avant `parametres`) : le modèle raisonne d'abord, puis choisit
+l'outil, puis ses arguments. Chaque étape est enregistrée (`agent_mission_etapes`) avec sa durée. Les écrans
+l'affichent en direct, avec une interrogation toutes les 1,5 s.
+
+**Garde-fous du moteur**
+- **Nombres** : un nombre écrit par le modèle doit figurer dans l'objectif ou dans une observation. Cela vaut
+  pour un titre de tâche, une justification, un motif ou le rapport, et les arrondis sont tolérés. Sinon,
+  l'action est refusée et le modèle corrige. Dans une pensée ou le plan, le nombre est masqué « [?] ». Les
+  identifiants (`AO-2026-01`, `SOU-A-L03`) ne sont jamais masqués.
+- **Doublons** : un même outil appelé avec les mêmes paramètres n'est pas réexécuté. Une action déjà ouverte
+  n'est pas recréée (`deja_existant`). Un projet de courrier est mis à jour si son contenu change après une
+  décision.
+- **Cohérence** : un texte qui cite un autre marché que celui de l'action est refusé.
+- **Budget** : au-delà du nombre d'étapes ou du délai, le rapport est remplacé par un bilan déterministe des
+  actions.
+- **Accès** : l'agent agit avec les droits de l'utilisateur qui l'a lancé. La veille quotidienne utilise le rôle
+  technique `agent_veille`, en lecture et suivi seulement. Chaque action est inscrite au journal d'audit sous
+  l'acteur `agent:<utilisateur>`.
+
+**Marchés publics** (`marches/mission_agent.py`, `/api/marches/agent/…`)
+- **Outils de lecture** : `situation_portefeuille`, `etat_marche`, `calculer_penalites`, `prochaines_etapes`,
+  `preparer_besoin`, `verifier_seuil`.
+- **Outils d'action** : `creer_tache` (assignée à un service), `alerter`, `rediger_courrier` (mise en demeure,
+  notification de pénalités, relance, demande de pièces, convocation ; toujours un projet), `preparer_document`.
+- **Outil de décision** : `demander_decision` à l'organe habilité. Il sert pour appliquer des pénalités, résilier,
+  prolonger le délai ou lancer une consultation.
+- **Pratiques de l'AFI** : des fiches indiquent au modèle la conduite attendue en cas de retard, d'échéance
+  proche, d'achat ou de commission. La veille quotidienne (`AFI_AGENT_VEILLE_HEURE`) passe le portefeuille en
+  revue sans intervention humaine.
+
+**Dalila** (`dalila/mission_dalila.py`, `/api/dalila/missions`, `/api/dalila/agent/demandes`)
+- **Outils** :
+  - lecture : `rechercher_lots`, `verifier_compatibilite`, `avantages`, `comparer_zones`,
+    `procedure_acquisition` ;
+  - action : `constituer_dossier` (dossier investisseur) ;
+  - décision : `demander_rendez_vous`, adressée au service commercial. L'agent AFI répond depuis la
+    supervision, et la mission reprend.
+- **Faits calculés, pas déduits** :
+  - les critères du visiteur (surface, budget) s'appliquent d'office ; le modèle ne choisit que le lieu ;
+  - chaque lot porte `dans_le_budget`, `surface_conforme` et `activite`. Le modèle n'a ni prix à comparer ni
+    compatibilité à deviner ;
+  - si aucun lot n'est exactement conforme, un champ `conseil` désigne les plus proches. Ils sont proposés, et le
+    dossier signale l'écart ;
+  - un lot réservé n'est jamais proposé.
+- **Vue visiteur** : le visiteur ne voit que les missions de sa session, sans identifiant interne. Les données
+  personnelles sont masquées dans l'objectif et le motif. Une seule mission par session ; au plus 3 missions
+  publiques simultanées (sinon 429).
+
+**Mesures** (même portable, Qwen3 4B local, missions réelles) :
+
+| Mission | Déroulé | Durée |
+|---|---|---|
+| Marchés : « traite le retard du marché AO-2026-01 » | plan en 17 s ; tâche, alerte, mise en demeure (projet) et demande de décision à la DG | 72 à 80 s |
+| Marchés : reprise après l'approbation de la DG | tâche de retenue pour la direction financière | 31 s |
+| Marchés : veille quotidienne | 4 actions sur 3 marchés | 186 s |
+| Dalila : usine textile, Sousse ou Monastir | deux lieux, compatibilité, comparaison, dossier de trois lots avec écarts signalés, rendez-vous demandé | 64 à 66 s |
+| Dalila : reprise après la réponse de l'agent AFI | message au visiteur reprenant le créneau | 10 s |
+
+Les essais réels ont mis au jour trois écarts, aujourd'hui corrigés et couverts par des tests :
+- un chiffre inventé dans le plan ;
+- un budget oublié par le modèle ;
+- un abandon quand aucun lot n'était exactement conforme.
+
 ## Parcours d'une question posée à Dalila
 
 1. **Garde-fous d'entrée** : longueur limitée à 500 caractères et historique à 20 messages. Les données

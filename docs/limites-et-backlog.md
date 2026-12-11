@@ -93,6 +93,19 @@
   les paragraphes les plus pertinents (mots-clés des marchés) sont transmis ; pas d'OCR, donc un PDF scanné
   n'est pas lu. La liste des pièces usuelles et les catégories déduites de l'objet sont indicatives et à valider
   par l'AFI. Les champs sont fixes (huit) ; comparer plusieurs offres entre elles n'est pas encore proposé.
+- **Agents autonomes (missions)** :
+  - **Durée et file** : une mission prend une à trois minutes avec le modèle local. Un seul travailleur traite
+    les missions l'une après l'autre ; Dalila accepte trois missions publiques en file au plus.
+  - **Redémarrage** : une mission coupée par un redémarrage est marquée « interrompue » et n'est pas relancée
+    automatiquement.
+  - **Notifications** : les tâches et alertes créées par l'agent vivent dans l'application (boîte « Actions de
+    l'agent »), sans e-mail ni calendrier.
+  - **Rendez-vous Dalila** : le visiteur ne voit la réponse de l'AFI que dans son fil, tant que la session du
+    navigateur reste ouverte. Aucun contact n'est collecté par conception.
+  - **Qualité des choix** : un petit modèle peut choisir un lot ou une action perfectible. Les faits viennent
+    des moteurs (budget, surface, compatibilité, pénalités), et les décisions réservées restent humaines.
+  - **Rôle de veille** : la veille utilise le rôle technique `agent_veille`, qui reste à intégrer à la gestion des
+    habilitations de l'AFI.
 - **Conversation** : le contexte des assistants Marchés vit dans l'onglet du navigateur (il disparaît au
   rechargement ou avec ↺). Les corrections reconnues portent sur la quantité, le montant, la catégorie et
   l'objet d'un besoin, et, pour Dalila, sur les critères de recherche. Les formes « détail », « synthèse » et
@@ -125,4 +138,5 @@
 | P0 | Raccordement au fournisseur d'identité de l'AFI, mise en service HTTPS et des sauvegardes (voir [exploitation.md](exploitation.md)) |
 | P1 | Évaluation de la voix hébergée avec de vrais enregistrements (dialectes compris) et choix du modèle ; relecture native des gabarits dialectaux et des libellés traduits |
 | P2 | Connecteur TUNEPS, OCR, alertes par e-mail pour les échéances des marchés |
+| P1 | Agents autonomes : notification des tâches et décisions (e-mail ou messagerie interne), reprise automatique d'une mission interrompue, plusieurs travailleurs avec un modèle plus grand, prise de rendez-vous dans l'agenda du service commercial (avec le consentement du visiteur pour être recontacté) |
 | P1 | Purge des sessions de Dalila selon la durée de conservation retenue |

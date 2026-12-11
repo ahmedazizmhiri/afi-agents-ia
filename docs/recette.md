@@ -1,6 +1,6 @@
 # Critères de recette et tests associés
 
-Pour lancer les tests : `cd backend && .venv\Scripts\python -m pytest -q`. Résultat : 407 tests, durée inférieure
+Pour lancer les tests : `cd backend && .venv\Scripts\python -m pytest -q`. Résultat : 436 tests, durée inférieure
 à 15 secondes, sans réseau. Les tests de l'agent IA utilisent un modèle simulé (scripté) : ils vérifient
 l'orchestration et les garde-fous, pas la qualité d'un modèle réel. Le test d'aller-retour avec les vrais modèles vocaux est ignoré, sauf si
 `AFI_TEST_MODELES_VOIX` désigne le dossier produit par `python -m app.dalila.voice telecharger`.
@@ -204,6 +204,28 @@ Tests : `test_agent_ia.py` (42 tests).
 Mesures avec le vrai modèle (Qwen3 4B sur Ollama, portable avec RTX 2050 4 Go) : voir
 [architecture.md](architecture.md#agent-ia-à-outils).
 
+## Agents autonomes (missions)
+
+Tests : `test_mission_agent.py` (20 tests, marchés publics) et `test_mission_dalila.py` (9 tests, Dalila). Le
+modèle est simulé par des étapes JSON scriptées.
+
+| Critère | Test |
+|---|---|
+| Mission complète : plan, pensées, lectures, actions écrites en base (tâche, alerte, projet de courrier), demande de décision au bon rôle, arrêt « en attente de validation », audit | `test_mission_planifie_observe_agit_et_attend_la_decision_humaine` |
+| Décision approuvée par l'organe habilité : la mission reprend et exécute la suite ; rejetée : la suite n'est pas exécutée ; un autre rôle ne peut pas trancher | `test_decision_humaine_approuvee_reprend_la_mission`, `test_decision_rejetee_la_mission_n_execute_pas_la_suite` |
+| Nombre inventé dans une action : refusé, puis corrigé par le modèle ; arrondis tolérés | `test_nombre_invente_dans_une_action_est_refuse_puis_corrige`, `test_nombres_non_verifies_tolere_les_arrondis` |
+| Pensée et plan : nombre non vérifié masqué « [?] », identifiants jamais masqués, numérotation du plan retirée | `test_pensee_et_plan_sans_chiffre_invente`, `test_identifiants_jamais_masques`, `test_texte_citant_un_autre_marche_refuse_et_plan_renumerote` |
+| Doublons : appel identique non réexécuté, action ouverte non recréée, projet de courrier mis à jour après la décision | `test_doublons_ni_reexecutes_ni_recrees`, `test_courrier_existant_mis_a_jour_apres_la_decision` |
+| Marché hors périmètre, texte citant un autre marché, outil en erreur : rendus au modèle sans casser la mission | `test_marche_hors_perimetre_et_outil_en_erreur_rendus_au_modele` |
+| Budget d'étapes épuisé : rapport déterministe ; plan illisible : échec ; modèle indisponible : 503 | `test_budget_d_etapes_epuise_conclusion_deterministe`, `test_plan_illisible_et_modele_indisponible` |
+| Arrêt à la demande ; missions coupées par un redémarrage marquées « interrompue » | `test_arret_et_missions_orphelines` |
+| RBAC des missions et des actions ; tâche close par le service destinataire seulement | `test_rbac_des_missions`, `test_tache_cloturee_par_le_service_destinataire` |
+| Demande d'action dans le chat transformée en mission ; veille quotidienne lancée par la DG ; mission de passation | `test_demande_d_action_dans_le_chat_devient_une_mission`, `test_veille_autonome_lancee_par_la_dg`, `test_mission_de_passation_prepare_et_demande_le_lancement` |
+| Dalila : recherche avec les critères du visiteur appliqués d'office, lots marqués (budget, surface, activité), jamais réservés ; dossier investisseur ; demande de rendez-vous ; vue limitée à la session | `test_mission_cherche_verifie_constitue_le_dossier_et_attend_l_afi` |
+| Dalila : réponse de l'agent AFI (supervision) qui relance la mission ; une seule réponse ; demandes réservées aux agents AFI | `test_reponse_de_l_afi_reprend_la_mission`, `test_demandes_reservees_aux_agents_afi` |
+| Dalila : lot réservé refusé, budget inventé par le modèle écarté, référence inconnue signalée avec les références trouvées ; aucun lot exactement conforme : les plus proches proposés, écart signalé dans le dossier | `test_lot_reserve_jamais_propose_et_budget_invente_ecarte`, `test_aucun_lot_exact_les_plus_proches_sont_proposes_avec_l_ecart` |
+| Dalila : message final avec un chiffre inventé remplacé par un bilan ; une mission par session, trois au plus (429), modèle absent (503) ; « prépare mon dossier » dans le chat (français, anglais, arabe) | `test_message_final_avec_chiffre_invente_remplace`, `test_une_mission_a_la_fois_et_modele_indisponible`, `test_projet_confie_dans_le_chat_devient_une_mission`, `test_detection_d_un_projet_confie` |
+
 ## Sécurité d'exploitation
 
 Les fichiers sont `test_auth_oidc.py` (22 tests) et `test_exploitation.py` (10 tests). Le fournisseur d'identité
@@ -271,5 +293,11 @@ Le parcours SSO a été vérifié dans Chrome avec un fournisseur OpenID Connect
 
 Derrière le proxy, une requête transmise avec `X-Forwarded-Proto: https` reçoit l'en-tête HSTS, et une requête
 HTTP directe ne le reçoit pas.
+
+Les missions autonomes ont été pilotées dans Chrome avec le vrai modèle local :
+- Marchés, mission sur AO-2026-01 lancée par le chef de projet : en attente de la DG au bout de 72 s ; la DG
+  approuve dans la boîte de l'agent, puis la mission reprend et se termine en 31 s ;
+- Dalila, bouton « Confier mon projet » : dossier et demande de rendez-vous en 64 s. L'agent AFI accepte dans la
+  supervision, puis la mission reprend en 10 s et le visiteur lit le créneau dans le widget.
 
 Aucune erreur JavaScript n'a été relevée.

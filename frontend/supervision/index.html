@@ -31,6 +31,7 @@
 
   <nav class="tabs" role="tablist" aria-label="Sections">
     <button role="tab" data-tab="tableau" data-perm="dalila.learning.review">Tableau de bord</button>
+    <button role="tab" data-tab="demandes" data-perm="dalila.learning.review">🤖 Demandes des investisseurs <span id="count-demandes" class="count" hidden></span></button>
     <button role="tab" data-tab="apprentissage" data-perm="dalila.learning.review">Apprentissage <span id="count-candidats" class="count" hidden></span></button>
     <button role="tab" data-tab="incomprises" data-perm="dalila.learning.review">Questions incomprises</button>
     <button role="tab" data-tab="sources" data-perm="dalila.sources.manage">Sources</button>
@@ -110,6 +111,17 @@
     </section>
 
     <!-- QUESTIONS INCOMPRISES -->
+    <section id="tab-demandes" class="tab-panel" role="tabpanel" hidden>
+      <div class="card intro">
+        <p>Projets confiés à Dalila par des visiteurs : Dalila a cherché les lots, vérifié l'activité, constitué le
+          dossier et demande un rendez-vous au service commercial. Votre réponse relance la mission, qui informe le
+          visiteur dans son fil de discussion. Dalila ne réserve ni ne vend : c'est l'AFI qui confirme.</p>
+      </div>
+      <div class="toolbar"><button id="btn-demandes" type="button" class="secondary">Actualiser</button></div>
+      <div id="demandes-list" class="demandes"></div>
+      <p id="empty-demandes" class="empty" hidden>Aucune demande pour l'instant.</p>
+    </section>
+
     <section id="tab-incomprises" class="tab-panel" role="tabpanel" hidden>
       <div class="toolbar">
         <label>Langue <select id="f-inc-langue"><option value="">Toutes</option></select></label>

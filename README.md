@@ -18,8 +18,24 @@ pénalités et procédures proviennent uniquement des données de l'AFI. Garde-f
 - les décisions réservées (attribuer, signer, payer…) ne passent jamais par le modèle ;
 - chaque réponse montre les outils appelés.
 
-Le modèle recommandé est **local et gratuit** (Qwen3 4B servi par Ollama, aucune donnée ne quitte le serveur) ;
-sans modèle joignable, les mêmes réponses sont produites par les règles seules.
+**Au-delà des réponses : des agents autonomes qui agissent.** On peut confier une **mission** à chaque agent,
+pas seulement lui poser une question :
+- côté marchés, « Traite le retard du marché AO-2026-01 » ;
+- côté Dalila, « trouve-moi le meilleur terrain et prépare mon dossier ».
+
+L'agent planifie, puis enchaîne pensée, action et observation jusqu'au résultat. Ses actions changent l'état du
+système : tâches assignées à un service, alertes, projets de courrier, projets de document, dossier investisseur,
+demande de rendez-vous. Quand une décision revient à un humain (appliquer des pénalités, accepter un
+rendez-vous), l'agent la demande au bon rôle et **s'arrête**. Il **reprend** la mission dès la réponse. Une
+**veille quotidienne** passe aussi les marchés en revue d'elle-même et lance les actions nécessaires.
+
+Chaque pas est visible en direct et journalisé. Tout texte rédigé par le modèle est contrôlé : un nombre qui
+n'apparaît ni dans l'objectif ni dans les observations est refusé. Le moteur bloque aussi les doublons et le
+dépassement du budget d'étapes.
+
+Le modèle recommandé est **local et gratuit** (Qwen3 4B servi par Ollama, aucune donnée ne quitte le serveur).
+Sans modèle joignable, les mêmes réponses sont produites par les règles seules ; les missions autonomes, elles,
+exigent un modèle.
 
 > ⚠️ **Données de démonstration.** Les zones (« ZI Démo … »), lots, prix, procédures, incitations, marchés et
 > règles juridiques livrés sont **fictifs ou à valider** : ils sont signalés comme tels dans l'interface. Les
@@ -79,9 +95,10 @@ cd backend
 .venv\Scripts\python -m pytest -q        # Windows (Linux : .venv/bin/python)
 ```
 
-407 tests : 200 pour Dalila, 14 pour sa voix hébergée, 98 pour Marchés publics, 33 pour la sécurité
-d'exploitation (SSO, HTTPS, sauvegardes), 20 pour les scénarios de conversation du guide d'évaluation et 42 pour
-l'agent IA (avec un modèle simulé : orchestration, garde-fous, repli, analyse de documents). Le test d'aller-retour avec les vrais modèles vocaux ne s'exécute que
+436 tests : 200 pour Dalila, 14 pour sa voix hébergée, 98 pour Marchés publics, 33 pour la sécurité
+d'exploitation (SSO, HTTPS, sauvegardes), 20 pour les scénarios de conversation du guide d'évaluation et 71 pour
+l'agent IA. Ces derniers utilisent un modèle simulé et couvrent l'orchestration, les garde-fous, le repli,
+l'analyse de documents et les missions autonomes (planification, actions, décision humaine, reprise, veille). Le test d'aller-retour avec les vrais modèles vocaux ne s'exécute que
 si `AFI_TEST_MODELES_VOIX` désigne leur dossier. Voir [docs/recette.md](docs/recette.md), qui fait le lien
 entre chaque critère de recette du cahier de conception et le test qui le vérifie.
 
@@ -103,10 +120,13 @@ remplacer le modèle local : `AFI_LLM_PROVIDER=openai`, `AFI_LLM_BASE_URL`, `AFI
 
 ### Supervision de Dalila
 
-L'écran `/supervision/` permet aux agents AFI de piloter Dalila sans toucher au code. Il compte six onglets :
+L'écran `/supervision/` permet aux agents AFI de piloter Dalila sans toucher au code. Il compte sept onglets :
 
 - **Tableau de bord** : échanges, taux de compréhension global et par langue (dialectes distingués), temps de
   réponse, avis des visiteurs, points d'attention.
+- **Demandes des investisseurs** : projets confiés à Dalila en mode agent. L'agent AFI lit le dossier préparé,
+  accepte le rendez-vous (avec un message au visiteur) ou ne le retient pas ; la mission reprend alors et
+  informe le visiteur dans son fil de discussion.
 - **Apprentissage** : termes inconnus avec leurs exemples anonymisés. L'agent les rattache à un concept, lance
   les contrôles (aperçu sans publication), publie si tout est conforme, rejette ou annule une publication.
   Chaque geste est journalisé.
@@ -164,6 +184,19 @@ sauvegarde.
   « non, plutôt 2 000 m² » corrige la recherche en gardant le lieu ; « en détail », « synthèse courte » ou
   « sous forme de tableau » change la forme de la dernière réponse ; une question hors du domaine (calcul,
   culture générale) reçoit un refus poli avec un rappel de ce que Dalila sait faire.
+- **Projet confié (agent autonome)** : « je veux une usine textile d'environ 2 000 m² à Sousse ou Monastir,
+  400 000 DT : trouve-moi le meilleur terrain et prépare mon dossier ». Dalila planifie et cherche dans chaque
+  lieu, vérifie le cahier des charges, compare zones et avantages. Elle constitue ensuite le **dossier
+  investisseur** : lots présélectionnés avec leurs écarts aux critères, compatibilité, avantages, pièces et lieu
+  de dépôt. Enfin elle **demande un rendez-vous** au service commercial et attend sa réponse, donnée dans la
+  supervision, avant d'informer le visiteur. Le visiteur suit chaque étape dans le widget. Garde-fous :
+  - les critères du visiteur s'appliquent d'office ;
+  - « dans le budget », « surface conforme » et « activité autorisée » sont calculés, pas déduits par le modèle ;
+  - un lot réservé n'est jamais proposé ;
+  - Dalila ne réserve ni ne vend rien.
+
+  Le mode est déclenché par le bouton « Confier mon projet à Dalila » ou par une demande de ce type dans le chat
+  (`POST /api/dalila/missions`).
 - **Étude de projet** en 10 questions, qui produit un rapport PDF en français, anglais ou arabe.
 - **Langues** : détection du dialecte et de l'arabizi, et alternance de langues dans un même message. La réponse
   est donnée dans la langue et l'écriture du visiteur, secteurs, gouvernorats et organismes compris. L'arabe
@@ -204,6 +237,18 @@ sauvegarde.
   puis les règles signalent les écarts : seuil, taux et plafond de pénalités différents de la note AFI, pièces
   usuelles absentes. Les consignes cachées dans le document sont retirées avant l'envoi au modèle. Sans modèle,
   une extraction par motifs prend le relais (`POST /api/marches/documents/analyser`).
+- **Agent autonome** (onglet « 🤖 Agent autonome », ou une demande d'action dans le chat : « traite le retard du
+  marché AO-2026-01 »). L'agent planifie, lit l'état du marché et calcule les pénalités, puis il **agit** :
+  - il crée une tâche pour la direction concernée ;
+  - il prépare la mise en demeure, qui reste un projet de courrier ;
+  - il alerte ;
+  - il **demande la décision** à l'organe habilité (« appliquer les pénalités » à la DG), puis s'arrête.
+
+  La décision se prend dans la boîte « Actions de l'agent ». La mission reprend alors et exécute la suite, par
+  exemple la tâche de retenue pour la direction financière. La **veille quotidienne**
+  (`AFI_AGENT_VEILLE_HEURE`, ou le bouton de la DG) passe le portefeuille en revue sans intervention humaine.
+  Les décisions réservées ne sont jamais prises par l'agent. Chaque action est inscrite au journal d'audit sous
+  l'acteur `agent:<utilisateur>` (`/api/marches/agent/…`).
 - **Hors périmètre** : une question sans rapport (calcul, culture générale) reçoit un refus poli avec le rappel du
   domaine de l'assistant.
 - **Moteurs déterministes** de seuils et de délais (jours fériés, suspensions, prorogations), règles versionnées
@@ -239,6 +284,7 @@ Copier `backend/.env.example` vers `backend/.env` puis l'adapter. Le fichier `.e
 | `AFI_LLM_AGENT` | `true` | Agent à outils actif dès qu'un modèle est joignable |
 | `AFI_LLM_TIMEOUT_S` | `20` | Délai de l'agent (au moins 30 s), au-delà : réponse des règles |
 | `AFI_LLM_REFORMULATE` | `false` | Reformulation des réponses, sous garde-fou factuel |
+| `AFI_AGENT_VEILLE_HEURE` | — | Heure de la veille autonome quotidienne des marchés (`07:30`) ; vide : désactivée |
 | `AFI_MAX_QUESTION_CHARS` | `500` | Longueur maximale d'une question |
 | `AFI_MAX_HISTORY` | `20` | Nombre de messages d'historique pris en compte |
 | `AFI_LEARNING_MIN_SESSIONS` | `3` | Conversations distinctes exigées avant d'apprendre un synonyme |
@@ -278,11 +324,12 @@ de secours en cas de surcharge (`fallbacks: "default"`).
 backend/
   app/core/      sécurité transverse : configuration, base, audit chaîné, RBAC, SSO/sessions, en-têtes HTTP,
                  sauvegardes, données personnelles, injection, LLM (Ollama, compatible OpenAI, Anthropic),
-                 boucle d'agent à outils (agent_loop.py)
+                 boucle d'agent à outils (agent_loop.py), moteur de missions autonomes (mission.py)
   app/dalila/    langue, compréhension, outils, rendu multilingue, ontologie, apprentissage, sources, étude PDF, API,
-                 agent IA (orchestrateur.py)
+                 agent IA (orchestrateur.py), projet confié (mission_dalila.py, mission_api.py)
   app/marches/   règles, moteurs de seuils et de délais, garde-fou, référentiel juridique, assistants, agent IA
-                 (agent_ia.py), analyse de document (analyse_document.py), API
+                 (agent_ia.py), analyse de document (analyse_document.py), agent autonome (mission_agent.py,
+                 mission_api.py), API
   data/          comptes de démo, jeu de non-régression de la compréhension
   tests/         tests de recette (pytest)
 frontend/

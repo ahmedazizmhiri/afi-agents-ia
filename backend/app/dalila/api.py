@@ -24,7 +24,7 @@ from ..core import db as core_db
 from ..core.config import FRONTEND_DIR, get_settings
 from ..core.db import get_db
 from ..core.rbac import User, require
-from . import agent, learning, ontology, sources, study, tools, voice
+from . import agent, learning, mission_api, ontology, sources, study, tools, voice
 from .lexicon import SECTEURS
 from .models import ChatbotLog, ChatbotSource, LearningCandidate, Lot, Zone
 
@@ -65,12 +65,16 @@ class ChatOut(BaseModel):
     format: str | None = None  # forme demandée : detail, synthese, tableau
     reprise: bool = False  # demande de forme seule : la dernière question de fond a été rejouée
     agent: dict | None = None  # mode agent : modèle, outils appelés (étapes), synthèse acceptée ou rejetée
+    mission: dict | None = None  # projet confié (« prépare mon dossier ») : mission autonome lancée {id, statut}
 
 
 @carte_router.post("/carte/chatbot", response_model=ChatOut)
 def chatbot(body: ChatIn, db: Session = Depends(get_db)) -> dict:
     contexte = {k: v for k, v in body.contexte.items() if k in {"session_id", "zone_id", "lot_id", "page"}}
     history = [h.model_dump() for h in body.history]
+    lancee = mission_api.mission_depuis_le_chat(db, message=body.message, contexte=contexte, lang=body.lang)
+    if lancee is not None:
+        return lancee
     return agent.respond(db, body.message, history, body.lang, contexte)
 
 

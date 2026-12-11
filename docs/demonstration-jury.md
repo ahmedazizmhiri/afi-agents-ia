@@ -14,14 +14,35 @@ L'agent IA tourne sur un modèle local (Ollama), sans Internet.
    `demo-chef-projet` (Suivi) ou `demo-dg` (Direction Générale). Laisser la date de référence au jour même.
 3. Avant chaque scénario, cliquer sur **↺** (Nouvelle conversation) dans l'assistant Marchés, ou recharger la
    carte pour Dalila.
-4. Vérification préalable conseillée : `cd backend && .venv\Scripts\python -m pytest -q tests/test_conversation_jury.py tests/test_agent_ia.py`
-   (62 tests, quelques secondes).
+4. Vérification préalable conseillée : `cd backend && .venv\Scripts\python -m pytest -q tests/test_conversation_jury.py tests/test_agent_ia.py tests/test_mission_agent.py tests/test_mission_dalila.py`
+   (91 tests, quelques secondes).
 5. Agent IA : vérifier qu'Ollama tourne (icône dans la barre des tâches) et que `backend/.env` contient
    `AFI_LLM_PROVIDER=ollama`. Démarrer le serveur **5 minutes avant** : le modèle se charge en arrière-plan.
    Le badge « IA : qwen3:4b-instruct · local » doit apparaître dans l'en-tête des deux assistants. Poser une
    première question à Dalila pour s'assurer que le modèle est chargé.
 
 Les exemples ci-dessous sont aussi proposés en boutons sous la zone de saisie de l'assistant Marchés.
+
+## 0. Des agents qui agissent, pas seulement des chatbots (à montrer en premier, 6 minutes)
+
+L'utilisateur confie une **mission**. L'agent planifie, pense, agit sur le système, observe, demande la décision
+réservée à un humain, puis **reprend** après la réponse. Chaque étape s'affiche en direct.
+
+| Faire | Montrer | Test |
+|---|---|---|
+| Marchés, compte `demo-chef-projet`, onglet **🤖 Agent autonome** : exemple « Traite le retard du marché AO-2026-01 », puis **Lancer la mission** | Plan en 15 à 20 s, puis les pensées et les actions une à une : état du marché, calcul des pénalités (montant du moteur), tâche pour la direction technique, alerte, **projet** de mise en demeure, **demande de décision** « appliquer les pénalités » adressée à la DG. Statut « En attente d'une décision humaine » au bout de 70 à 80 s | `test_mission_planifie_observe_agit_et_attend_la_decision_humaine` |
+| Passer sur `demo-dg`, même onglet, boîte « Actions de l'agent » : **Approuver** la décision avec un commentaire | La mission **reprend** seule, en 30 s environ : tâche de retenue pour la direction financière, mise en demeure complétée par la référence de la décision, statut « Terminée ». Un rejet arrête la suite | `test_decision_humaine_approuvee_reprend_la_mission`, `test_decision_rejetee_la_mission_n_execute_pas_la_suite` |
+| DG : **Lancer la veille maintenant** (ou `AFI_AGENT_VEILLE_HEURE=07:30`) | Sans consigne humaine, l'agent passe le portefeuille en revue et lance les actions utiles sur plusieurs marchés, en 3 minutes environ | `test_veille_autonome_lancee_par_la_dg` |
+| Dans le chat Suivi : « Traite le retard du marché AO-2026-01 » | Une demande d'action devient une mission, suivie en direct dans la bulle | `test_demande_d_action_dans_le_chat_devient_une_mission` |
+| Dalila, carte : bouton **🤖 Confier mon projet à Dalila** (usine textile d'environ 2 000 m², Sousse ou Monastir, 400 000 DT) | Plan, puis : recherche dans les deux lieux, compatibilité (Sousse B écartée), comparaison, **dossier investisseur** (lots, écarts à la surface demandée signalés, compatibilité, avantages, pièces), **demande de rendez-vous**. Statut « en attente de la réponse de l'AFI » en 65 s environ | `test_mission_cherche_verifie_constitue_le_dossier_et_attend_l_afi`, `test_aucun_lot_exact_les_plus_proches_sont_proposes_avec_l_ecart` |
+| Supervision (`demo-agent-afi`), onglet **Demandes des investisseurs** : lire le dossier, écrire « Rendez-vous mardi à 10 h au siège », **Accepter** | Revenir sur la carte : la mission a repris en 10 s environ ; le visiteur lit « Rendez-vous : accepté par l'AFI » et le message de Dalila | `test_reponse_de_l_afi_reprend_la_mission` |
+
+Ce qu'il faut dire :
+- Les actions sont réelles : tâches, alertes, projets de courrier et de document, dossiers et demandes sont
+  écrits en base et inscrits au journal d'audit sous l'acteur `agent:<utilisateur>`.
+- Les décisions réservées restent humaines, et seul le rôle destinataire peut trancher.
+- Un nombre que le modèle n'a pas lu dans les observations est refusé, puis corrigé par le modèle.
+- Un lot réservé n'est jamais proposé, et Dalila ne réserve ni ne vend rien.
 
 ## 1. Compréhension de l'intention et informations manquantes
 
@@ -142,6 +163,9 @@ Sans modèle, les règles répondent seules, avec le même contrat de sortie.
 - L'agent tourne sur un modèle local de 4 milliards de paramètres : 10 à 20 s par question à plusieurs volets
   sur un GPU de 4 Go, et une synthèse parfois maladroite (d'où une seule phrase sous garde-fou). Un modèle plus
   grand, local ou via un service compatible OpenAI, se branche par configuration.
+- Une mission autonome prend une à trois minutes sur ce portable, et le modèle local en traite une à la fois
+  (missions publiques de Dalila : trois en file au plus). Le choix des lots ou des actions par un petit modèle
+  peut rester perfectible : l'humain décide à chaque étape réservée.
 - L'analyse de document prend environ 45 s avec le modèle local et ne lit pas les PDF scannés (pas d'OCR). La
   liste des pièces usuelles est indicative et reste à confirmer par l'AFI.
 

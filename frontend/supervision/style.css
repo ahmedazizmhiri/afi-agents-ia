@@ -164,3 +164,16 @@ code, .mono { font-family: ui-monospace, Consolas, monospace; font-size: .8rem; 
   .meters { grid-template-columns: minmax(90px, max-content) minmax(60px, 1fr) 4rem; }
   .meters .n, .meters .head.n { display: none; }
 }
+
+/* Demandes des investisseurs (Dalila en mode agent) */
+.demandes { display: grid; gap: .8rem; }
+.demande header { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-bottom: .4rem; }
+.demande p { margin: .35rem 0; font-size: .88rem; overflow-wrap: anywhere; }
+.demande .muted { color: var(--ink-2); font-size: .8rem; }
+.demande .dossier summary { cursor: pointer; color: var(--navy); font-weight: 600; font-size: .88rem; }
+.demande .dossier pre { white-space: pre-wrap; font: .78rem/1.45 ui-monospace, Consolas, monospace; background: var(--pale);
+                        padding: .6rem .7rem; border-radius: 8px; max-height: 320px; overflow: auto; }
+.demande textarea { width: 100%; box-sizing: border-box; margin-top: .5rem; font: inherit; font-size: .85rem; }
+.demande .actions { display: flex; gap: .5rem; margin-top: .5rem; }
+.demande .rapport { background: #e3f3ea; padding: .4rem .6rem; border-radius: 8px; }
+.demande .motif { white-space: pre-wrap; }

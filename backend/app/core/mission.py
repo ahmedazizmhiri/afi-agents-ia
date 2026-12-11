@@ -401,8 +401,7 @@ class _Execution:
         self.m.rapport = rapport
         self.etape("rapport", rapport, parametres={"bilan": bilan})
         attente = self.db.execute(select(AgentAction).where(
-            AgentAction.mission_id == self.m.id, AgentAction.type == "decision",
-            AgentAction.statut == "en_attente")).first()
+            AgentAction.mission_id == self.m.id, AgentAction.statut == "en_attente")).first()
         self.statut("en_attente_validation" if attente else "terminee")
 
 
@@ -414,7 +413,8 @@ def bilan_actions(db: Session, mission_id: int) -> str:
     for a in rows:
         compte[a.type] = compte.get(a.type, 0) + 1
     noms = {"tache": "tâche(s)", "alerte": "alerte(s)", "courrier": "projet(s) de courrier",
-            "document": "projet(s) de document", "decision": "demande(s) de décision"}
+            "document": "projet(s) de document", "decision": "demande(s) de décision",
+            "dossier": "dossier(s) investisseur", "rendez_vous": "demande(s) de rendez-vous"}
     return "Actions : " + ", ".join(f"{n} {noms.get(t, t)}" for t, n in compte.items())
 
 
